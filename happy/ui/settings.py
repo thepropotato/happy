@@ -32,9 +32,6 @@ PANES = {
 CHROME = "/Applications/Google Chrome.app"
 CHROME_ID = "com.google.Chrome"
 AUTOMATION_PANE = "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation"
-# AFTER AN ALLOW BUTTON, THE ROWS ARE CHECKED THIS OFTEN FOR THIS LONG, SO A SWITCH TURNED ON IN SYSTEM SETTINGS SHOWS AT ONCE.
-WATCH_EVERY = 1.5
-WATCH_FOR = 180
 SERVICE_CHECK = 20
 SPONSOR = "https://github.com/sponsors/thepropotato"
 # services.connectors GIVES `claude mcp list` THE SAME 45 SECONDS.
@@ -570,31 +567,7 @@ class Settings:
             subprocess.Popen(["open", AUTOMATION_PANE])
         self.send()
 
-    def watch_permissions(self):
-        """Sends the rows again whenever one changes, for a while after an allow button, since macOS says nothing when it does."""
-        if getattr(self, "watching", False):
-            return
-        self.watching = True
-
-        def watch():
-            try:
-                seen = [each["granted"] for each in self.permissions()]
-                ends = time.monotonic() + WATCH_FOR
-                while time.monotonic() < ends:
-                    time.sleep(WATCH_EVERY)
-                    now = [each["granted"] for each in self.permissions()]
-                    if now != seen:
-                        seen = now
-                        self.send()
-                    if all(now):
-                        return
-            finally:
-                self.watching = False
-
-        threading.Thread(target=watch, name="permission watch", daemon=True).start()
-
     def allow(self, what):
-        self.watch_permissions()
         if what == "disk":
             # READING THE FILE ONCE PUTS HAPPY IN THE FULL DISK ACCESS LIST, SO THERE IS A SWITCH TO TURN ON.
             from happy.system import web_controls

@@ -21,6 +21,8 @@ from happy import history, paths
 from happy.config import Config
 
 log = logging.getLogger("happy.ui")
+# HOW OFTEN THE PERMISSIONS ARE LOOKED AT, SO A SWITCH TURNED IN SYSTEM SETTINGS SHOWS IN HAPPY AT ONCE.
+PERMISSIONS_EVERY = 2.0
 WEB = Path(__file__).parent / "web"
 ASSETS = Path(__file__).parent / "assets"
 SMILE_SIZE = (96, 56)
@@ -318,20 +320,68 @@ class Face(QObject):
         icon.setIsMask(sys.platform == "darwin")
         tray = QSystemTrayIcon(icon)
         tray.setToolTip("Happy")
-        tray.setContextMenu(self.menu())
+        self.tray_menu = self.menu()
+        tray.setContextMenu(self.tray_menu)
         tray.activated.connect(lambda reason: reason == QSystemTrayIcon.Trigger and self.toggle_panel())
         tray.show()
         return tray
 
     def menu(self):
+        """The menu on the menu bar icon and on a right-click of the smile. It is filled each time it opens, so what it
+        says about Happy is true then: his version, whether he is ready, and how to talk to him."""
         menu = QMenu()
-        menu.addAction("Show Happy", self.show_panel)
-        menu.addAction("Settings", lambda: (self.show_panel(), self.send_panel({"is": "open_settings"})))
-        menu.addSeparator()
-        menu.addAction("Restart Happy", self.do_restart)
-        menu.addSeparator()
-        menu.addAction("Quit", self.app.quit)
+        menu.aboutToShow.connect(lambda: self.fill_menu(menu))
+        self.fill_menu(menu)
         return menu
+
+    def fill_menu(self, menu):
+        from happy.updates import current
+
+        cfg = Config()
+        name = cfg.get("name") or "Happy"
+        menu.clear()
+        menu.addAction(f"{name} {current()}").setEnabled(False)
+        menu.addAction(self.status_line(cfg, name)).setEnabled(False)
+        menu.addSeparator()
+        menu.addAction(f"Open {name}", self.show_panel)
+        menu.addAction("Settings…", self.open_settings)
+        menu.addSeparator()
+        listen = menu.addAction(f"Listen for “{name}”", lambda: self.set_wake(not bool(Config().get("wake_word"))))
+        listen.setCheckable(True)
+        listen.setChecked(bool(cfg.get("wake_word")))
+        menu.addSeparator()
+        menu.addAction("Check for Updates…", self.check_updates)
+        menu.addAction(f"Restart {name}", self.do_restart)
+        menu.addAction(f"Quit {name}", self.app.quit)
+
+    def status_line(self, cfg, name):
+        """One line on how to reach Happy right now, or why not yet."""
+        if not self.happy or not self.happy.ready.is_set():
+            return "Starting…"
+        key = KEY_NAMES.get(cfg.get("push_to_talk"))
+        hold = f"hold {key} to talk" if key and self.trusted() else ""
+        if cfg.get("wake_word"):
+            return f"Listening for “{name}”" + (f" · {hold}" if hold else "")
+        return hold.capitalize() if hold else "Type in the panel to ask"
+
+    def open_settings(self):
+        self.show_panel()
+        self.send_panel({"is": "open_settings"})
+
+    def set_wake(self, on):
+        """Listening for the name, switched from the menu as from the settings."""
+        cfg = Config()
+        cfg.set("wake_word", on)
+        cfg.save()
+        self.settings_changed("wake_word")
+        if self.settings:
+            self.settings.send()
+
+    def check_updates(self):
+        """Checks now and opens the settings, where Updates says what was found."""
+        if getattr(self, "updates", None):
+            self.updates.check_now()
+        self.open_settings()
 
     def place_mascot(self):
         screen = QGuiApplication.primaryScreen().availableGeometry()
@@ -442,7 +492,39 @@ class Face(QObject):
 
     def ready_word(self, cfg, name):
         return {"is": "ready", "name": (cfg.get("call_me") or "").strip() or name, "called": cfg.get("name") or "Happy", "key": KEY_NAMES.get(cfg.get("push_to_talk"), "the talk key"),
-                "amiss": "" if self.trusted() else "Allow Accessibility so the talk key works anywhere."}
+                **self.amiss()}
+
+    def amiss(self):
+        """The banner: the permission Happy still needs, or that a restart will put one just allowed to work."""
+        if not self.trusted():
+            return {"amiss": "Allow Accessibility so the talk key works anywhere.", "fix": "allow"}
+        if self.keys is not None and not getattr(self, "keys_trusted", True):
+            return {"amiss": "Accessibility is allowed. Restart Happy so the talk key can use it.", "fix": "restart"}
+        return {"amiss": "", "fix": ""}
+
+    def watch_permissions(self):
+        """macOS says nothing when a switch in Privacy & Security changes, so Happy looks every two seconds and shows a
+        change at once: the banner, the Privacy rows, and a microphone that was handing over silence is reopened."""
+        from happy.ui.settings import granted
+
+        seen = None
+        while True:
+            try:
+                rows = tuple(each["granted"] for each in self.settings.permissions()) if self.settings else ()
+                now = (tuple(self.amiss().items()), rows, granted("microphone"))
+            except Exception:
+                log.exception("could not read the permissions")
+                time.sleep(PERMISSIONS_EVERY)
+                continue
+            if seen is not None and now != seen:
+                log.info("a permission changed")
+                self.send_panel({"is": "amiss", **self.amiss()})
+                if self.settings:
+                    self.settings.send()
+                if now[2] and not seen[2] and self.happy and self.happy.listener:
+                    threading.Thread(target=self.happy.reload_sound, name="microphone", daemon=True).start()
+            seen = now
+            time.sleep(PERMISSIONS_EVERY)
 
     @staticmethod
     def trusted():
@@ -507,7 +589,10 @@ class Face(QObject):
         self.happy = Happy(self.cfg, self)
         self.keys = PushToTalk(self.cfg.get("push_to_talk"), self.happy.key_down, self.happy.key_up, self.note,
                                self.happy.key_cancel)
+        # THE TALK KEY LISTENS THROUGH ACCESSIBILITY AS IT WAS WHEN IT STARTED; ALLOWED LATER, IT NEEDS A RESTART.
+        self.keys_trusted = self.trusted()
         self.keys.start()
+        threading.Thread(target=self.watch_permissions, name="permissions", daemon=True).start()
         threading.Thread(target=self.happy.run, name="happy", daemon=True).start()
 
     # ── what the core reports, in the words the pages understand ──

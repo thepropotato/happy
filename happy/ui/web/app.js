@@ -10,6 +10,7 @@ let mood = 'loading'
 let resting = 'idle'
 let sounding = null
 let allowed = false // ASKED FOR ALREADY; ONLY A RESTART TAKES IT.
+let fixWith = 'allow' // WHAT THE BANNER'S BUTTON DOES: ASK FOR THE PERMISSION, OR RESTART TO USE IT.
 let actionMode = 'disabled'
 let easing = null
 let troubled = false // SOMETHING WENT WRONG IN THIS TURN.
@@ -218,6 +219,7 @@ function hear(word) {
       if (word.messages.some((each) => each.message || each.reply)) showing()
     },
     ready: () => ready(word),
+    amiss: () => amiss(word.amiss || '', word.fix),
     tint: () => Tint.apply(word.colour),
     shown: () => Talk.latest(),
     hint: () => {
@@ -236,7 +238,7 @@ function ready(word) {
   node('hint').innerHTML = word.key ? HOLD.replace('{key}', word.key) : DEAF
   node('greeting').textContent = greeting(word.name)
 
-  amiss(word.amiss || '')
+  amiss(word.amiss || '', word.fix)
 }
 
 function stopped(word) {
@@ -248,24 +250,26 @@ function stopped(word) {
 
 // THE ONE PERMISSION HAPPY IS STILL WAITING ON, IN HIS OWN WORDS. HEARING NEEDS
 // NONE NOW; READING A WINDOW AND CLICKING IN IT BOTH STILL DO.
-function amiss(words) {
+// HAPPY SENDS IT AGAIN THE MOMENT A SWITCH CHANGES, SO IT NEVER SHOWS WHAT IS NO LONGER TRUE: "ALLOW" UNTIL IT IS
+// ALLOWED, THEN "RESTART" WHEN ONLY A RESTART PUTS IT TO WORK, THEN NOTHING.
+function amiss(words, fix) {
   node('amiss').hidden = !words
 
   if (!words) return
 
+  fixWith = fix || (allowed ? 'restart' : 'allow')
   node('amisswords').textContent = words
-  node('amissfix').textContent = allowed ? 'Restart' : 'Allow'
+  node('amissfix').textContent = fixWith === 'restart' ? 'Restart' : 'Allow'
 }
 
 function fixing() {
-  if (allowed) {
+  if (fixWith === 'restart') {
     window.happy.restart() // WHAT WAS BUILT WITHOUT THE PERMISSION NEVER GETS IT.
     return
   }
 
   allowed = true
   window.happy.allow()
-  node('amissfix').textContent = 'Restart'
 }
 
 function composer() {
