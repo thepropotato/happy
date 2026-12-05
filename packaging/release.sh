@@ -8,7 +8,8 @@ version=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)
 tag="v$version"
 repo="thepropotato/happy"
 
-packaging/mac/build.sh
+# A BUILD NOT SIGNED WITH HAPPY'S CERTIFICATE WOULD RESET EVERY MAC'S PERMISSIONS ON UPDATE, SO build.sh STOPS INSTEAD.
+HAPPY_RELEASE=1 packaging/mac/build.sh
 files="dist/Happy.dmg"
 
 run=$(gh run list -R "$repo" -w windows.yml -s success -L 1 --json databaseId,headSha --jq '.[0].databaseId' || true)

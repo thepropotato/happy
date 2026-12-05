@@ -48,8 +48,20 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# AN AD-HOC SIGNATURE GIVES THE APP A STABLE IDENTITY, SO MACOS ASKS FOR THE MICROPHONE AS "HAPPY".
-codesign --force --deep --sign - "$app"
+# SIGNED WITH ONE CERTIFICATE EVERY TIME, MACOS KNOWS EACH NEW BUILD AS THE SAME HAPPY, SO THE MICROPHONE, ACCESSIBILITY
+# AND THE REST STAY ALLOWED THROUGH UPDATES. AN AD-HOC SIGNATURE IS KNOWN ONLY BY ITS BUILD'S HASH, SO EVERY UPDATE LOST
+# THEM. THE CERTIFICATE IS SELF-SIGNED AND LIVES IN THE MAINTAINER'S KEYCHAIN; WITHOUT IT A BUILD IS AD-HOC, FOR TRYING
+# THINGS OUT ONLY, AND release.sh REFUSES TO PUBLISH ONE.
+identity="${HAPPY_SIGNING_IDENTITY:-Happy Code Signing}"
+if security find-certificate -c "$identity" >/dev/null 2>&1; then
+  codesign --force --deep --sign "$identity" "$app"
+elif [ "${HAPPY_RELEASE:-}" = "1" ]; then
+  echo "error: no \"$identity\" certificate in the keychain. Import the backup .p12 into the login keychain to release." >&2
+  exit 1
+else
+  echo "warning: no \"$identity\" certificate in the keychain; signing ad-hoc, so permissions will not survive updates" >&2
+  codesign --force --deep --sign - "$app"
+fi
 
 ln -s /Applications "$stage/Applications"
 mkdir "$stage/.background"
@@ -58,6 +70,11 @@ cp packaging/mac/dmg-background.tiff "$stage/.background/background.tiff"
 # THE WINDOW THE DMG OPENS IN IS LAID OUT BY FINDER ON A WRITABLE COPY, THEN THAT COPY IS COMPRESSED READ-ONLY.
 rw="$out/Happy-rw.dmg"
 rm -f "$rw"
+# FINDER FINDS THE DISK TO LAY OUT BY ITS NAME, SO A HAPPY DMG STILL OPEN FROM A DOWNLOAD WOULD BE STYLED INSTEAD.
+hdiutil info | sed -n 's|^/dev/\(disk[0-9]*\)s[0-9]*[[:space:]].*/Volumes/Happy.*|\1|p' | sort -u | while read -r disk; do
+  echo "Ejecting a Happy disk image that was still open ($disk)"
+  hdiutil detach -quiet "/dev/$disk" || hdiutil detach -quiet -force "/dev/$disk"
+done
 hdiutil create -quiet -volname "Happy" -srcfolder "$stage" -fs HFS+ -format UDRW -ov "$rw"
 mount=$(hdiutil attach -readwrite -noverify -noautoopen "$rw" | sed -n 's|^/dev/[^[:space:]]*[[:space:]]*Apple_HFS[[:space:]]*||p' | tail -1)
 [ -d "$mount" ] || { echo "The DMG could not be mounted to lay it out." >&2; exit 1; }
