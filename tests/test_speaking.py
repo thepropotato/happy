@@ -154,3 +154,21 @@ def test_quote_marks_and_stretched_letters_are_not_handed_to_the_voice():
     assert speakable("It says, “Okiee okie.”") == "It says, Okiee okie."
     assert speakable('She said "Bruuu, sooo good"') == "She said Bru, so good"
     assert speakable("World War III, don't") == "World War III, don't"
+
+
+def test_a_long_run_without_a_break_is_said_in_pieces_the_voice_can_manage():
+    run_on = " ".join(["word"] * 70)
+    parts = voice.pieces(run_on)
+    assert len(parts) == 3 and all(len(p.split()) <= voice.LONGEST_PIECE for p in parts)
+    assert " ".join(parts) == run_on
+    assert voice.pieces("Hello there. How are you?") == ["Hello there.", "How are you?"]
+
+
+def test_a_tool_that_hung_is_not_quoted_back():
+    import subprocess
+
+    from happy.tools import plainly
+
+    hung = subprocess.TimeoutExpired(["osascript", "-e", 'tell application "Google Chrome"\n set out to ""\nend tell'], 15)
+    said = plainly(hung)
+    assert "tell application" not in said and "15 seconds" in said

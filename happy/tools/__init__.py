@@ -3,6 +3,7 @@
 import asyncio
 import contextvars
 import inspect
+import os
 import json
 import re
 import types
@@ -205,6 +206,21 @@ def prepare(tool_, args):
     return clean
 
 
+def plainly(error):
+    """What went wrong in a few words: a script that failed or hung is not quoted back, since it could end up spoken."""
+    import subprocess
+
+    if isinstance(error, subprocess.TimeoutExpired):
+        program = os.path.basename(str(error.cmd[0] if isinstance(error.cmd, (list, tuple)) else error.cmd).split()[0])
+        about = "the app" if program == "osascript" else program
+        return f"{about} did not answer within {error.timeout:.0f} seconds; it may be showing a dialog or be busy."
+    if isinstance(error, subprocess.CalledProcessError):
+        said = (error.stderr or error.output or "")
+        said = said.decode(errors="replace") if isinstance(said, bytes) else str(said)
+        return said.strip().splitlines()[-1][:300] if said.strip() else f"it stopped with code {error.returncode}."
+    return str(error)[:500]
+
+
 async def call(name, args):
     """Runs a tool and always comes back with something the model can read."""
     tool_ = REGISTRY.get(name)
@@ -223,7 +239,7 @@ async def call(name, args):
         else:
             result = await asyncio.to_thread(tool_.fn, **clean)
     except Exception as error:
-        return f"Error: {name} failed: {error}"
+        return f"Error: {name} failed: {plainly(error)}"
     shown = seen.get()
     if shown is not None:
         shown.append(str(getattr(result, "note", result)))

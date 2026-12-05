@@ -175,6 +175,8 @@ class Claude(Backend):
             if isinstance(message, StreamEvent):
                 event = message.event
                 if event.get("type") == "content_block_start" and event.get("content_block", {}).get("type") == "text" and said:
+                    # THE SPACE GOES IN THE REPLY AS WELL AS ON SCREEN, OR TWO PARTS OF IT READ "CHROME.I OPENED".
+                    said.append(" ")
                     emit(Text(" "))
                 if event.get("type") == "content_block_delta" and event.get("delta", {}).get("type") == "text_delta":
                     streamed = True

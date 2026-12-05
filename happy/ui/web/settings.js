@@ -167,7 +167,7 @@ const Settings = (() => {
     services(word.services, word.services_checking)
 
     privacy(word)
-    updates(word.updates)
+    updates(word.updates, word.uninstall)
 
     // HAPPY IS FREE; ONE QUIET LINE AT THE FOOT SAYS HOW TO SAY THANKS, AND NOTHING EVER ASKS.
     const thanks = element('div', 'support')
@@ -189,6 +189,18 @@ const Settings = (() => {
         : brain.check?.state === 'checking' ? 'Checking the model…'
         : !working ? 'Fix the model under Model, or choose another, to start.' : ''
 
+      // WHAT HAPPY NEEDS FROM MACOS IS ASKED FOR HERE, BEFORE THE FIRST REQUEST, NOT IN THE MIDDLE OF ONE.
+      const needed = (word.permissions || []).filter((each) => !each.granted)
+
+      if (needed.length) {
+        const asks = element('div', 'begin-allow')
+
+        asks.append(element('span', 'begin-why', 'Allow these now, so nothing stops halfway later:'))
+        for (const each of needed) {
+          asks.append(button(`${each.title}${each.optional ? ' (optional)' : ''}`, () => ask({ do: 'allow', what: each.key }), !each.optional))
+        }
+        end.append(asks)
+      }
       if (waiting) end.append(element('span', 'begin-why', waiting))
       end.append(button('Start Happy', () => ask({ do: 'begin' }), true))
 
@@ -505,9 +517,58 @@ const Settings = (() => {
   // UPDATES ARRIVE BY THEMSELVES; THIS SAYS WHICH VERSION THIS IS, WHAT IS UNDER WAY, AND LETS IT BE TURNED OFF.
   const UPDATE_TONE = { current: 'good', updated: 'good', idle: 'good', checking: 'wait', downloading: 'wait', ready: 'wait', installing: 'wait', available: 'wait', failed: 'bad' }
 
-  function updates(state) {
+  // UNINSTALLING IS ASKED TWICE: THE BUTTON OPENS WHAT WILL GO, AND ONLY THE SECOND BUTTON DOES IT.
+  let uninstalling = null
+
+  function updates(state, removable) {
     if (!state) return
 
+    const block = updated(state)
+
+    if (removable) uninstallRow(block)
+  }
+
+  function uninstallRow(block) {
+    if (uninstalling === null) {
+      const line = row(block, 'Uninstall Happy', 'Removes Happy from this Mac.')
+
+      line.append(button('Uninstall…', () => {
+        uninstalling = { everything: false }
+        draw(last)
+      }))
+      return
+    }
+    if (uninstalling.started) {
+      row(block, 'Uninstalling Happy…', 'Happy will quit in a moment.')
+      return
+    }
+
+    const sure = row(block, 'Uninstall Happy?', 'Moves Happy to the Trash, and deletes his code and speech models (about 3 GB) and his login item. Tools he shares with other apps, like Claude Code, stay.')
+    const data = row(block, 'Also delete my data', 'Your settings, keys, history, what Happy remembers about you and your linked WhatsApp. Leave this off if you might install Happy again.')
+    const choice = element('div', 'uninstall-choice')
+
+    sure.classList.add('uninstall-ask')
+    data.append(toggle(uninstalling.everything, (on) => {
+      uninstalling.everything = on
+      draw(last)
+    }))
+    choice.append(button('Cancel', () => {
+      uninstalling = null
+      draw(last)
+    }))
+
+    const going = button(uninstalling.everything ? 'Uninstall and delete my data' : 'Uninstall', () => {
+      ask({ do: 'uninstall', everything: uninstalling.everything })
+      uninstalling.started = true
+      draw(last)
+    }, true)
+
+    going.classList.add('danger')
+    choice.append(going)
+    block.append(choice)
+  }
+
+  function updated(state) {
     const busy = ['checking', 'downloading', 'installing'].includes(state.state)
     const summary = state.state === 'downloading' || state.state === 'installing' ? 'updating…'
       : state.state === 'ready' ? 'update ready' : state.state === 'available' ? 'update available' : `Happy ${state.version}`
@@ -515,11 +576,12 @@ const Settings = (() => {
     const now = row(block, `Happy ${escape(state.version)}`, escape(state.text || 'Checks for a new version a minute after it starts, then every few hours.'))
 
     if (!busy) now.append(button('Check now', () => ask({ do: 'update_check' })))
-    if (!state.own) return
+    if (!state.own) return block
 
     const auto = row(block, 'Update automatically', 'Downloads a new version in the background and installs it when Happy has been quiet for a few minutes.')
 
     auto.append(toggle(state.auto, (on) => ask({ do: 'set', key: 'auto_update', value: on })))
+    return block
   }
 
   function privacy(word) {
@@ -564,7 +626,7 @@ const Settings = (() => {
       const line = row(block, each.title, escape(each.why))
 
       if (each.granted) line.append(element('span', 'good', 'allowed'))
-      else line.append(button(each.optional ? 'Open' : 'Allow', () => ask({ do: 'allow', what: each.key }), !each.optional))
+      else line.append(button(each.action || (each.optional ? 'Open' : 'Allow'), () => ask({ do: 'allow', what: each.key }), !each.optional))
     }
   }
 

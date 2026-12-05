@@ -317,8 +317,17 @@ def spoken_level(result):
     return result.replace("%", "").replace(" is ", " is at ")
 
 
+def spoken_media(result):
+    """'Playing Google Chrome.' said as 'Playing.': the app is for the model, and read out it sounds like a mistake."""
+    for pattern, said in ((r"Playing the video\.", "Playing."), (r"Paused the video\.", "Paused."), (r"Playing .+\.", "Playing."), (r"Paused .+\.", "Paused."), (r".+ is already playing\.", "It's already playing.")):
+        if re.fullmatch(pattern, result.strip()):
+            return said
+    return result
+
+
 SPOKEN = {
     "connections": spoken_connections,
+    "media": spoken_media,
     "set_brightness": spoken_level,
     "set_volume": spoken_level,
     "set_keyboard_light": spoken_level,

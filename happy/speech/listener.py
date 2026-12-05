@@ -14,14 +14,17 @@ import sounddevice as sd
 
 from happy.speech import models
 from happy.speech.transcriber import Transcriber
-from happy.speech.addressing import addressed, mentions, sounds_like
+from happy.speech.addressing import GREETINGS, addressed, mentions, opens, sounds_like
 
 RATE = 16000
 BLOCK = 1600
 PREROLL = 2.5
 PEEKS = (1.4, 1.8, 2.2, 2.6, 3.0, 3.5)
-TRAILING_SILENCE = 0.8
-LONGEST = 20.0
+TRAILING_SILENCE = 1.0
+# A PAUSE AFTER "UM", "AND" OR "THE", OR BEFORE THE SENTENCE IS PUNCTUATED AS ENDED, IS A PAUSE FOR THOUGHT: IT WAITS LONGER.
+THINKING_SILENCE = 2.2
+UNSURE_SILENCE = 1.5
+LONGEST = 60.0
 TAP = 0.35
 STALLED = 2.0
 # THIS MUCH OF THEIR VOICE OVER HAPPY PAUSES HIM; A CLICK OR A COUGH IS SHORTER.
@@ -57,7 +60,10 @@ WAITS = {"wait", "hold on", "hang on", "one sec", "one second", "just a sec", "j
 NODS = {"yeah", "yes", "yep", "yup", "okay", "ok", "right", "sure", "alright", "cool", "nice", "mm", "hmm", "mhm",
         "uh", "huh", "aha", "ah", "oh", "wow", "true", "exactly", "interesting"}
 CARRY_ON = {"all right", "got it", "i see", "go on", "go ahead", "continue", "carry on", "keep going", "uh huh", "mm hmm",
-            "makes sense", "i know", "fair enough", "and then"}
+            "makes sense", "i know", "fair enough", "and then", "you're right", "that's right", "that's true", "true that",
+            "i agree", "same", "me too", "sounds good", "good one", "oh nice", "oh okay"}
+# A NOD AND A FEW WORDS THAT ASK FOR NOTHING ("YEAH, THEY'RE TALKING") IS A REMARK, OFTEN TO SOMEONE ELSE IN THE ROOM.
+REMARK_WORDS = 4
 
 
 def after_name(text, name):
@@ -92,7 +98,32 @@ def meaning(text, name, by_name=False):
         return "wait", ""
     if by_name and not named:
         return "carry on", ""
+    nodded = len(after.split()) < len(words)
+    if (nodded and not named and len(after.split()) <= REMARK_WORDS and "?" not in command
+            and not opens(after.split()[0])):
+        return "carry on", ""
     return "request", command.strip()
+
+
+# WORDS THAT LEAVE A SENTENCE HANGING WHEN SAID LAST.
+HANGING = {"uh", "um", "umm", "uhm", "er", "erm", "ah", "hmm", "and", "or", "but", "so", "because", "cause", "if", "then",
+           "the", "a", "an", "to", "of", "for", "with", "in", "on", "at", "by", "from", "into", "about", "like", "than",
+           "my", "your", "his", "her", "their", "our", "this", "that", "these", "those", "some", "any", "is", "are",
+           "was", "were", "be", "can", "could", "would", "should", "will", "i", "i'm", "it's",
+           "which", "who", "what", "where", "when", "how", "also", "maybe", "just", "very", "really"}
+
+
+def hanging(text):
+    """How long a pause after these words should be waited out: longer when the words so far break off mid-thought."""
+    text = (text or "").strip()
+    words = re.findall(r"[a-z']+", text.lower())
+    if not words:
+        return TRAILING_SILENCE
+    if words[-1] in HANGING or text.endswith((",", "-", "…")):
+        return THINKING_SILENCE
+    if not text.endswith((".", "?", "!")):
+        return UNSURE_SILENCE
+    return TRAILING_SILENCE
 
 
 def on_headphones():
@@ -107,10 +138,20 @@ def on_headphones():
         return False
 
 
+# HOW LONG HE WAITS FOR THE REQUEST AFTER HEARING ONLY HIS NAME.
+NAME_WAIT = 8.0
+
+
+def greeting_only(command, name):
+    """Whether what was said is only a greeting and the name, like "hey Happy", with no request in it."""
+    words = re.findall(r"[\w']+", command.lower())
+    return bool(words) and all(w in GREETINGS or sounds_like(w, name) for w in words)
+
+
 class Endpoint:
     """Decides when someone has finished speaking, counting audio rather than wall-clock time."""
 
-    def __init__(self, wait=6.0):
+    def __init__(self, wait=6.0, patience=None):
         config = sherpa_onnx.VadModelConfig()
         config.silero_vad.model = str(models.ensure(["vad"])["vad"])
         config.silero_vad.threshold = 0.35
@@ -119,6 +160,10 @@ class Endpoint:
         config.sample_rate = RATE
         self.vad = sherpa_onnx.VoiceActivityDetector(config, buffer_size_in_seconds=LONGEST + 10)
         self.wait = wait
+        # patience() SAYS HOW LONG A PAUSE TO ALLOW, FROM THE WORDS SO FAR; ASKED ONCE PER PAUSE, SINCE IT TRANSCRIBES.
+        self.patience = patience
+        self.allowed = TRAILING_SILENCE
+        self.asked_at = None
         self.started = None
         self.last_speech = None
         self.heard = 0.0
@@ -134,9 +179,19 @@ class Endpoint:
             self.vad.pop()
         if self.started is None:
             return "nothing" if self.heard > self.wait else "more"
-        if self.heard - self.last_speech > TRAILING_SILENCE or self.heard - self.started > LONGEST:
+        if self.heard - self.started > LONGEST:
             return "done"
-        return "more"
+        quiet = self.heard - self.last_speech
+        if quiet <= TRAILING_SILENCE:
+            return "more"
+        if self.patience is not None and self.asked_at != self.last_speech:
+            self.asked_at = self.last_speech
+            try:
+                self.allowed = self.patience()
+            except Exception:
+                log.exception("could not judge whether they had finished")
+                self.allowed = TRAILING_SILENCE
+        return "done" if quiet > (self.allowed if self.patience is not None else TRAILING_SILENCE) else "more"
 
 
 class Listener:
@@ -179,10 +234,13 @@ class Listener:
         self.lock = threading.Lock()
         self.zeros = 0.0
         self.warned = False
+        self.greeting = ""
+        self.follow_until = 0.0
+        self.mic_lock = threading.RLock()
 
     def start(self):
         self.stt = Transcriber()
-        self.segment = Endpoint(wait=float("inf"))
+        self.fresh_segment()
         self.open_mic()
         self.worker = threading.Thread(target=self.run, name="ears", daemon=True)
         self.worker.start()
@@ -250,8 +308,9 @@ class Listener:
 
     def reopen(self):
         """Opens the microphone again, after the sound devices were reloaded underneath it."""
-        self.close_mic()
-        self.open_mic()
+        with self.mic_lock:
+            self.close_mic()
+            self.open_mic()
 
     def stop(self):
         self.stopping.set()
@@ -280,18 +339,28 @@ class Listener:
                 return
             held = time.monotonic() - (self.key_down_at or time.monotonic())
             if held < TAP:
-                self.endpoint = Endpoint(wait=8.0)
+                self.endpoint = Endpoint(wait=8.0, patience=self.patience)
                 self.mode = "follow"
                 return
             self.mode = "finishing"
 
-    def listen_now(self, wait=6.0, announce=True):
-        """Opens the mic for an answer without needing the name again; quietly when Happy opened it himself."""
+    def patience(self):
+        """How long a pause to wait out, from what has been said so far."""
+        allowed = hanging(self.stt(np.concatenate(self.capture))) if self.capture else TRAILING_SILENCE
+        if allowed > TRAILING_SILENCE:
+            log.debug("waiting out a pause of up to %.1fs", allowed)
+        return allowed
+
+    def listen_now(self, wait=6.0, announce=True, greeting=""):
+        """Opens the mic for an answer without needing the name again; quietly when Happy opened it himself.
+        A greeting said with the name is answered only if no request follows it."""
         with self.lock:
             if self.mode not in ("idle", "ignoring"):
                 return
             self.capture = []
-            self.endpoint = Endpoint(wait=wait)
+            self.greeting = greeting
+            self.follow_until = time.monotonic() + wait
+            self.endpoint = Endpoint(wait=wait, patience=self.patience)
             self.mode = "follow"
         self.on_state("listening" if announce is True else "following")
 
@@ -344,12 +413,20 @@ class Listener:
                     continue
             self.fresh_segment()
             if audio is None:
-                self.on_state("idle")
+                if not self.greet():
+                    self.on_state("idle")
                 continue
             self.finish(audio, how)
 
+    def greet(self):
+        """A "hey Happy" that nothing followed is answered as a greeting after all."""
+        greeting, self.greeting = self.greeting, ""
+        if greeting:
+            self.on_heard(greeting, "wake")
+        return bool(greeting)
+
     def fresh_segment(self):
-        self.segment = Endpoint(wait=float("inf"))
+        self.segment = Endpoint(wait=float("inf"), patience=self.patience)
         self.peeks = list(PEEKS)
         self.woken = False
         self.barged = False
@@ -450,15 +527,27 @@ class Listener:
             if command is None:
                 return
             log.info("heard: %r", text)
-            if not command:
-                self.listen_now(announce=how == "overheard")
+            # THE NAME ALONE, OR ONLY A GREETING AND THE NAME, IS OFTEN FOLLOWED BY A PAUSE AND THEN THE REQUEST.
+            if not command or greeting_only(command, self.name):
+                self.listen_now(wait=NAME_WAIT, announce=how == "overheard", greeting=command)
                 return
             self.on_heard(command, "wake")
             return
         log.info("heard (%s): %r", how, text)
-        if not text:
-            self.on_state("missed")
+        if not text and how == "follow" and time.monotonic() < self.follow_until - 1.0:
+            # A BREATH OR A CLICK ENDED THE WAIT; THE REQUEST MAY STILL BE COMING.
+            with self.lock:
+                if self.mode == "idle":
+                    self.capture = []
+                    self.endpoint = Endpoint(wait=self.follow_until - time.monotonic(), patience=self.patience)
+                    self.mode = "follow"
+            self.on_state("following")
             return
+        if not text:
+            if not self.greet():
+                self.on_state("missed")
+            return
+        self.greeting = ""
         command = addressed(text, self.name)
         self.on_heard(command if command else text, how)
 

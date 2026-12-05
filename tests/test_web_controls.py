@@ -134,5 +134,48 @@ def test_the_snapshot_text_sets_page_order_and_state(monkeypatch):
 
 def test_the_port_falls_back_to_chromes_own(installed):
     assert web_controls.port() == "9222"
+    # CHROME'S OWN SWITCH ANSWERS NO /json/version, SO THE FULL ADDRESS IS WHAT CONNECTS.
     (installed / "DevToolsActivePort").write_text("9333\n/devtools/browser/x")
-    assert web_controls.port() == "9333"
+    assert web_controls.port() == "ws://127.0.0.1:9333/devtools/browser/x"
+    assert web_controls.debugging()[0] == "on"
+
+
+def test_a_port_file_macos_will_not_let_happy_read_is_told_apart(installed, monkeypatch):
+    (installed / "DevToolsActivePort").write_text("9333\n/devtools/browser/x")
+
+    def refused(self, *a, **k):
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(web_controls.Path, "read_text", refused)
+    assert web_controls.debugging() == ("blocked", None)
+    assert not web_controls.allowed()
+    assert web_controls.port() == "9222"
+
+
+def test_a_video_in_the_page_is_played_rather_than_toggled(monkeypatch):
+    from happy.tools import controls as media_tools
+
+    sent = []
+    monkeypatch.setattr(media_tools.native, "frontmost", lambda: "Google Chrome")
+    monkeypatch.setattr(web_controls, "usable", lambda app: True)
+    monkeypatch.setattr(web_controls, "run", lambda *a, **k: sent.append(a) or {"result": "playing"})
+    monkeypatch.setattr(media_tools.native, "media_key", lambda key: pytest.fail("pressed the media key"))
+    assert media_tools.video_in_page("play") == "Playing the video."
+    assert "v.play()" in sent[-1][1] and "v.pause()" not in sent[-1][1]
+
+
+def test_a_page_with_no_video_falls_back_to_the_media_key(monkeypatch):
+    from happy.tools import controls as media_tools
+
+    monkeypatch.setattr(media_tools.native, "frontmost", lambda: "Google Chrome")
+    monkeypatch.setattr(web_controls, "usable", lambda app: True)
+    monkeypatch.setattr(web_controls, "run", lambda *a, **k: {"result": "none"})
+    assert media_tools.video_in_page("play") == ""
+
+
+def test_media_results_are_said_without_the_app():
+    from happy.agent.quick import spoken_media
+
+    assert spoken_media("Playing Google Chrome.") == "Playing."
+    assert spoken_media("Playing the video.") == "Playing."
+    assert spoken_media("Google Chrome is already playing.") == "It's already playing."

@@ -15,6 +15,24 @@ from happy.tools import tool
 
 CHROMIUM = ["Google Chrome", "Brave Browser", "Microsoft Edge", "Arc", "Chromium", "Vivaldi", "Google Chrome Canary"]
 BROWSERS = CHROMIUM + ["Safari"]
+IDS = {"Google Chrome": "com.google.Chrome", "Brave Browser": "com.brave.Browser", "Microsoft Edge": "com.microsoft.edgemac",
+       "Arc": "company.thebrowser.Browser", "Chromium": "org.chromium.Chromium", "Vivaldi": "com.vivaldi.Vivaldi",
+       "Google Chrome Canary": "com.google.Chrome.canary", "Safari": "com.apple.Safari"}
+
+
+def refused(app):
+    """Why Happy may not control this browser, or "". An unanswered prompt is asked now and waited on, since an
+    AppleScript sent meanwhile would sit behind it until it timed out."""
+    try:
+        state = native.may_control(IDS[app]) if app in IDS else "granted"
+        if state == "unasked":
+            state = native.may_control(IDS[app], ask=True)
+    except Exception:
+        return ""
+    if state == "denied":
+        return (f"Error: Happy is not allowed to control {app}. Turn on {app} under Happy in System Settings, "
+                "Privacy & Security, Automation.")
+    return ""
 
 CHROME_LIST = """
 tell application "{app}"
@@ -123,6 +141,9 @@ def browser_tabs(
     app = front_browser()
     if not app:
         return "No browser is open."
+    why = refused(app)
+    if why:
+        return why
     if action == "reopen":
         native.osascript(f'tell application "{app}" to activate')
         native.press("cmd+shift+t")

@@ -83,30 +83,48 @@ def is_browser(name):
     return any(b in (name or "").lower() for b in BROWSERS)
 
 
-def port():
-    """Chrome's debugging port from its profile; macOS can refuse that read even when the file is there, and 9222 is Chrome's own."""
+def debugging():
+    """("on", address) when a browser has remote debugging on and Happy can read where; ("blocked", None) when it is on
+    but macOS keeps Chrome's folder from Happy; ("off", None) otherwise. Read from the profile, so Chrome's prompt is never set off."""
+    blocked = False
     for place in PROFILES.get(sys.platform, []):
         try:
-            first = (place / "DevToolsActivePort").read_text().split()[0]
-            if first.isdigit():
-                return first
-        except (OSError, IndexError):
+            lines = (place / "DevToolsActivePort").read_text().split()
+        except FileNotFoundError:
             continue
-    return "9222"
+        except PermissionError:
+            # CHROME'S FOLDER IS PROTECTED APP DATA; READING IT NEEDS FULL DISK ACCESS.
+            blocked = True
+            continue
+        except OSError:
+            continue
+        if lines and lines[0].isdigit():
+            # CHROME'S OWN SWITCH SERVES NO /json/version, SO ONLY THE FULL ADDRESS ON THE SECOND LINE CONNECTS.
+            return "on", f"ws://127.0.0.1:{lines[0]}{lines[1]}" if len(lines) > 1 else lines[0]
+    return ("blocked" if blocked else "off"), None
+
+
+def port():
+    """Where to reach Chrome: the full address from its profile, else 9222, which only a browser started with that port answers on."""
+    return debugging()[1] or "9222"
 
 
 def allowed():
-    """True when a browser has remote debugging on; read from its profile, so Chrome's prompt is never set off."""
-    return any((place / "DevToolsActivePort").exists() for place in PROFILES.get(sys.platform, []))
+    """True when a browser has remote debugging on and Happy can find its address."""
+    return debugging()[0] == "on"
 
 
 def not_let_in(app):
     """One line, once a run, when a page in Chrome went through accessibility only because Chrome has not let Happy in."""
     global told
-    if told or not binary() or not is_browser(app) or allowed():
+    state = debugging()[0]
+    if told or not binary() or not is_browser(app) or state == "on":
         return ""
     told = True
-    where = "Allow Chrome pages under Permissions in Happy's settings" if sys.platform == "darwin" else \
+    if state == "blocked":
+        return (" Chrome's remote debugging is on, but macOS keeps Chrome's files from Happy, so this went through accessibility, "
+                "which sees less. Give Happy Full Disk Access (Chrome pages, under Privacy in Happy's settings) to let it in.")
+    where = "Allow Chrome pages under Privacy in Happy's settings" if sys.platform == "darwin" else \
         f"Switch on remote debugging at {INSPECT} in Chrome"
     return f" Chrome has not let Happy into its pages, so this went through accessibility, which sees less. {where} to let it in."
 
@@ -245,3 +263,17 @@ def alive(thing):
 
 def focused_field(win):
     return None
+
+
+# THE BIGGEST VIDEO ON THE PAGE IS THE ONE BEING WATCHED; A PREVIEW OR AN AD IS SMALLER.
+VIDEO = ("(async () => {{ const v = [...document.querySelectorAll('video')]"
+         ".sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];"
+         " if (!v) return 'none'; {act} return v.paused ? 'paused' : 'playing' }})()")
+VIDEO_ACTS = {"play": "try { await v.play() } catch (e) {}", "pause": "v.pause();",
+              "toggle": "if (v.paused) { try { await v.play() } catch (e) {} } else v.pause();", "look": ""}
+
+
+def video(action):
+    """Plays, pauses or looks at the video in the front tab; "playing", "paused", or "none" when the page has no video.
+    Unlike pressing space, which toggles, this does what was asked and says what came of it."""
+    return str(run("eval", VIDEO.format(act=VIDEO_ACTS[action])).get("result", "none"))

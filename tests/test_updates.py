@@ -1,3 +1,4 @@
+from pathlib import Path
 """An installed Happy finds a newer release, refuses one that does not match its checksum, and installs only when quiet."""
 
 import hashlib
@@ -97,3 +98,19 @@ def test_a_copy_run_from_source_never_replaces_itself(monkeypatch):
     keeper.cycle()
     assert keeper.state["state"] == "available"
     assert "git pull" in keeper.state["text"]
+
+
+def test_login_starts_happy_through_his_app_even_when_not_told_where_it_is(monkeypatch, tmp_path):
+    """Started by the login item or from source, Happy once wrote a login item that ran Python straight, so macOS
+    asked for permissions in Python's name; and dragging the app to the Trash left him starting at every login."""
+    from happy import updates
+
+    app = tmp_path / "Applications/Happy.app"
+    app.mkdir(parents=True)
+    monkeypatch.setattr(updates.sys, "platform", "darwin")
+    monkeypatch.delenv("HAPPY_BUNDLE", raising=False)
+    monkeypatch.setattr(updates.Path, "home", lambda: tmp_path)
+    command = updates.login_command()
+    # /Applications IS LOOKED IN FIRST, SO ON A MAC WITH HAPPY INSTALLED THAT IS THE ONE FOUND.
+    assert command[0] == "/bin/sh" and "open -a" in command[2] and "rm -f" in command[2]
+    assert command[4].endswith("Happy.app") and Path(command[4]).is_dir()

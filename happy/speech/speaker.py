@@ -3,6 +3,7 @@
 import collections
 import logging
 import queue
+import re
 import sys
 import threading
 import time
@@ -22,6 +23,32 @@ REWIND_AFTER = 1.5
 # AT A FASTER SPEED A SENTENCE IS PLAYED QUICKER THAN A SLOW COMPUTER MAKES IT, SO IT IS HELD BACK UNTIL ENOUGH IS MADE
 # TO PLAY THROUGH WITHOUT RUNNING DRY. SENTENCES LONGER THAN THIS MAY STILL BREAK ONCE NEAR THE END.
 LONGEST_SENTENCE = 8.0
+
+
+# THE VOICE MODEL READS AT MOST ABOUT FIFTY TOKENS AT A TIME; A LONGER RUN WITH NO BREAK IN IT COMES OUT AS NOISE.
+LONGEST_PIECE = 28
+SECONDS_PER_WORD = 0.9
+
+
+def pieces(text):
+    """A sentence in pieces the voice can say whole: split at commas and the like, and failing that every few words."""
+    out = []
+    for sentence in re.split(r"(?<=[.!?;:])\s+", text.strip()):
+        for clause in re.split(r"(?<=,)\s+", sentence) if len(sentence.split()) > LONGEST_PIECE else [sentence]:
+            words = clause.split()
+            while len(words) > LONGEST_PIECE:
+                out.append(" ".join(words[:LONGEST_PIECE]))
+                words = words[LONGEST_PIECE:]
+            if words:
+                out.append(" ".join(words))
+    # SHORT CLAUSES ARE PUT BACK TOGETHER, SO A LIST OF NAMES IS NOT SAID AS SEPARATE BREATHS.
+    joined = []
+    for piece in out:
+        if joined and len(joined[-1].split()) + len(piece.split()) <= LONGEST_PIECE and not joined[-1].endswith((".", "!", "?")):
+            joined[-1] += " " + piece
+        else:
+            joined.append(piece)
+    return joined or [text]
 
 
 def chime(rate, rising=True):
@@ -188,12 +215,22 @@ class Speaker:
             began, made = time.monotonic(), 0
             self.began[line] = began
             try:
-                for chunk in self.model.generate_audio_stream(self.state, text, stop=self.cut):
+                for piece in pieces(text):
+                    # THE VOICE CAN LOSE ITS PLACE AND LOOP A SCRAP OF SOUND; NO PIECE IS LET RUN FAR PAST ITS WORDS' LENGTH.
+                    longest = self.rate * (2.0 + SECONDS_PER_WORD * len(piece.split()))
+                    piece_made = 0
+                    for chunk in self.model.generate_audio_stream(self.state, piece, stop=self.cut):
+                        if self.cut.is_set():
+                            break
+                        samples = chunk.numpy().astype(np.float32)
+                        made += len(samples)
+                        piece_made += len(samples)
+                        self.play(samples, line)
+                        if piece_made > longest:
+                            log.warning("the voice ran on past %r; cutting it short", piece[:80])
+                            break
                     if self.cut.is_set():
                         break
-                    samples = chunk.numpy().astype(np.float32)
-                    made += len(samples)
-                    self.play(samples, line)
             except Exception:
                 log.exception("could not say %r", text)
             finally:

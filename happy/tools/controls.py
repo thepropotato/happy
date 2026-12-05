@@ -100,12 +100,33 @@ def playing_apps():
     return sorted(a for a in apps if a)
 
 
+def video_in_page(action):
+    """The video in the browser tab in front, played or paused directly when Happy can reach the page; "" otherwise."""
+    from happy.system import web_controls
+
+    try:
+        front = native.frontmost()
+        if not web_controls.usable(front):
+            return ""
+        state = web_controls.video(action)
+    except Exception:
+        return ""
+    if state == "none":
+        return ""
+    if action == "pause" or action == "toggle" and state == "paused":
+        return "Paused the video." if state == "paused" else "The video would not pause."
+    return "Playing the video." if state == "playing" else "The video would not start; the page may need a click on it first."
+
+
 @tool(label="Media: {action}")
 def media(action: Literal["pause", "play", "toggle", "next", "previous"]):
     """Pause, play, skip or go back in whatever video or music is playing, in any app or browser tab."""
     if action in ("next", "previous"):
         native.media_key(action)
         return f"Skipped to the {action} track."
+    in_page = video_in_page(action)
+    if in_page:
+        return in_page
     playing = playing_apps()
     if action == "pause" and playing == []:
         return "Nothing is playing, so there was nothing to pause."

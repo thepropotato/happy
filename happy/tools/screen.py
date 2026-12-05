@@ -203,7 +203,8 @@ def use_app(
     if controls is None:
         return "Working inside apps needs a Mac or Windows."
     if not native.trusted():
-        return "Happy needs Accessibility permission for that: System Settings, Privacy & Security, Accessibility."
+        return ("Happy needs Accessibility permission for that: turn on Happy in System Settings, Privacy & Security, "
+                "Accessibility. If it is already on, turn it off and on again, then quit and reopen Happy.")
     front = app or native.frontmost()
     # A PAGE IN THE PERSON'S CHROME GOES THROUGH agent-browser WHEN IT IS CONNECTED; MENUS STAY WITH THE OS.
     via = web_controls if action != "menu" and web_controls.usable(front) else controls

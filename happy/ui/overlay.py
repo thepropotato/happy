@@ -626,6 +626,7 @@ def launch(cfg, settings_first=False):
     face.updates = updates.Keeper(quiet_for=lambda: face.happy.quiet_for() if face.happy else 0,
                                   quit=face.leave.emit, changed=lambda state: face.settings.send())
     face.settings.updates = face.updates
+    face.settings.leave = face.leave.emit
     face.updates.start()
     face.show()
     if first or settings_first:

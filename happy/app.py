@@ -4,6 +4,7 @@ import asyncio
 import difflib
 import logging
 import re
+import sys
 import threading
 import time
 
@@ -24,7 +25,8 @@ CHAT_EVERY = 3
 PHONE = ("\n\n(Sent from their phone in your WhatsApp chat: they are away from the computer and read your answer there. "
          "Give the answer itself in plain text, and open things on screen only when they ask to. "
          "'Here' and 'me' mean this chat: to send them a file, call whatsapp_send with to 'me' and the file's full path.)")
-CORRECTION_CUE = re.compile(r"^(?:no|nope|nah|sorry|wait|actually|i mean|i meant|not that|not him|not her|correction|rather|instead|oops)\b", re.I)
+# "SORRY" ALONE IS OFTEN AN APOLOGY ("SORRY TO CONTINUE"); ONLY "SORRY, I MEANT" AND THE LIKE CORRECT.
+CORRECTION_CUE = re.compile(r"^(?:no|nope|nah|sorry,? (?:i mean|i meant|no|not)|wait|actually|i mean|i meant|not that|not him|not her|correction|rather|instead|oops)\b", re.I)
 FACTUAL = {"set_brightness", "set_volume", "set_keyboard_light", "media", "set_speech_speed"}
 STILL_EVERY = 8.0
 # "WAIT" OVER HAPPY HOLDS HIM THIS LONG BEFORE HE GIVES UP ON THE REST.
@@ -200,18 +202,24 @@ class Happy:
         for worker in workers:
             worker.join()
 
+    # THE MICROPHONE FOLLOWER AND A STALLED MICROPHONE CAN BOTH ASK AT ONCE; TWO REOPENS AT ONCE LEFT TWO STREAMS
+    # FEEDING THE SAME EARS, EACH HALF OF WHAT WAS SAID INTERLEAVED.
+    sound_lock = threading.Lock()
+
     def reload_sound(self):
         """Reloads the sound devices for a changed output, and reopens the microphone, which shares the same list."""
         import sounddevice as sd
 
-        if self.listener:
-            self.listener.close_mic()
-        sd._terminate()
-        sd._initialize()
-        if self.listener:
-            self.listener.reopen()
+        with self.sound_lock:
+            if self.listener:
+                self.listener.close_mic()
+            sd._terminate()
+            sd._initialize()
+            if self.listener:
+                self.listener.reopen()
 
     def stop(self):
+        self.unduck()
         if self.loop and self.quit:
             self.loop.call_soon_threadsafe(self.quit.set)
         if self.listener:
@@ -526,7 +534,61 @@ class Happy:
         if not self.busy():
             self.face.state("idle")
 
+    # WHILE HE LISTENS AFTER HIS NAME, A VIDEO OR SONG ON THE SPEAKERS IS TURNED DOWN TO THIS SHARE OF ITS VOLUME.
+    DUCK_SHARE = 0.3
+    DUCK_LONGEST = 20.0
+    duck_lock = threading.Lock()
+    ducked = None
+
+    def others_playing(self):
+        """Apps other than Happy playing sound through the speakers, where the microphone hears them; none on headphones."""
+        if sys.platform != "darwin":
+            return []
+        from happy.speech.listener import on_headphones
+        from happy.tools.controls import playing_apps
+
+        try:
+            return [] if on_headphones() else playing_apps() or []
+        except Exception:
+            return []
+
+    def duck(self):
+        """Turns down what else is playing while he listens, so its voices are not taken for the person's."""
+        from happy.system import native
+
+        with self.duck_lock:
+            if self.ducked is not None or not self.others_playing():
+                return
+            try:
+                level, muted = native.get_volume()
+                if muted or level < 10:
+                    return
+                native.set_volume(round(level * self.DUCK_SHARE))
+            except Exception:
+                log.exception("could not turn the sound down to listen")
+                return
+            self.ducked = level
+            log.info("turned the sound down from %d while listening", level)
+        # NEVER LEFT TURNED DOWN, WHATEVER HAPPENS TO THE LISTENING.
+        threading.Timer(self.DUCK_LONGEST, self.unduck).start()
+
+    def unduck(self):
+        from happy.system import native
+
+        with self.duck_lock:
+            level, self.ducked = self.ducked, None
+            if level is None:
+                return
+            try:
+                native.set_volume(level)
+            except Exception:
+                log.exception("could not turn the sound back up to %d", level)
+
     def heard_state(self, state):
+        if state in ("listening", "following"):
+            threading.Thread(target=self.duck, name="duck", daemon=True).start()
+        elif state in ("transcribing", "idle", "missed"):
+            threading.Thread(target=self.unduck, name="unduck", daemon=True).start()
         if state == "listening":
             if self.speaker:
                 self.speaker.blip()
@@ -676,6 +738,7 @@ class Happy:
         self.active_at = started
         self.steps, self.reply, self.streamed, failed = [], "", "", False
         self.silent = False
+        quick_failed = ""
         record = await asyncio.to_thread(history.begin, shown, how, "quick" if found else "learned" if plan else
                                          self.backend.name if self.backend else "")
         self.record = record
@@ -687,17 +750,25 @@ class Happy:
                 result = await quick.run(name, args)
                 self.steps.append({"tool": name, "label": label, "args": args, "result": result[:500], "ok": not result.startswith("Error")})
                 self.face.ended("quick", name, label, args, result[:2000], not result.startswith("Error"))
-                self.face.reply(result)
-                self.reply = result
-                self.say(self.plain(result))
                 log.info("fast path %s %s -> %s (%.0f ms)", name, args, result, (time.monotonic() - started) * 1000)
-                if self.backend:
-                    self.backend.heard(shown, result)
+                if result.startswith("Error") and self.backend:
+                    # A FAILED SHORTCUT IS HANDED TO THE MODEL, WHICH CAN TRY ANOTHER WAY OR SAY WHAT WENT WRONG IN PLAIN WORDS.
+                    quick_failed = f"\n\n(A quick try with {name} already failed: {result[:300]} Try another way, or say briefly what went wrong.)"
+                else:
+                    if result.startswith("Error"):
+                        result = "Sorry, that didn't work."
+                    self.face.reply(result)
+                    self.reply = result
+                    self.say(self.plain(result))
+                    if self.backend:
+                        self.backend.heard(shown, result)
+            if found and not quick_failed:
+                pass
             elif self.backend is None:
                 self.reply = "I don't have a model to think with yet. Pick one in Setup."
                 self.say(self.reply)
             else:
-                note = "" if how == "whatsapp" else self.leftover_note()
+                note = ("" if how == "whatsapp" else self.leftover_note()) + quick_failed
                 if plan and not await self.replay(plan, bare, started):
                     stopped = self.steps[-1]
                     # THE MODEL CARRIES ON FROM WHERE THE SAVED STEPS STOPPED, RATHER THAN REPEATING WHAT ALREADY RAN.
@@ -917,6 +988,11 @@ class Happy:
         if listen and self.task is asyncio.current_task() and self.listener and self.cfg.get("follow_up", True) is not False:
             # A REPLY IS OFTEN ANSWERED, SO FOR A MOMENT AFTER IT NOBODY HAS TO SAY THE NAME AGAIN.
             await asyncio.sleep(0.3)
+            # WITH A FILM OR SONG ON THE SPEAKERS, ITS VOICES WOULD BE TAKEN FOR A FOLLOW-UP, SO THE NAME IS NEEDED AGAIN.
+            playing = await asyncio.to_thread(self.others_playing)
+            if playing:
+                log.info("no follow-up without the name: %s is playing", ", ".join(playing))
+                return
             self.listener.listen_now(wait=FOLLOW_SECONDS, announce=False)
 
     @staticmethod

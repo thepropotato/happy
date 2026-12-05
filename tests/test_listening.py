@@ -247,3 +247,39 @@ def test_a_stalled_echo_cancelled_mic_is_reopened_plain(monkeypatch):
     time.sleep(1.0)
     ears.stopping.set()
     assert ears.plain_on == "John Doe’s AirPods Pro"
+
+
+def test_a_pause_after_a_hanging_word_is_waited_out():
+    assert listener.hanging("Can you search for, um") == listener.THINKING_SILENCE
+    assert listener.hanging("Find me a movie that is") == listener.THINKING_SILENCE
+    assert listener.hanging("Please call it") == listener.UNSURE_SILENCE
+    assert listener.hanging("Close this tab.") == listener.TRAILING_SILENCE
+
+
+def test_a_greeting_and_the_name_alone_waits_for_the_request():
+    assert listener.greeting_only("Hey Happy.", "Happy")
+    assert listener.greeting_only("hi happy", "Happy")
+    assert not listener.greeting_only("Hey, open YouTube.", "Happy")
+
+
+@pytest.mark.skipif(not CLIPS.exists(), reason="no recorded clips")
+@pytest.mark.parametrize("pause", [1.5, 3.0])
+def test_the_name_then_a_pause_then_the_request_is_one_request(pause):
+    """'Hey Happy', a pause, then the request: the request is what goes through, not the greeting."""
+    clip = load("wake.wav")
+    # "HEY HAPPY" IS OVER BY 1.8S IN THIS CLIP, AND "SET THE BRIGHTNESS" STARTS JUST AFTER.
+    cut = int(1.8 * listener.RATE)
+    gap = np.zeros(int(pause * listener.RATE), np.float32)
+    heard, _ = ears_hearing(np.concatenate([clip[:cut], gap, clip[cut:]]))
+    assert len(heard) == 1 and "brightness" in heard[0][0].lower(), heard
+
+
+def test_a_nod_and_a_remark_is_not_a_request():
+    """As heard on headphones on 2026-12-04: each of these cut off a list of ten films being read out."""
+    assert listener.meaning("Yeah, they're talking.", "Happy") == ("carry on", "")
+    assert listener.meaning("Yeah, you're right.", "Happy") == ("carry on", "")
+    assert listener.meaning("You're right.", "Happy") == ("carry on", "")
+    assert listener.meaning("Yeah, open YouTube.", "Happy") == ("request", "Yeah, open YouTube.")
+    assert listener.meaning("Okay, what about Tumbbad?", "Happy")[0] == "request"
+    assert listener.meaning("Yeah, but I have already watched all of these films.", "Happy")[0] == "request"
+    assert listener.meaning("Happy, they're talking.", "Happy")[0] == "request"

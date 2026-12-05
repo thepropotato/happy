@@ -11,7 +11,7 @@ import time
 from functools import cache
 from pathlib import Path
 
-from happy import paths
+from happy import paths, uninstall
 from happy import persona
 from happy import usage
 from happy.agent.prompt import owner
@@ -27,7 +27,14 @@ PANES = {
     "microphone": "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
     "accessibility": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
     "screen": "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+    "disk": "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
 }
+CHROME = "/Applications/Google Chrome.app"
+CHROME_ID = "com.google.Chrome"
+AUTOMATION_PANE = "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation"
+# AFTER AN ALLOW BUTTON, THE ROWS ARE CHECKED THIS OFTEN FOR THIS LONG, SO A SWITCH TURNED ON IN SYSTEM SETTINGS SHOWS AT ONCE.
+WATCH_EVERY = 1.5
+WATCH_FOR = 180
 SERVICE_CHECK = 20
 SPONSOR = "https://github.com/sponsors/thepropotato"
 # services.connectors GIVES `claude mcp list` THE SAME 45 SECONDS.
@@ -49,6 +56,7 @@ class Settings:
         self.looked = False
         self.auto = ""
         self.updates = None
+        self.leave = lambda: None
         self.whatsapp = {"state": "busy", "text": "Getting WhatsApp ready…"}
         self.services = remembered_services()
         self.qr_polling = False
@@ -107,6 +115,7 @@ class Settings:
             "services": self.services,
             "services_checking": self.checking,
             "permissions": self.permissions(),
+            "uninstall": uninstall.available(),
         }
 
     def model_state(self, cfg):
@@ -330,10 +339,21 @@ class Settings:
             self.later(lambda: self.sign_in(order.get("name", "")))
         elif kind == "allow":
             self.allow(order.get("what", ""))
+        elif kind == "uninstall" and uninstall.available():
+            self.later(lambda: self.uninstall(bool(order.get("everything"))))
         elif kind == "support":
             import webbrowser
 
             webbrowser.open(SPONSOR)
+
+    def uninstall(self, everything):
+        """Takes Happy off this Mac and quits him; his files go once he has quit."""
+        trouble = uninstall.uninstall(everything)
+        if trouble:
+            self.notice = f"Happy was uninstalled, but {trouble}."
+            self.send()
+            time.sleep(4)
+        self.leave()
 
     def choose_model(self, order, cfg):
         if order.get("id") == "none":
@@ -510,15 +530,79 @@ class Settings:
             ("microphone", "Microphone", "To hear you."),
             ("accessibility", "Accessibility", "For the talk key, typing and clicking."),
             ("screen", "Screen Recording", "To look at the screen when you ask."))]
-        from happy.system import web_controls
+        from happy.system import macos, web_controls
 
-        if web_controls.binary() and Path("/Applications/Google Chrome.app").exists():
-            # ONLY CHROME CAN TURN THIS ON: THE BUTTON OPENS ITS SWITCH, AND ITS OWN PROMPT FOLLOWS ON FIRST USE.
-            listed.append({"key": "chrome", "title": "Chrome pages", "optional": True, "granted": web_controls.allowed(),
-                           "why": "Optional. To work inside pages in your Chrome: switch on remote debugging there, then allow Chrome's prompt."})
+        if Path(CHROME).exists():
+            # TABS ARE LISTED, SWITCHED AND CLOSED BY APPLESCRIPT; ASKED MID-REQUEST, macOS'S PROMPT HELD A REQUEST FOR 15 SECONDS.
+            control = macos.may_control(CHROME_ID)
+            listed.append({"key": "chrome_control", "title": "Control Chrome", "granted": control == "granted",
+                           "why": "To list, switch and close your Chrome tabs." if control != "denied" else
+                                  "To list, switch and close your Chrome tabs. It was turned off: turn on Google Chrome under Happy in Automation."})
+        if web_controls.binary() and Path(CHROME).exists():
+            # ONLY CHROME CAN TURN THIS ON: THE BUTTON OPENS ITS SWITCH, AND ITS OWN PROMPT FOLLOWS ON FIRST USE. CHROME KEEPS
+            # THE ADDRESS IN ITS OWN FOLDER, WHICH MACOS PROTECTS, SO HAPPY ALSO NEEDS FULL DISK ACCESS TO READ IT.
+            state = web_controls.debugging()[0]
+            why = {"off": "Optional. To click and type inside web pages in Chrome. Opens Chrome's remote debugging page: "
+                          "tick “Allow remote debugging”, then allow Chrome's prompt the first time Happy connects.",
+                   "blocked": "Chrome's switch is on, but macOS keeps Chrome's files from Happy. Turn on Happy under "
+                              "Full Disk Access (add it with + if it isn't listed), then quit and reopen Happy.",
+                   "on": "Happy can click and type inside web pages in Chrome."}[state]
+            listed.append({"key": "chrome" if state != "blocked" else "disk", "title": "Chrome pages", "optional": True,
+                           "granted": state == "on", "why": why, "action": "Open Chrome" if state == "off" else "Allow"})
         return listed
 
+    def ask_chrome_control(self):
+        """Shows macOS's "allow Happy to control Chrome" prompt now, opening Chrome quietly if it is closed, since only a
+        running app can be asked about; once refused, macOS never asks again, so its switch in System Settings is opened."""
+        from happy.system import macos
+
+        state = macos.may_control(CHROME_ID)
+        if state == "not running":
+            subprocess.run(["open", "-g", "-a", CHROME], capture_output=True)
+            for _ in range(20):
+                time.sleep(0.5)
+                state = macos.may_control(CHROME_ID)
+                if state != "not running":
+                    break
+        if state == "unasked":
+            state = macos.may_control(CHROME_ID, ask=True)
+        if state == "denied":
+            subprocess.Popen(["open", AUTOMATION_PANE])
+        self.send()
+
+    def watch_permissions(self):
+        """Sends the rows again whenever one changes, for a while after an allow button, since macOS says nothing when it does."""
+        if getattr(self, "watching", False):
+            return
+        self.watching = True
+
+        def watch():
+            try:
+                seen = [each["granted"] for each in self.permissions()]
+                ends = time.monotonic() + WATCH_FOR
+                while time.monotonic() < ends:
+                    time.sleep(WATCH_EVERY)
+                    now = [each["granted"] for each in self.permissions()]
+                    if now != seen:
+                        seen = now
+                        self.send()
+                    if all(now):
+                        return
+            finally:
+                self.watching = False
+
+        threading.Thread(target=watch, name="permission watch", daemon=True).start()
+
     def allow(self, what):
+        self.watch_permissions()
+        if what == "disk":
+            # READING THE FILE ONCE PUTS HAPPY IN THE FULL DISK ACCESS LIST, SO THERE IS A SWITCH TO TURN ON.
+            from happy.system import web_controls
+
+            web_controls.debugging()
+        if what == "chrome_control":
+            threading.Thread(target=self.ask_chrome_control, name="chrome control", daemon=True).start()
+            return
         if what == "microphone":
             from AVFoundation import AVCaptureDevice, AVMediaTypeAudio
 

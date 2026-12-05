@@ -251,6 +251,34 @@ def selected_text():
     return "" if err or not text else str(text)
 
 
+# WHAT macOS SAYS TO "MAY HAPPY SEND THIS APP APPLE EVENTS?", ASKED WITHOUT SHOWING ITS PROMPT UNLESS ask IS TRUE.
+AUTOMATION = {0: "granted", -1743: "denied", -1744: "unasked", -600: "not running"}
+
+
+def may_control(bundle_id, ask=False):
+    """Whether Happy may control an app by AppleScript: "granted", "denied", "unasked" or "not running".
+    With ask, macOS shows its prompt if it has not been answered, and this waits for the answer."""
+    import ctypes
+
+    class AEDesc(ctypes.Structure):
+        _fields_ = [("descriptorType", ctypes.c_uint32), ("dataHandle", ctypes.c_void_p)]
+
+    def code(text):
+        return int.from_bytes(text.encode(), "big")
+
+    services = ctypes.CDLL("/System/Library/Frameworks/CoreServices.framework/CoreServices")
+    services.AEDeterminePermissionToAutomateTarget.restype = ctypes.c_int32
+    services.AEDeterminePermissionToAutomateTarget.argtypes = [ctypes.POINTER(AEDesc), ctypes.c_uint32, ctypes.c_uint32, ctypes.c_ubyte]
+    target, name = AEDesc(), bundle_id.encode()
+    if services.AECreateDesc(code("bund"), name, len(name), ctypes.byref(target)) != 0:
+        return "unasked"
+    try:
+        status = services.AEDeterminePermissionToAutomateTarget(ctypes.byref(target), code("****"), code("****"), 1 if ask else 0)
+    finally:
+        services.AEDisposeDesc(ctypes.byref(target))
+    return AUTOMATION.get(status, "unasked")
+
+
 def trusted():
     from ApplicationServices import AXIsProcessTrusted
 

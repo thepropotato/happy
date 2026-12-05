@@ -9,6 +9,9 @@ AppName=Happy
 AppVersion={#AppVersion}
 AppPublisher=thepropotato
 AppPublisherURL=https://github.com/thepropotato/happy
+AppSupportURL=https://github.com/thepropotato/happy/issues
+AppUpdatesURL=https://github.com/thepropotato/happy/releases
+VersionInfoVersion={#AppVersion}
 DefaultDirName={localappdata}\Programs\Happy
 DisableDirPage=yes
 DisableProgramGroupPage=yes
@@ -37,3 +40,70 @@ Name: "{userdesktop}\Happy"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.
 
 [Run]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\launch.ps1"""; Description: "Open Happy"; Flags: postinstall nowait skipifsilent runhidden
+
+; WHAT HAPPY MADE OUTSIDE ITS OWN FOLDER GOES WITH IT: STARTING AT LOGIN, AND THE happy COMMAND.
+[UninstallDelete]
+Type: files; Name: "{userstartup}\Happy.vbs"
+Type: files; Name: "{%USERPROFILE}\.local\bin\happy.cmd"
+
+[Code]
+var
+  RemoveData: Boolean;
+
+function HappyHome(): String;
+begin
+  Result := ExpandConstant('{%USERPROFILE}\.happy');
+end;
+
+{ HAPPY RUNS FROM ITS PYTHON ENVIRONMENT IN .happy, AND ITS FILES CANNOT BE DELETED WHILE HE IS RUNNING. A PYTHON STARTED
+  FROM A VENV RUNS AS A CHILD OF THE VENV'S LAUNCHER, SO IT IS FOUND BY ITS COMMAND LINE AS WELL AS ITS PATH. }
+procedure StopHappy();
+var
+  Code: Integer;
+  Home, Script: String;
+begin
+  Home := HappyHome();
+  StringChangeEx(Home, '''', '''''', True);
+  Script := '$h = ''' + Home + '\*''; Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like $h -or '
+    + '($_.Name -like ''python*'' -and $_.CommandLine -like (''*'' + $h)) } | ForEach-Object { Stop-Process -Id $_.ProcessId '
+    + '-Force -ErrorAction SilentlyContinue }';
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "' + Script + '"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Home: String;
+begin
+  Home := HappyHome();
+  if CurUninstallStep = usUninstall then
+  begin
+    { ASKED ONCE, BEFORE ANYTHING IS DELETED. A SILENT UNINSTALL KEEPS IT, SINCE NOBODY WAS ASKED. }
+    RemoveData := (not UninstallSilent) and DirExists(Home) and (MsgBox(
+      'Also delete your Happy data?' + #13#10#13#10 +
+      'This is your settings, keys, history, what Happy remembers about you and your linked WhatsApp. ' +
+      'Keep it if you might install Happy again.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES);
+    StopHappy();
+  end;
+  if CurUninstallStep = usPostUninstall then
+  begin
+    { THE PROGRAM ITSELF, ITS SPEECH MODELS AND CACHES: GIGABYTES THAT ARE NO USE WITHOUT HAPPY. }
+    DelTree(Home + '\app', True, True, True);
+    DelTree(Home + '\envs', True, True, True);
+    DelTree(Home + '\models', True, True, True);
+    DelTree(Home + '\search-chrome', True, True, True);
+    DelTree(Home + '\places', True, True, True);
+    DeleteFile(Home + '\happy.log');
+    DeleteFile(Home + '\happy.out');
+    DeleteFile(Home + '\happy.pid');
+    DeleteFile(Home + '\install.log');
+    DeleteFile(Home + '\setup-progress.log');
+    DeleteFile(Home + '\mcp-servers.log');
+    DeleteFile(Home + '\whatsapp-bridge.log');
+    DeleteFile(Home + '\services.json');
+    if RemoveData then
+      DelTree(Home, True, True, True)
+    else
+      RemoveDir(Home);
+  end;
+end;

@@ -59,11 +59,23 @@ def installed_at():
     return None
 
 
+def app_bundle():
+    """Happy.app on this Mac: the one he was started from, else the one in Applications. Started by an old login item, or
+    from source, he is not told where it is, and it is still the way to start him, since only started through it does
+    macOS ask for permissions in Happy's name."""
+    return installed_at() or next((app for app in (Path("/Applications/Happy.app"), Path.home() / "Applications/Happy.app")
+                                   if app.is_dir()), None)
+
+
 def login_command():
     """How Happy is started at login: through the installed app, so it can set up and update, else straight from source."""
-    where = installed_at()
+    where = app_bundle() if sys.platform == "darwin" else installed_at()
     if where and sys.platform == "darwin":
-        return ["/usr/bin/open", "-a", str(where)]
+        from happy.system.macos import AGENT
+
+        # AN APP DRAGGED TO THE TRASH TAKES ITS LOGIN ITEM WITH IT: THE ITEM REMOVES ITSELF WHEN THE APP IS GONE.
+        return ["/bin/sh", "-c", 'if [ -d "$1" ]; then exec /usr/bin/open -a "$1"; fi; rm -f "$2"', "happy-login",
+                str(where), str(AGENT)]
     if where and sys.platform == "win32":
         return [str(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"),
                 "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", str(where / "launch.ps1")]

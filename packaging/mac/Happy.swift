@@ -1,4 +1,4 @@
-// Happy.app's executable. When Happy is set up for this version it hands straight over to launch.sh, which runs him.
+// Happy.app's executable. When Happy is set up for this version it runs launch.sh as its child, and stays as his parent.
 // The first time, and after an update, it first shows a small window with what is being installed, so the Mac is
 // never silent for minutes, and opens Happy only once everything he needs to listen and talk is on this Mac.
 import AppKit
@@ -14,22 +14,45 @@ func contents(_ path: String) -> String? {
     (try? String(contentsOfFile: path, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
 }
 
-func runHappy(_ extra: [String]) -> Never {
+var happyPid: pid_t = 0
+var forwarders: [DispatchSourceSignal] = []
+
+// A CHILD, NOT EXEC: MACOS ASKS FOR A PERMISSION IN THE NAME OF THE APP THAT STARTED THE PROCESS, SO THIS APP STAYS
+// RUNNING AS HAPPY'S PARENT. EXEC'D INTO, PYTHON WAS THE ONE ASKING, AND PRIVACY SETTINGS LISTED "python3.13", WHOSE
+// GRANTS WERE ALSO LOST EACH TIME uv UPDATED PYTHON.
+func startHappy(_ extra: [String]) {
     // WHERE THIS APP LIVES, SO HAPPY CAN REPLACE IT WITH A NEWER ONE WHEN AN UPDATE COMES.
     setenv("HAPPY_BUNDLE", Bundle.main.bundlePath, 1)
-    // EXEC, NOT A CHILD PROCESS: HAPPY STAYS THIS APP TO MACOS, SO THE MICROPHONE PROMPT NAMES "HAPPY".
     let argv = (["/bin/bash", launcher] + extra).map { strdup($0) } + [nil]
-    execv("/bin/bash", argv)
-    let alert = NSAlert()
-    alert.messageText = "Happy couldn't start"
-    alert.informativeText = "Its launcher could not be run (\(String(cString: strerror(errno))))."
-    alert.runModal()
-    exit(1)
+    let failed = posix_spawn(&happyPid, "/bin/bash", nil, nil, argv, environ)
+    guard failed == 0 else {
+        let alert = NSAlert()
+        alert.messageText = "Happy couldn't start"
+        alert.informativeText = "Its launcher could not be run (\(String(cString: strerror(failed))))."
+        alert.runModal()
+        exit(1)
+    }
+    // QUITTING THIS APP (LOGGING OUT, OR FROM ACTIVITY MONITOR) QUITS HAPPY TOO.
+    for sig in [SIGTERM, SIGINT, SIGHUP, SIGQUIT] {
+        signal(sig, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
+        source.setEventHandler { kill(happyPid, sig) }
+        source.resume()
+        forwarders.append(source)
+    }
+    // WHEN HAPPY ENDS, SO DOES THIS APP, WITH HIS EXIT CODE.
+    Thread.detachNewThread {
+        var status: Int32 = 0
+        while waitpid(happyPid, &status, 0) == -1 && errno == EINTR {}
+        let signalled = status & 0x7f
+        exit(signalled == 0 ? (status >> 8) & 0xff : 128 + signalled)
+    }
 }
 
 let wanted = contents(resources + "/app/.app-version") ?? ""
 if !wanted.isEmpty && contents(app + "/.app-version") == wanted && files.isExecutableFile(atPath: app + "/.venv/bin/python") {
-    runHappy([])
+    startHappy([])
+    dispatchMain()
 }
 let fresh = !files.fileExists(atPath: app + "/.venv")
 // AN UPDATE SAYS SO, AND WHICH VERSION; ONLY A FIRST OPEN IS "GETTING HAPPY READY".
@@ -218,7 +241,11 @@ final class Setup: NSObject, NSApplicationDelegate, NSWindowDelegate {
             finishing = true
             bar.doubleValue = 100
             status.stringValue = "Happy is ready"
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { runHappy(fresh ? ["--settings"] : []) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                // HIDDEN, NOT CLOSED: CLOSING THE WINDOW QUITS THIS APP, AND HAPPY NEEDS IT RUNNING AS HIS PARENT.
+                self?.window?.orderOut(nil)
+                startHappy(fresh ? ["--settings"] : [])
+            }
             return
         }
         spinner.stopAnimation(nil)
