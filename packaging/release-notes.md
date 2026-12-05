@@ -1,3 +1,12 @@
+**New in 1.1**
+
+- Happy waits while you pause to think, and "Happy", a pause, then your request works.
+- He doesn't take a film's dialogue or a passing "yeah, you're right" for a request, and turns the sound down while he listens.
+- macOS asks for permissions in Happy's name, all of them up front on the first run, including control of Chrome and its pages.
+- No more garbled, looping speech when something fails.
+- Uninstall from Settings, under Updates, on a Mac, or from the apps list on Windows. Your data stays unless you ask for it to go.
+- Updating from 1.0 on a Mac: allow Happy's permissions once more, since macOS now sees them as Happy's.
+
 A voice for your computer: say what you want, and Happy does it, out loud and on screen.
 
 **Mac** (macOS 13 or later): download `Happy.dmg`, drag Happy into Applications, and open it.
