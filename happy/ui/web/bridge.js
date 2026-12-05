@@ -26,6 +26,8 @@
     open: (url) => send('open', url),
     restart: () => send('restart'),
     quit: () => send('quit'),
+    menu: (id) => send('menu', id),
+    fit: (size) => send('menu-size', size),
   }
 
   new QWebChannel(qt.webChannelTransport, (channel) => {

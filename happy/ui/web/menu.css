@@ -1,0 +1,139 @@
+/* THE MENU ON A RIGHT-CLICK OF THE SMILE: THE PANEL'S OWN GLASS, SMALL. THE WINDOW IS
+   LARGER THAN THE SHEET BY --room ON EVERY SIDE, SO ITS SHADOW HAS SOMEWHERE TO FALL. */
+
+:root {
+  --room: 24px;
+}
+
+body {
+  padding: var(--room);
+}
+
+.sheet {
+  width: 244px;
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(19, 20, 19, 0.97);
+  box-shadow:
+    0 18px 48px rgba(0, 0, 0, 0.5),
+    0 2px 8px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  opacity: 0;
+  transform: scale(0.97) translateY(4px);
+  transform-origin: var(--from, top left);
+}
+
+.sheet.shown {
+  opacity: 1;
+  transform: none;
+  transition: opacity 140ms ease-out, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* WHO HE IS AND WHAT HE IS DOING ON ONE LINE, AS THE PANEL'S HEADER SAYS IT ("HAPPY • READY WHEN YOU ARE"); HOW TO
+   TALK TO HIM AND THE VERSION QUIETLY BENEATH. EVERYTHING STARTS FROM THE ONE LEFT EDGE THE ROWS USE. */
+.head {
+  padding: 9px 10px 9px;
+}
+
+.head-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.head-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.head-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--glow);
+}
+
+.head-dot.starting {
+  background: var(--wait);
+}
+
+.head-status {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.head-sub {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 5px;
+  font-size: 11.5px;
+  color: var(--faint);
+}
+
+.head-version {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.line {
+  height: 1px;
+  margin: 5px 4px;
+  background: var(--line);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: #dfe4dd;
+  cursor: default;
+}
+
+.item.active {
+  color: var(--ink);
+  background: rgba(var(--accent), 0.2);
+}
+
+/* THE SETTINGS' OWN SWITCH, A LITTLE SMALLER TO SIT IN A ROW THIS HEIGHT. */
+.switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 16px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.14);
+  transition: background 180ms;
+}
+
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ink);
+  transition: transform var(--spring);
+}
+
+.switch.on {
+  background: var(--glow);
+}
+
+.switch.on::after {
+  transform: translateX(12px);
+}

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' qrc:" />
+    <title>Happy</title>
+    <link rel="stylesheet" href="base.css" />
+    <link rel="stylesheet" href="menu.css" />
+  </head>
+
+  <body>
+    <div class="sheet" id="sheet" role="menu" aria-label="Happy">
+      <div class="head">
+        <div class="head-top">
+          <span class="head-name" id="name">Happy</span>
+          <span class="head-dot" id="dot"></span>
+          <span class="head-status" id="status"></span>
+        </div>
+        <div class="head-sub">
+          <span id="hint"></span>
+          <span class="head-version" id="version"></span>
+        </div>
+      </div>
+      <div class="line"></div>
+      <div class="items" id="items"></div>
+    </div>
+
+    <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+    <script src="bridge.js"></script>
+    <script src="tint.js"></script>
+    <script src="menu.js"></script>
+  </body>
+</html>

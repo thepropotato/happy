@@ -181,7 +181,7 @@ class Grip(QWidget):
     def contextMenuEvent(self, event):
         # THE SMILE NEVER TAKES FOCUS, SO WITHOUT THIS THE CLICK ON A MENU ITEM IS SPENT ACTIVATING HAPPY.
         come_forward()
-        self.face.menu(styled=True).exec(event.globalPos())
+        self.face.open_menu(event.globalPos())
 
     def mouseMoveEvent(self, event):
         self.drag(event)
@@ -196,6 +196,84 @@ class Grip(QWidget):
             self.window().move(self.start + delta)
 
 
+class MenuPopup(Web):
+    """The menu on a right-click of the smile, drawn by the panel's own stylesheet in a small window of its own, so it looks
+    like the rest of Happy rather than like Qt. The page is made once and kept.
+
+    Not a Qt popup: Qt closes a popup shown before the app has become active, and Happy becomes active a moment after the
+    right-click, so it vanished as it opened. This window closes itself when focus leaves it, on Escape, or on a pick."""
+
+    ROOM = 24  # menu.css --room: SPACE ROUND THE SHEET FOR ITS SHADOW.
+
+    def __init__(self, face):
+        super().__init__("menu.html", Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint,
+                         face.order)
+        self.anchor = None
+        self.waiting = False
+        self.focused = False
+        self.resize(300, 420)
+        QApplication.instance().applicationStateChanged.connect(self.app_state)
+        QGuiApplication.instance().focusWindowChanged.connect(self.focus_moved)
+
+    def changeEvent(self, event):
+        # A CLICK ANYWHERE ELSE TAKES FOCUS FROM IT: THAT IS THE SIGN TO GO, ONCE IT HAS HAD FOCUS AT ALL.
+        if event.type() == QEvent.ActivationChange:
+            if self.isActiveWindow():
+                self.focused = True
+            elif self.focused and self.isVisible():
+                self.hide()
+        super().changeEvent(event)
+
+    def focus_moved(self, window):
+        """Focus going to any other window, or to none (another app), closes the menu."""
+        if self.focused and self.isVisible() and window is not self.windowHandle():
+            self.hide()
+
+    def app_state(self, state):
+        if state != Qt.ApplicationActive and self.focused and self.isVisible():
+            self.hide()
+
+    def hideEvent(self, event):
+        self.focused = False
+        super().hideEvent(event)
+
+    def open_at(self, point, word):
+        """Fills the menu and shows it once the page has said how big it came out, so it never jumps."""
+        self.anchor = point
+        self.waiting = True
+        self.send({"is": "menu", **word, "from": self.corner()})
+        # A PAGE THAT HAS NOT ANSWERED IN A MOMENT IS SHOWN AT ITS LAST SIZE RATHER THAN NOT AT ALL.
+        QTimer.singleShot(1000, lambda: self.waiting and self.appear())
+
+    def fit(self, size):
+        self.resize(int(size.get("width", 244)) + 2 * self.ROOM, int(size.get("height", 300)) + 2 * self.ROOM)
+        if self.waiting:
+            self.appear()
+
+    def appear(self):
+        self.waiting = False
+        self.place()
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        self.view.setFocus()
+
+    def corner(self):
+        """Which way the menu opens from the pointer: away from the screen's edges, as the smile sits in a corner."""
+        area = QGuiApplication.screenAt(self.anchor) or QGuiApplication.primaryScreen()
+        middle = area.availableGeometry().center()
+        return f"{'bottom' if self.anchor.y() > middle.y() else 'top'} {'right' if self.anchor.x() > middle.x() else 'left'}"
+
+    def place(self):
+        area = (QGuiApplication.screenAt(self.anchor) or QGuiApplication.primaryScreen()).availableGeometry()
+        vertical, horizontal = self.corner().split()
+        x = self.anchor.x() - self.width() + self.ROOM if horizontal == "right" else self.anchor.x() - self.ROOM
+        y = self.anchor.y() - self.height() + self.ROOM if vertical == "bottom" else self.anchor.y() - self.ROOM
+        x = max(area.left() - self.ROOM, min(x, area.right() - self.width() + self.ROOM))
+        y = max(area.top() - self.ROOM, min(y, area.bottom() - self.height() + self.ROOM))
+        self.move(x, y)
+
+
 class Panel(Web):
     """The conversation and the settings, down the right edge of the screen."""
 
@@ -205,6 +283,7 @@ class Panel(Web):
         self.pinned = False
         self.watching = None
         QApplication.instance().applicationStateChanged.connect(self.app_state)
+        QGuiApplication.instance().focusWindowChanged.connect(self.focus_moved)
 
     def keeps_open(self):
         return self.pinned or self.face.settings_first
@@ -242,6 +321,11 @@ class Panel(Web):
             NSEvent.removeMonitor_(self.watching)
             self.watching = None
 
+    def focus_moved(self, window):
+        """Focus going to any other window, or to none (another app), closes the menu."""
+        if self.focused and self.isVisible() and window is not self.windowHandle():
+            self.hide()
+
     def app_state(self, state):
         if state != Qt.ApplicationActive and self.isVisible() and not self.keeps_open() and not native():
             self.hide()
@@ -252,81 +336,6 @@ class Panel(Web):
         self.setFixedSize(width, screen.height() - GAP * 2)
         self.move(screen.right() - width - GAP + 1, screen.top() + GAP)
 
-
-
-# THE PANEL'S OWN SURFACE (base.css .glass) FOR THE MENU QT DRAWS: NEAR-BLACK GLASS, A HAIRLINE EDGE, ROUNDED CORNERS,
-# INTER, AND THE SAGE ACCENT FOR WHAT THE POINTER IS ON.
-MENU_STYLE = """
-QMenu { background: rgba(19, 20, 19, 0.97); border: 1px solid rgba(255, 255, 255, 0.10); border-radius: 14px; padding: 6px; }
-QMenu::item { color: #eef1ec; padding: 8px 18px 8px 14px; margin: 1px 0; border-radius: 8px; background: transparent; }
-QMenu::item:selected { background: rgba(101, 135, 97, 0.24); }
-QMenu::item:disabled { color: #6b746a; }
-QMenu::separator { height: 1px; background: rgba(255, 255, 255, 0.07); margin: 6px 14px; }
-QMenu::right-arrow { width: 0; }
-"""
-MENU_WIDTH = 260
-
-
-def menu_font(size=13, weight=None):
-    """Inter, as the panel uses, loaded from the panel's own font file once."""
-    from PySide6.QtGui import QFont, QFontDatabase
-
-    if not hasattr(menu_font, "family"):
-        loaded = QFontDatabase.addApplicationFont(str(Path(__file__).parent / "web" / "fonts" / "InterVariable.ttf"))
-        families = QFontDatabase.applicationFontFamilies(loaded) if loaded >= 0 else []
-        menu_font.family = families[0] if families else ""
-    font = QFont(menu_font.family) if menu_font.family else QFont()
-    font.setPixelSize(size)
-    if weight is not None:
-        font.setWeight(weight)
-    return font
-
-
-def dress_menu(menu):
-    """Frameless and see-through at the corners, so the rounded glass is the whole menu; macOS draws its shadow to the shape."""
-    menu.setWindowFlags(menu.windowFlags() | Qt.FramelessWindowHint
-                        | (Qt.WindowType(0) if sys.platform == "darwin" else Qt.NoDropShadowWindowHint))
-    menu.setAttribute(Qt.WA_TranslucentBackground)
-    menu.setStyleSheet(MENU_STYLE)
-    menu.setFont(menu_font(13))
-    menu.setMinimumWidth(MENU_WIDTH)
-
-
-def menu_header(menu, name, version, status, hint, ready):
-    """Happy's name and version, what he is doing now after a dot in his colour, and how to talk to him, on its own line.
-    Its left edge is the rows' left edge: the menu's 6px padding and the rows' 14px."""
-    from PySide6.QtGui import QFont
-    from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidgetAction
-
-    def label(text, size, colour, weight=None):
-        made = QLabel(text)
-        made.setFont(menu_font(size, weight))
-        made.setStyleSheet(f"color: {colour}; background: transparent;")
-        return made
-
-    box = QWidget()
-    lines = QVBoxLayout(box)
-    lines.setContentsMargins(14, 10, 18, 8)
-    lines.setSpacing(0)
-    top = QHBoxLayout()
-    top.setSpacing(8)
-    top.addWidget(label(name, 15, "#eef1ec", QFont.DemiBold), 0, Qt.AlignBottom)
-    top.addWidget(label(version, 12, "#6b746a"), 0, Qt.AlignBottom)
-    top.addStretch(1)
-    lines.addLayout(top)
-    lines.addSpacing(8)
-    dot = "#7fa37a" if ready else "#f5a524"
-    lines.addWidget(label(f'<span style="color:{dot}">●</span>&nbsp;&nbsp;{status}', 13, "#c9d0c8"))
-    if hint:
-        lines.addSpacing(4)
-        # UNDER THE STATUS'S WORDS, NOT ITS DOT.
-        under = label(hint, 12, "#7d877c")
-        under.setIndent(18)
-        lines.addWidget(under)
-    action = QWidgetAction(menu)
-    action.setDefaultWidget(box)
-    action.setEnabled(False)
-    return action
 
 
 class Face(QObject):
@@ -346,6 +355,7 @@ class Face(QObject):
         self.restart = False
         self.settings = None
         self.settings_first = False
+        self.menu_popup = None
         self.calls = {}
         self.level_at = 0.0
         self.mood = "loading"
@@ -359,6 +369,8 @@ class Face(QObject):
         self.grip.setGeometry(0, 0, *SMILE_SIZE)
         self.grip.raise_()
         self.panel = Panel(self)
+        # MADE NOW, SO ITS PAGE HAS LOADED BY THE FIRST RIGHT-CLICK AND THE MENU OPENS AT ONCE.
+        self.menu_popup = MenuPopup(self)
         self.tray = self.make_tray()
         self.place_mascot()
         self.hovering = False
@@ -401,44 +413,58 @@ class Face(QObject):
         tray.show()
         return tray
 
-    def menu(self, styled=False):
-        """The menu on the menu bar icon (macOS's own, like every menu bar app's) and on a right-click of the smile, which
-        Qt draws itself and so is dressed like the panel. It is filled each time it opens, so what it says is true then."""
+    def menu(self):
+        """The menu bar icon's menu: macOS's own, as every menu bar app's is. It is filled each time it opens."""
         menu = QMenu()
-        if styled:
-            dress_menu(menu)
-        menu.aboutToShow.connect(lambda: self.fill_menu(menu, styled))
-        self.fill_menu(menu, styled)
+        menu.aboutToShow.connect(lambda: self.fill_menu(menu))
+        self.fill_menu(menu)
         return menu
 
-    def fill_menu(self, menu, styled=False):
+    def fill_menu(self, menu):
         from happy.updates import current
 
         cfg = Config()
         name = cfg.get("name") or "Happy"
         wake = bool(cfg.get("wake_word"))
         menu.clear()
-        if styled:
-            status, hint = self.status_parts(cfg, name)
-            menu.addAction(menu_header(menu, name, current(), status, hint, bool(self.happy and self.happy.ready.is_set())))
-        else:
-            menu.addAction(f"{name} {current()}").setEnabled(False)
-            menu.addAction(self.status_line(cfg, name)).setEnabled(False)
+        menu.addAction(f"{name} {current()}").setEnabled(False)
+        menu.addAction(self.status_line(cfg, name)).setEnabled(False)
         menu.addSeparator()
         menu.addAction(f"Open {name}", self.show_panel)
         menu.addAction("Settings…", self.open_settings)
         menu.addSeparator()
-        if styled:
-            # ON OR OFF AT THE RIGHT, WHERE A SHORTCUT WOULD GO, RATHER THAN A CHECKMARK COLUMN PUSHING EVERY ROW ACROSS.
-            menu.addAction(f"Listen for “{name}”\t{'On' if wake else 'Off'}", lambda: self.set_wake(not wake))
-        else:
-            listen = menu.addAction(f"Listen for “{name}”", lambda: self.set_wake(not wake))
-            listen.setCheckable(True)
-            listen.setChecked(wake)
+        listen = menu.addAction(f"Listen for “{name}”", lambda: self.set_wake(not wake))
+        listen.setCheckable(True)
+        listen.setChecked(wake)
         menu.addSeparator()
         menu.addAction("Check for Updates…", self.check_updates)
         menu.addAction(f"Restart {name}", self.do_restart)
         menu.addAction(f"Quit {name}", self.app.quit)
+
+    def menu_word(self):
+        """What the smile's menu says when it opens."""
+        from happy.updates import current
+
+        cfg = Config()
+        name = cfg.get("name") or "Happy"
+        status, hint = self.status_parts(cfg, name)
+        return {"name": name, "version": current(), "status": status, "hint": hint,
+                "ready": bool(self.happy and self.happy.ready.is_set()), "wake": bool(cfg.get("wake_word"))}
+
+    def open_menu(self, point):
+        self.menu_popup.open_at(point, self.menu_word())
+
+    def menu_chose(self, choice):
+        """What was picked in the smile's menu. The switch keeps the menu open and shows what was saved."""
+        if choice == "wake":
+            self.set_wake(not bool(Config().get("wake_word")))
+            self.menu_popup.send({"is": "menu_update", **self.menu_word()})
+            return
+        self.menu_popup.hide()
+        actions = {"open": self.show_panel, "settings": self.open_settings, "updates": self.check_updates,
+                   "restart": self.do_restart, "quit": self.app.quit}
+        if choice in actions:
+            actions[choice]()
 
     def status_parts(self, cfg, name):
         """What Happy is doing now, and how else to reach him, as two short lines."""
@@ -552,6 +578,10 @@ class Face(QObject):
             self.do_restart()
         elif kind == "quit":
             self.app.quit()
+        elif kind == "menu" and self.menu_popup:
+            self.menu_chose(value)
+        elif kind == "menu-size" and self.menu_popup:
+            self.menu_popup.fit(value or {})
 
     def asked(self, order):
         kind = order.get("do")
