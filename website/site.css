@@ -343,3 +343,22 @@ main.legal dd { margin: 0; }
   main.legal .legal-short { padding: 18px; }
 }
 .legal-foot { padding-bottom: 40px; border-top: 1px solid var(--line); }
+
+/* PHONES: THE NAV KEEPS ITS MARGIN, EVERY TAB IS SEEN WHOLE RATHER THAN CUT OFF IN A SIDEWAYS SCROLL, AND CODE WRAPS. */
+@media (max-width: 720px) {
+  .nav { gap: 10px; }
+  .brand { gap: 8px; font-size: 24px; }
+  .face-nav { width: 38px; height: 20px; }
+  .links { gap: 8px; min-width: 0; }
+  .links .star-link { padding: 7px 11px; }
+  .links .pill-link { padding: 8px 14px; }
+  .controls { flex-wrap: wrap; }
+  .switch { flex: 1 1 100%; flex-wrap: wrap; overflow: visible; scroll-snap-type: none; border-radius: 22px; }
+  .brain-pick { flex-wrap: wrap; overflow: visible; }
+  .code-box { padding: 20px 64px 20px 20px; }
+  .code-box pre { font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+}
+@media (max-width: 380px) {
+  .star-word { display: none; }
+  .star-count { padding-left: 0; border-left: 0; }
+}
