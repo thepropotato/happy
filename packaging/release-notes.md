@@ -1,3 +1,8 @@
+**New in 1.1.2**
+
+- WhatsApp works on a Mac or PC without extra libraries: it used to fail to start there. Link it in Settings, under WhatsApp.
+- Right-clicking Happy's smile opens a menu that matches the rest of Happy.
+
 **New in 1.1.1**
 
 - On a Mac, permissions now stay allowed through updates: Happy is signed with his own certificate. Updating from an earlier version, allow them one last time.
