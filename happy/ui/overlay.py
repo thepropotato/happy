@@ -181,7 +181,7 @@ class Grip(QWidget):
     def contextMenuEvent(self, event):
         # THE SMILE NEVER TAKES FOCUS, SO WITHOUT THIS THE CLICK ON A MENU ITEM IS SPENT ACTIVATING HAPPY.
         come_forward()
-        self.face.menu().exec(event.globalPos())
+        self.face.menu(styled=True).exec(event.globalPos())
 
     def mouseMoveEvent(self, event):
         self.drag(event)
@@ -252,6 +252,81 @@ class Panel(Web):
         self.setFixedSize(width, screen.height() - GAP * 2)
         self.move(screen.right() - width - GAP + 1, screen.top() + GAP)
 
+
+
+# THE PANEL'S OWN SURFACE (base.css .glass) FOR THE MENU QT DRAWS: NEAR-BLACK GLASS, A HAIRLINE EDGE, ROUNDED CORNERS,
+# INTER, AND THE SAGE ACCENT FOR WHAT THE POINTER IS ON.
+MENU_STYLE = """
+QMenu { background: rgba(19, 20, 19, 0.97); border: 1px solid rgba(255, 255, 255, 0.10); border-radius: 14px; padding: 6px; }
+QMenu::item { color: #eef1ec; padding: 8px 18px 8px 14px; margin: 1px 0; border-radius: 8px; background: transparent; }
+QMenu::item:selected { background: rgba(101, 135, 97, 0.24); }
+QMenu::item:disabled { color: #6b746a; }
+QMenu::separator { height: 1px; background: rgba(255, 255, 255, 0.07); margin: 6px 14px; }
+QMenu::right-arrow { width: 0; }
+"""
+MENU_WIDTH = 260
+
+
+def menu_font(size=13, weight=None):
+    """Inter, as the panel uses, loaded from the panel's own font file once."""
+    from PySide6.QtGui import QFont, QFontDatabase
+
+    if not hasattr(menu_font, "family"):
+        loaded = QFontDatabase.addApplicationFont(str(Path(__file__).parent / "web" / "fonts" / "InterVariable.ttf"))
+        families = QFontDatabase.applicationFontFamilies(loaded) if loaded >= 0 else []
+        menu_font.family = families[0] if families else ""
+    font = QFont(menu_font.family) if menu_font.family else QFont()
+    font.setPixelSize(size)
+    if weight is not None:
+        font.setWeight(weight)
+    return font
+
+
+def dress_menu(menu):
+    """Frameless and see-through at the corners, so the rounded glass is the whole menu; macOS draws its shadow to the shape."""
+    menu.setWindowFlags(menu.windowFlags() | Qt.FramelessWindowHint
+                        | (Qt.WindowType(0) if sys.platform == "darwin" else Qt.NoDropShadowWindowHint))
+    menu.setAttribute(Qt.WA_TranslucentBackground)
+    menu.setStyleSheet(MENU_STYLE)
+    menu.setFont(menu_font(13))
+    menu.setMinimumWidth(MENU_WIDTH)
+
+
+def menu_header(menu, name, version, status, hint, ready):
+    """Happy's name and version, what he is doing now after a dot in his colour, and how to talk to him, on its own line.
+    Its left edge is the rows' left edge: the menu's 6px padding and the rows' 14px."""
+    from PySide6.QtGui import QFont
+    from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidgetAction
+
+    def label(text, size, colour, weight=None):
+        made = QLabel(text)
+        made.setFont(menu_font(size, weight))
+        made.setStyleSheet(f"color: {colour}; background: transparent;")
+        return made
+
+    box = QWidget()
+    lines = QVBoxLayout(box)
+    lines.setContentsMargins(14, 10, 18, 8)
+    lines.setSpacing(0)
+    top = QHBoxLayout()
+    top.setSpacing(8)
+    top.addWidget(label(name, 15, "#eef1ec", QFont.DemiBold), 0, Qt.AlignBottom)
+    top.addWidget(label(version, 12, "#6b746a"), 0, Qt.AlignBottom)
+    top.addStretch(1)
+    lines.addLayout(top)
+    lines.addSpacing(8)
+    dot = "#7fa37a" if ready else "#f5a524"
+    lines.addWidget(label(f'<span style="color:{dot}">●</span>&nbsp;&nbsp;{status}', 13, "#c9d0c8"))
+    if hint:
+        lines.addSpacing(4)
+        # UNDER THE STATUS'S WORDS, NOT ITS DOT.
+        under = label(hint, 12, "#7d877c")
+        under.setIndent(18)
+        lines.addWidget(under)
+    action = QWidgetAction(menu)
+    action.setDefaultWidget(box)
+    action.setEnabled(False)
+    return action
 
 
 class Face(QObject):
@@ -326,43 +401,59 @@ class Face(QObject):
         tray.show()
         return tray
 
-    def menu(self):
-        """The menu on the menu bar icon and on a right-click of the smile. It is filled each time it opens, so what it
-        says about Happy is true then: his version, whether he is ready, and how to talk to him."""
+    def menu(self, styled=False):
+        """The menu on the menu bar icon (macOS's own, like every menu bar app's) and on a right-click of the smile, which
+        Qt draws itself and so is dressed like the panel. It is filled each time it opens, so what it says is true then."""
         menu = QMenu()
-        menu.aboutToShow.connect(lambda: self.fill_menu(menu))
-        self.fill_menu(menu)
+        if styled:
+            dress_menu(menu)
+        menu.aboutToShow.connect(lambda: self.fill_menu(menu, styled))
+        self.fill_menu(menu, styled)
         return menu
 
-    def fill_menu(self, menu):
+    def fill_menu(self, menu, styled=False):
         from happy.updates import current
 
         cfg = Config()
         name = cfg.get("name") or "Happy"
+        wake = bool(cfg.get("wake_word"))
         menu.clear()
-        menu.addAction(f"{name} {current()}").setEnabled(False)
-        menu.addAction(self.status_line(cfg, name)).setEnabled(False)
+        if styled:
+            status, hint = self.status_parts(cfg, name)
+            menu.addAction(menu_header(menu, name, current(), status, hint, bool(self.happy and self.happy.ready.is_set())))
+        else:
+            menu.addAction(f"{name} {current()}").setEnabled(False)
+            menu.addAction(self.status_line(cfg, name)).setEnabled(False)
         menu.addSeparator()
         menu.addAction(f"Open {name}", self.show_panel)
         menu.addAction("Settings…", self.open_settings)
         menu.addSeparator()
-        listen = menu.addAction(f"Listen for “{name}”", lambda: self.set_wake(not bool(Config().get("wake_word"))))
-        listen.setCheckable(True)
-        listen.setChecked(bool(cfg.get("wake_word")))
+        if styled:
+            # ON OR OFF AT THE RIGHT, WHERE A SHORTCUT WOULD GO, RATHER THAN A CHECKMARK COLUMN PUSHING EVERY ROW ACROSS.
+            menu.addAction(f"Listen for “{name}”\t{'On' if wake else 'Off'}", lambda: self.set_wake(not wake))
+        else:
+            listen = menu.addAction(f"Listen for “{name}”", lambda: self.set_wake(not wake))
+            listen.setCheckable(True)
+            listen.setChecked(wake)
         menu.addSeparator()
         menu.addAction("Check for Updates…", self.check_updates)
         menu.addAction(f"Restart {name}", self.do_restart)
         menu.addAction(f"Quit {name}", self.app.quit)
 
-    def status_line(self, cfg, name):
-        """One line on how to reach Happy right now, or why not yet."""
+    def status_parts(self, cfg, name):
+        """What Happy is doing now, and how else to reach him, as two short lines."""
         if not self.happy or not self.happy.ready.is_set():
-            return "Starting…"
+            return "Starting…", ""
         key = KEY_NAMES.get(cfg.get("push_to_talk"))
-        hold = f"hold {key} to talk" if key and self.trusted() else ""
+        hold = f"Hold {key} to talk" if key and self.trusted() else ""
         if cfg.get("wake_word"):
-            return f"Listening for “{name}”" + (f" · {hold}" if hold else "")
-        return hold.capitalize() if hold else "Type in the panel to ask"
+            return f"Listening for “{name}”", hold
+        return (hold, "Or type in the panel") if hold else ("Type in the panel to ask", "")
+
+    def status_line(self, cfg, name):
+        """The same, on one line, for the menu bar's own menu."""
+        status, hint = self.status_parts(cfg, name)
+        return f"{status} · {hint[0].lower()}{hint[1:]}" if hint else status
 
     def open_settings(self):
         self.show_panel()
