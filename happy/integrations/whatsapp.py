@@ -107,16 +107,87 @@ def listening():
         return probe.connect_ex(("127.0.0.1", PORT)) == 0
 
 
+def running_bridge():
+    """The bridge answering on the port: {"pid", "version"}, or None when it is one too old to say."""
+    try:
+        reply = httpx.get(f"http://127.0.0.1:{PORT}/about", headers=headers(), timeout=3)
+        return reply.json() if reply.status_code == 200 else None
+    except (httpx.HTTPError, ValueError):
+        return None
+
+
+def leftover_bridges(about):
+    """The processes of a bridge left behind: by the pid it gave, or, from a bridge too old to give one, by its command."""
+    if about and about.get("pid"):
+        return [int(about["pid"])]
+    return [pid for pid, command in processes() if "whatsapp_server.bridge" in command and pid != os.getpid()]
+
+
+def processes():
+    """(pid, command line) for this account's processes, from the system's own list."""
+    try:
+        if sys.platform == "win32":
+            script = ("Get-CimInstance Win32_Process -Filter \"CommandLine like '%whatsapp_server.bridge%'\" | "
+                      "ForEach-Object { \"$($_.ProcessId) $($_.CommandLine)\" }")
+            out = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, text=True,
+                                 timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        else:
+            out = subprocess.run(["ps", "-xo", "pid=,command="], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    found = []
+    for line in out.splitlines():
+        pid, _, command = line.strip().partition(" ")
+        if pid.isdigit():
+            found.append((int(pid), command))
+    return found
+
+
+def stop_leftover(about):
+    """Stops a bridge another Happy started, so the one about to start runs this version's code. It writes its sessions
+    out when told to stop, so the linked phone stays linked."""
+    import signal
+
+    pids = leftover_bridges(about)
+    log.info("stopping a WhatsApp bridge left running by %s (pid %s)",
+             f"Happy {about['version']}" if about and about.get("version") else "an older Happy", ", ".join(map(str, pids)) or "?")
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+    for _ in range(40):
+        if not listening():
+            return True
+        time.sleep(0.25)
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGKILL if hasattr(signal, "SIGKILL") else signal.SIGTERM)
+        except OSError:
+            pass
+    time.sleep(0.5)
+    return not listening()
+
+
 def start_bridge():
-    """Starts the bridge unless one is already answering on its port."""
+    """Starts the bridge, reusing one already answering only when this Happy's version started it."""
     global bridge
+    from happy.updates import current
+
     if listening():
-        return True
+        about = running_bridge()
+        if about and about.get("version") == current():
+            return True
+        if not stop_leftover(about):
+            log.warning("a WhatsApp bridge left running would not stop; using it as it is")
+            return True
     if not python():
         return False
     log_file = open(paths.HOME / "whatsapp-bridge.log", "a")
+    # WHO STARTED IT AND WHICH VERSION: IT GOES DOWN WITH THIS HAPPY, AND A LATER ONE CAN TELL IT IS NOT HIS.
+    started_by = {"HAPPY_PARENT": str(os.getpid()), "HAPPY_VERSION": current()}
     bridge = subprocess.Popen([python(), "-m", "whatsapp_server.bridge"], cwd=str(paths.REPO),
-                              env={**os.environ, **environment()}, stdout=log_file, stderr=subprocess.STDOUT,
+                              env={**os.environ, **environment(), **started_by}, stdout=log_file, stderr=subprocess.STDOUT,
                               stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     atexit.register(stop_bridge)
     for _ in range(60):

@@ -847,12 +847,18 @@ def launch(cfg, settings_first=False):
     beat.timeout.connect(lambda: None)
     beat.start(300)
     code = app.exec()
-    if face.happy:
-        face.happy.stop()
-        face.keys.stop()
     from happy.integrations import whatsapp
 
-    whatsapp.stop_bridge()
+    # THE BRIDGE FIRST, AND EACH STEP ON ITS OWN: ONE THAT FAILED USED TO END THE PROCESS BEFORE THE BRIDGE WAS TOLD TO
+    # STOP, AND IT WENT ON RUNNING THIS VERSION'S CODE UNDER THE NEXT ONE.
+    log.info("quitting")
+    for step in (whatsapp.stop_bridge, face.happy and face.happy.stop, face.keys and face.keys.stop):
+        if not step:
+            continue
+        try:
+            step()
+        except Exception:
+            log.exception("could not stop cleanly: %s", getattr(step, "__qualname__", step))
     if face.restart:
         os.execv(sys.executable, [sys.executable, "-m", "happy", "run"] + (["--quiet"] if "--quiet" in sys.argv else []))
     return code

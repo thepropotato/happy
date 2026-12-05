@@ -3432,6 +3432,43 @@ def flush_all_sessions():
             logger.warning(f"[sync] user={s.username} save on exit failed: {type(e).__name__}: {e}")
 
 
+# WHICH HAPPY STARTED THIS BRIDGE, AND WHICH VERSION HE IS: A BRIDGE LEFT BEHIND BY AN OLDER HAPPY IS STOPPED, NOT REUSED.
+VERSION = os.environ.get("HAPPY_VERSION", "")
+PARENT = int(os.environ.get("HAPPY_PARENT") or 0)
+
+
+@app.get("/about")
+def about():
+    return jsonify({"pid": os.getpid(), "version": VERSION})
+
+
+def parent_alive():
+    """Whether the Happy that started this bridge is still running."""
+    if os.name == "nt":
+        import ctypes
+
+        # os.kill(pid, 0) ENDS A PROCESS ON WINDOWS RATHER THAN ASKING AFTER IT, SO THE PROCESS IS OPENED AND ITS EXIT CODE READ.
+        kernel = ctypes.windll.kernel32
+        handle = kernel.OpenProcess(0x1000, False, PARENT)
+        if not handle:
+            return False
+        code = ctypes.c_ulong()
+        kernel.GetExitCodeProcess(handle, ctypes.byref(code))
+        kernel.CloseHandle(handle)
+        return code.value == 259
+    # A CHILD WHOSE PARENT HAS GONE IS HANDED TO ANOTHER ONE, SO ITS PARENT'S ID CHANGES.
+    return os.getppid() == PARENT
+
+
+def follow_parent():
+    """Goes down with the Happy that started it, however he went: quit, crashed or force-quit."""
+    while True:
+        time.sleep(2)
+        if not parent_alive():
+            logger.info("[shutdown] the Happy that started this bridge is gone")
+            handle_shutdown(0, None)
+
+
 def handle_shutdown(signum, frame):
     # WHO ASKED. A BRIDGE THAT WENT DOWN BECAUSE HAPPY EXITED AND ONE THAT DIED ON ITS OWN LOOK
     # THE SAME IN THIS LOG OTHERWISE, AND THEY ARE NOT THE SAME PROBLEM.
@@ -3469,4 +3506,6 @@ if __name__ == "__main__":
     threading.Thread(target=periodic_persist, daemon=True).start()
     threading.Thread(target=scannable, daemon=True).start()
     threading.Thread(target=keep_connected, daemon=True).start()
+    if PARENT:
+        threading.Thread(target=follow_parent, daemon=True).start()
     app.run(host="127.0.0.1", port=PORT, threaded=True)
