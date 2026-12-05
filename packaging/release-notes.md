@@ -1,3 +1,7 @@
+**New in 1.1.4**
+
+- WhatsApp's connection stops when Happy quits and starts fresh after an update, rather than running on in the background.
+
 **New in 1.1.3**
 
 - Right-clicking Happy's smile opens a menu drawn like the rest of Happy, with his status at the top and a switch for listening for his name.
