@@ -1,3 +1,9 @@
+**New in 1.1.1**
+
+- On a Mac, permissions now stay allowed through updates: Happy is signed with his own certificate. Updating from an earlier version, allow them one last time.
+- Turning a permission on or off shows in Happy at once, and the banner says when a restart is needed.
+- The menu on Happy's icon shows his version and status, with a switch for listening for his name.
+
 **New in 1.1**
 
 - Happy waits while you pause to think, and "Happy", a pause, then your request works.
@@ -5,7 +11,6 @@
 - macOS asks for permissions in Happy's name, all of them up front on the first run, including control of Chrome and its pages.
 - No more garbled, looping speech when something fails.
 - Uninstall from Settings, under Updates, on a Mac, or from the apps list on Windows. Your data stays unless you ask for it to go.
-- Updating from 1.0 on a Mac: allow Happy's permissions once more, since macOS now sees them as Happy's.
 
 A voice for your computer: say what you want, and Happy does it, out loud and on screen.
 
