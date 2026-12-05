@@ -24,6 +24,13 @@ logging.basicConfig(
 )
 logger = logging.getLogger("whatsapp-bridge")
 
+# NEONIZE IMPORTS python-magic, WHICH NEEDS THE libmagic LIBRARY THAT macOS AND WINDOWS DO NOT HAVE: WITHOUT IT THE
+# BRIDGE DIED HERE. ITS ONE USE, NAMING A FILE'S TYPE, IS DONE FROM THE FILE'S FIRST BYTES INSTEAD.
+from whatsapp_server import sniff
+
+if sniff.stand_in():
+    logger.info("libmagic is not installed; file types are read from their first bytes instead")
+
 from neonize import NewClient
 from whatsapp_server import key as bridge_key
 from whatsapp_server import recipients
