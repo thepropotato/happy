@@ -1,7 +1,10 @@
+**New in 1.1.3**
+
+- Right-clicking Happy's smile opens a menu drawn like the rest of Happy, with his status at the top and a switch for listening for his name.
+
 **New in 1.1.2**
 
 - WhatsApp works on a Mac or PC without extra libraries: it used to fail to start there. Link it in Settings, under WhatsApp.
-- Right-clicking Happy's smile opens a menu that matches the rest of Happy.
 
 **New in 1.1.1**
 
