@@ -2978,6 +2978,21 @@ def set_group_name(username):
     return jsonify({"id": group, "name": clean(name)})
 
 
+@app.get("/<username>/group-invite")
+def group_invite(username):
+    """A group's invite link; for someone already in it, opening the link opens the group."""
+    group = (request.args.get("group") or "").strip()
+    s = get_session(username)
+    if not group:
+        return jsonify({"error": "group is required"}), 400
+    if not s.client or not s.connected:
+        return jsonify({"error": "Not connected"}), 503
+    try:
+        return jsonify({"link": s.client.get_group_invite_link(make_jid(group))})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
 @app.post("/<username>/set-group-photo")
 def set_group_photo(username):
     """Put a picture on a group. The photo comes as base64 of a JPEG."""
