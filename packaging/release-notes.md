@@ -1,3 +1,9 @@
+**New in 1.1.8**
+
+- In his WhatsApp group, Happy writes his answer into your own message, under your question, behind a side bar, so each question and its answer sit together in one bubble. Your question turns bold and italic, and the 👀 mark goes away once he has answered.
+- His answers on WhatsApp show lists, bold, italics, links and code cleanly.
+- Happy makes sure your phone actually got each message. If it didn't, he fixes the group's connection and sends it again.
+
 **New in 1.1.7**
 
 - In his WhatsApp group, Happy marks your message 👀 as soon as he sees it, then ✅ when he has answered, or ❌ if something went wrong.
