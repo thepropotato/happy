@@ -48,6 +48,7 @@ from neonize.proto.Neonize_pb2 import (
 )
 from neonize.utils.enum import ParticipantChange
 from neonize.proto.waCompanionReg.WAWebProtobufsCompanionReg_pb2 import DeviceProps
+from neonize.proto.waE2E.WAWebProtobufsE2E_pb2 import ContextInfo, ExtendedTextMessage, Message as E2EMessage
 
 # WITHOUT ASKING FOR THE FULL HISTORY THE PHONE SENDS ONLY A RECENT SLICE OF EACH CHAT.
 # IT IS READ ONCE, WHEN THE QR IS SCANNED, SO A DEVICE LINKED BEFORE THIS HAS TO LINK AGAIN.
@@ -2658,6 +2659,51 @@ def send(username):
         return jsonify({"error": str(e)}), 500
 
 
+def replying(text, to):
+    """The text as a reply to an earlier message, quoting it, when `to` names one: {id, sender, body}."""
+    if not to or not to.get("id"):
+        return text
+    return E2EMessage(extendedTextMessage=ExtendedTextMessage(text=text, contextInfo=ContextInfo(
+        stanzaID=to["id"], participant=to.get("sender") or "", quotedMessage=E2EMessage(conversation=to.get("body") or ""))))
+
+
+@app.post("/<username>/react")
+def react(username):
+    """Puts an emoji on a message, or takes it off with an empty one; a new one replaces the old.
+    Without a sender the message is taken as this account's own."""
+    body = request.json or {}
+    chat, ident = (body.get("chat") or "").strip(), (body.get("messageId") or "").strip()
+    s = get_session(username)
+    if not chat or not ident:
+        return jsonify({"error": "chat and messageId are required"}), 400
+    if not s.client or not s.connected:
+        return jsonify({"error": "Not connected"}), 503
+    try:
+        sender = make_jid(body["sender"]) if body.get("sender") else s.client.get_me().JID
+        result = s.client.send_message(make_jid(chat), s.client.build_reaction(make_jid(chat), sender, ident, body.get("emoji") or ""))
+        return posted(s, result, chat, chat)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.post("/<username>/delete-message")
+def delete_message(username):
+    """Deletes a message for everyone. Without a sender it is taken as this account's own, the only kind one may delete."""
+    body = request.json or {}
+    chat, ident = (body.get("chat") or "").strip(), (body.get("messageId") or "").strip()
+    s = get_session(username)
+    if not chat or not ident:
+        return jsonify({"error": "chat and messageId are required"}), 400
+    if not s.client or not s.connected:
+        return jsonify({"error": "Not connected"}), 503
+    try:
+        sender = make_jid(body["sender"]) if body.get("sender") else s.client.get_me().JID
+        result = s.client.revoke_message(make_jid(chat), sender, ident)
+        return posted(s, result, chat, chat)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
 @app.post("/<username>/send-group")
 def send_group(username):
     body = request.json
@@ -2668,7 +2714,8 @@ def send_group(username):
     try:
         jid_val = resolve_recipient(s, group_id)
         parts = jid_val.split("@")
-        result = s.client.send_message(build_jid(parts[0], parts[1] if len(parts) > 1 else "g.us"), message)
+        result = s.client.send_message(build_jid(parts[0], parts[1] if len(parts) > 1 else "g.us"),
+                                       replying(message, body.get("replyTo")))
         return posted(s, result, jid_val, jid_val)
     except ValueError as e:
         return jsonify({"error": str(e), "contact_not_found": True}), 404
