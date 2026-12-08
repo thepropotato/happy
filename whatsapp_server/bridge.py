@@ -2699,6 +2699,23 @@ def react(username):
         return jsonify({"error": str(e)}), 500
 
 
+@app.post("/<username>/edit-message")
+def edit_message(username):
+    """Replaces the text of a message this account sent; WhatsApp allows it for 15 minutes after sending."""
+    body = request.json or {}
+    chat, ident, text = (body.get("chat") or "").strip(), (body.get("messageId") or "").strip(), body.get("message") or ""
+    s = get_session(username)
+    if not chat or not ident or not text:
+        return jsonify({"error": "chat, messageId and message are required"}), 400
+    if not s.client or not s.connected:
+        return jsonify({"error": "Not connected"}), 503
+    try:
+        result = s.client.edit_message(make_jid(chat), ident, E2EMessage(conversation=text))
+        return posted(s, result, chat, chat)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
 @app.post("/<username>/delete-message")
 def delete_message(username):
     """Deletes a message for everyone. Without a sender it is taken as this account's own, the only kind one may delete."""

@@ -38,7 +38,7 @@ def chat_for(settings):
 @pytest.fixture
 def bridge(monkeypatch):
     state = {"groups": [{"id": "1@g.us", "name": "Happy"}], "messages": [], "pushed": [], "sent": [], "made": [],
-             "renamed": [], "photos": [], "marks": [], "replies": [], "deleted": [],
+             "renamed": [], "photos": [], "marks": [], "replies": [], "deleted": [], "edits": [],
              # WHAT THE PHONE SENDS BACK FOR EACH NEW MESSAGE: BY DEFAULT IT GETS EVERYTHING.
              "receipts": ["SENDER"]}
 
@@ -68,6 +68,11 @@ def bridge(monkeypatch):
             state["pushed"].append({"id": ident, "at": time.time(), "receipts": list(state["receipts"])})
             state["messages"].append({"id": ident, "fromMe": True, "type": "reaction",
                                       "body": json["emoji"], "timestamp": time.time()})
+            return Reply({"success": True, "messageId": ident})
+        if url.endswith("/edit-message"):
+            state["edits"].append((json["messageId"], json["message"]))
+            ident = f"e{len(state['edits'])}"
+            state["pushed"].append({"id": ident, "at": time.time(), "receipts": list(state["receipts"])})
             return Reply({"success": True, "messageId": ident})
         if url.endswith("/delete-message"):
             state["deleted"].append(json["messageId"])
@@ -115,7 +120,7 @@ def test_the_group_is_made_once_when_there_is_none(bridge):
     assert bridge["made"] == ["Happy"]
     assert bridge["photos"] == ["2@g.us"]
     assert settings.get("whatsapp.own_chat_id") == "2@g.us"
-    assert bridge["sent"][0].startswith(f"{own_chat.SIGN} This is my chat.")
+    assert bridge["sent"][0].startswith(f"> {own_chat.SIGN} This is my chat.")
     assert chat.requests() == []
 
 
@@ -141,21 +146,37 @@ def later(bridge, chat):
         sent["at"] = sent.get("at", time.time()) - own_chat.CONFIRM_SECONDS - 1
 
 
-def ask(bridge, chat, text="what's the weather", ident="q1"):
-    bridge["messages"].append({"id": ident, "fromMe": True, "fromJid": "91999@s.whatsapp.net", "body": text, "timestamp": time.time() + 1})
+def ask(bridge, chat, text="what's the weather", ident="q1", kind="chat", at=None):
+    bridge["messages"].append({"id": ident, "fromMe": True, "fromJid": "91999@s.whatsapp.net", "body": text, "type": kind,
+                               "timestamp": at or time.time() + 1})
+    if at:
+        chat.since = at - 1
     return chat.requests()[0]
 
 
-def test_an_answer_is_a_signed_reply_to_the_request_and_marks_it_done(bridge):
+def test_an_answer_is_written_under_the_question_in_one_bubble_with_a_bar(bridge):
     chat = chat_for(Settings())
     chat.find()
     request = ask(bridge, chat)
-    assert chat.answer("22 degrees and sunny.", request)
-    assert bridge["sent"][-1] == f"{own_chat.SIGN} 22 degrees and sunny."
-    assert bridge["replies"][-1] == {"id": "q1", "sender": "91999@s.whatsapp.net", "body": "what's the weather"}
+    assert chat.answer("**22 degrees** and sunny.\n\n* No rain", request)
+    assert bridge["edits"] == [("q1", f"*_what's the weather_*\n\n> {own_chat.SIGN} *22 degrees* and sunny.\n> {own_chat.BLANK}\n> • No rain")]
+    assert bridge["sent"] == []
+    # 👀 WHILE IT WORKED, TAKEN OFF ONCE ANSWERED.
     assert bridge["marks"] == [("q1", own_chat.SEEN), ("q1", own_chat.DONE)]
     # NEITHER THE ANSWER NOR THE MARKS COME BACK AS REQUESTS.
     assert chat.requests() == []
+
+
+def test_an_old_request_or_a_voice_note_gets_a_reply_instead(bridge):
+    chat = chat_for(Settings())
+    chat.find()
+    old = ask(bridge, chat, at=time.time() - own_chat.EDIT_SECONDS - 60)
+    chat.answer("Done.", old)
+    voice = ask(bridge, chat, "[voice message]", "q2", kind="audio")
+    chat.answer("Done too.", voice)
+    assert bridge["edits"] == []
+    assert bridge["sent"] == [f"> {own_chat.SIGN} Done.", f"> {own_chat.SIGN} Done too."]
+    assert [r["id"] for r in bridge["replies"]] == ["q1", "q2"]
 
 
 def test_a_failed_request_is_marked_so(bridge):
@@ -166,11 +187,30 @@ def test_a_failed_request_is_marked_so(bridge):
     assert bridge["marks"][-1] == ("q1", own_chat.FAILED)
 
 
-def test_a_signed_message_is_never_a_request_even_after_a_restart(bridge):
+def test_a_message_carrying_happys_sign_is_never_a_request(bridge):
     chat = chat_for(Settings())
     chat.find()
-    bridge["messages"].append({"id": "old-answer", "fromMe": True, "body": f"{own_chat.SIGN} Done.", "timestamp": time.time() + 1})
+    bridge["messages"].append({"id": "old-answer", "fromMe": True, "body": f"> {own_chat.SIGN} Done.", "timestamp": time.time() + 1})
+    bridge["messages"].append({"id": "edited", "fromMe": True, "body": f"hi\n\n> {own_chat.SIGN} Hello.", "timestamp": time.time() + 1})
     assert chat.requests() == []
+
+
+def test_markdown_becomes_whatsapps_own_marks():
+    assert own_chat.formatted("# Plan\n**bold** *it* ~~no~~ `**kept**`\n* one\n[site](https://x.y)") == (
+        "*Plan*\n*bold* _it_ ~no~ `**kept**`\n• one\nsite (https://x.y)")
+    assert own_chat.plain("**No** meetings, *really*.") == "No meetings, really."
+
+
+def test_the_question_stands_apart_in_bold_italics():
+    assert own_chat.asked("call mum\n\n  at 5 ") == "*_call mum_*\n\n*_at 5_*"
+    # ITS OWN MARKS WOULD TANGLE WITH THESE, SO SUCH A LINE IS LEFT AS WRITTEN.
+    assert own_chat.asked("rename my_file") == "rename my_file"
+
+
+def test_what_a_quote_block_cannot_hold_is_written_so_it_can():
+    nb = "\u00a0"
+    assert own_chat.barred("- one\n  - two\n\n> said\n\n```\nx = 1\n```") == (
+        f"> {own_chat.SIGN} • one\n> {own_chat.BLANK}{nb * 2}• two\n> {own_chat.BLANK}\n> _said_\n> {own_chat.BLANK}\n> `x = 1`")
 
 
 def test_what_the_phone_confirmed_is_not_sent_again(bridge):
@@ -181,10 +221,10 @@ def test_what_the_phone_confirmed_is_not_sent_again(bridge):
     later(bridge, chat)
     chat.confirm()
     assert chat.unconfirmed == [] and bridge["deleted"] == []
-    assert len(bridge["sent"]) == 1
+    assert len(bridge["edits"]) == 1
 
 
-def test_an_answer_the_phone_never_got_is_replaced_and_a_mark_sent_again(bridge):
+def test_an_answer_the_phone_never_got_is_written_again_and_a_mark_sent_again(bridge):
     chat = chat_for(Settings())
     chat.find()
     request = ask(bridge, chat)
@@ -192,25 +232,36 @@ def test_an_answer_the_phone_never_got_is_replaced_and_a_mark_sent_again(bridge)
     chat.answer("Done.", request)
     chat.confirm()
     # NOT YET LATE: NOTHING IS SENT AGAIN.
-    assert len(bridge["sent"]) == 1
+    assert len(bridge["edits"]) == 1
     later(bridge, chat)
     # LATE, BUT NO SIGN THE PHONE IS ONLINE: IT MAY JUST BE OFF, SO NOTHING IS SENT AGAIN.
     chat.phone_at = 0
     chat.confirm()
-    assert len(bridge["sent"]) == 1 and bridge["deleted"] == []
+    assert len(bridge["edits"]) == 1
     # THEN THE PERSON WRITES AGAIN FROM THE PHONE, SO IT IS ONLINE AND THE ANSWER WAS LOST.
     chat.phone_at = time.time()
     marks_before = len(bridge["marks"])
     chat.confirm()
-    assert bridge["deleted"] == ["sent1"]
-    assert bridge["sent"] == [f"{own_chat.SIGN} Done."] * 2
-    assert bridge["replies"][-1]["id"] == "q1"
+    # AN EDIT REPLACES THE TEXT, SO IT IS SIMPLY MADE AGAIN; NOTHING IS DELETED.
+    assert bridge["deleted"] == []
+    assert len(bridge["edits"]) == 2 and bridge["edits"][0] == bridge["edits"][1]
     assert bridge["marks"][marks_before:] == [("q1", own_chat.DONE)]
-    # IT ARRIVES THIS TIME.
     for pushed in bridge["pushed"]:
         pushed["receipts"] = ["SENDER"]
     chat.confirm()
     assert chat.unconfirmed == []
+
+
+def test_a_message_the_phone_never_got_is_replaced(bridge):
+    chat = chat_for(Settings())
+    chat.find()
+    bridge["receipts"] = []
+    chat.send("Hello.")
+    later(bridge, chat)
+    chat.phone_at = time.time()
+    chat.confirm()
+    assert bridge["deleted"] == ["sent1"]
+    assert bridge["sent"] == [f"> {own_chat.SIGN} Hello."] * 2
 
 
 def test_sending_again_stops_after_a_few_tries(bridge):

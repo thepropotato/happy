@@ -30,8 +30,81 @@ DONE = ""
 # WHATSAPP CAN ACCEPT A MESSAGE THAT THE PHONE THEN NEVER SHOWS. THE PHONE SAYS WHEN IT HAS ONE, WITHIN SECONDS;
 # WHAT IT HAS NOT CONFIRMED BY THEN IS SENT AGAIN, A FEW TIMES, BUT ONLY ONCE THE PHONE HAS SHOWN IT IS ONLINE
 # SINCE: A PHONE THAT IS SIMPLY OFF GETS EVERYTHING WHEN IT IS BACK, AND SENDING AGAIN WOULD ONLY DOUBLE IT.
+BLANK = "\u200b"
 CONFIRM_SECONDS = 15
 TRIES = 3
+# AN ANSWER IS WRITTEN INTO THE PERSON'S OWN MESSAGE, UNDER THEIR QUESTION, SO EACH EXCHANGE IS ONE BUBBLE. WHATSAPP
+# ALLOWS AN EDIT FOR 15 MINUTES; PAST THIS, OR FOR A VOICE NOTE OR A PICTURE, THE ANSWER IS A REPLY INSTEAD.
+EDIT_SECONDS = 14 * 60
+
+
+def formatted(text):
+    """Markdown, as the model writes it, in WhatsApp's own marks: *bold*, _italic_, ~struck~, • lists, headings bold."""
+    lines, fenced = [], False
+    for line in (text or "").strip().splitlines():
+        if line.strip().startswith("```"):
+            fenced = not fenced
+            lines.append(line.strip())
+            continue
+        if fenced:
+            lines.append(line)
+            continue
+        heading = re.match(r"\s{0,3}#{1,6}\s+(.*)", line)
+        if heading:
+            line = f"**{heading.group(1).strip()}**"
+        # A QUOTE BLOCK SHOWS "- " AS A PLAIN DASH, SO THE BULLET ITSELF IS WRITTEN.
+        line = re.sub(r"^(\s*)[-*+]\s+", r"\1• ", line)
+        line = re.sub(r"!?\[([^\]]+)\]\((\S+?)\)", lambda m: m.group(1) if m.group(1) == m.group(2) else f"{m.group(1)} ({m.group(2)})", line)
+        # CODE IS LEFT AS IT IS; ONLY THE TEXT AROUND IT IS CONVERTED.
+        parts = re.split(r"(`[^`]+`)", line)
+        for i in range(0, len(parts), 2):
+            part = re.sub(r"(?<![*\w])\*(?![*\s])([^*\n]+?)(?<!\s)\*(?![*\w])", r"_\1_", parts[i])
+            part = re.sub(r"\*\*(.+?)\*\*|__(.+?)__", lambda m: f"*{m.group(1) or m.group(2)}*", part)
+            parts[i] = re.sub(r"~~(.+?)~~", r"~\1~", part)
+        lines.append("".join(parts))
+    return "\n".join(lines)
+
+
+def barred(text):
+    """Happy's words signed and set in a quote block, so the whole of them carries a bar down the side.
+    A quote block takes less than a message: what it cannot hold is written in a way it can."""
+    lines, fenced = [], False
+    for line in formatted(text).splitlines():
+        if line.strip().startswith("```"):
+            fenced = not fenced
+            continue
+        if fenced:
+            # A CODE BLOCK'S FENCES END THE QUOTE; EACH LINE IS SET AS INLINE CODE INSTEAD.
+            line = f"`{line.strip()}`" if line.strip() else ""
+        else:
+            inner = re.match(r"\s*>\s?(.*)", line)
+            if inner:
+                # QUOTES DO NOT NEST, SO A QUOTE INSIDE THE ANSWER IS SET IN ITALICS.
+                line = f"_{inner.group(1).strip()}_" if inner.group(1).strip() else ""
+            indent = len(line) - len(line.lstrip())
+            if indent and line.strip():
+                # A LINE STARTING WITH SPACES FALLS OUT OF THE QUOTE; AN INVISIBLE CHARACTER IN FRONT KEEPS THE INDENT INSIDE.
+                line = BLANK + "\u00a0" * indent + line.lstrip()
+        lines.append(line)
+    if not lines:
+        lines = [""]
+    lines[0] = f"{SIGN} {lines[0]}".rstrip()
+    # WHATSAPP ENDS THE QUOTE AT A BARE ">", BREAKING THE BAR; AN INVISIBLE CHARACTER KEEPS A BLANK LINE INSIDE IT.
+    return "\n".join(f"> {line}" if line.strip(" ") and line != BLANK else f"> {BLANK}" for line in lines)
+
+
+def asked(text):
+    """The person's question in bold italics, so it stands apart from the answer under it.
+    Each line is set on its own, since WhatsApp's marks must hug the words; a line with marks of its own is left as written."""
+    def set(line):
+        words = line.strip()
+        return f"*_{words}_*" if words and not re.search(r"[*_~`]", words) else line
+    return "\n".join(set(line) for line in text.splitlines())
+
+
+def plain(text):
+    """The words without WhatsApp's or Markdown's marks, for a notification."""
+    return re.sub(r"[*_~`#>]", "", formatted(text))
 
 
 class Chat:
@@ -122,12 +195,14 @@ class Chat:
             ident = message.get("id")
             body = (message.get("body") or "").strip()
             # ONLY THE OWNER'S OWN WORDS: NOT WHAT THIS COMPUTER SENT, NOT HAPPY'S SIGNED ANSWERS, NOT HIS MARKS ON THEM.
+            # A MESSAGE THAT CARRIES HAPPY'S SIGN ANYWHERE HAS HIS ANSWER IN IT ALREADY.
             if (not ident or ident in self.seen or ident in mine or not message.get("fromMe") or not body
-                    or message.get("type") == "reaction" or body.startswith(SIGN) or message.get("timestamp", 0) < self.since):
+                    or message.get("type") == "reaction" or SIGN in body or message.get("timestamp", 0) < self.since):
                 continue
             self.seen.add(ident)
             self.phone_at = max(self.phone_at, time.time())
-            request = {"id": ident, "sender": message.get("fromJid") or "", "text": body}
+            request = {"id": ident, "sender": message.get("fromJid") or "", "text": body,
+                       "type": message.get("type") or "chat", "at": message.get("timestamp") or time.time()}
             self.mark(request, SEEN)
             new.append(request)
         return new
@@ -140,7 +215,7 @@ class Chat:
         """Writes in the group, signed as Happy's; given the request it answers, as a reply quoting it."""
         if not self.id or not text.strip():
             return False
-        order = {"groupId": self.id, "message": f"{SIGN} {text.strip()}"}
+        order = {"groupId": self.id, "message": barred(text)}
         if to:
             order["replyTo"] = {"id": to["id"], "sender": to.get("sender") or "", "body": to.get("text") or ""}
         return self.post("send-group", order)
@@ -184,13 +259,13 @@ class Chat:
                 with self.held:
                     self.unconfirmed.append(sent)
                 continue
-            what = "mark" if sent["route"] == "react" else "message"
+            what = {"react": "mark", "edit-message": "answer"}.get(sent["route"], "message")
             if sent["tries"] + 1 >= TRIES:
                 log.warning("the phone never confirmed a WhatsApp %s after %d tries", what, TRIES)
                 continue
             log.info("the phone did not confirm a WhatsApp %s; sending it again", what)
-            # A MARK REPLACES THE ONE BEFORE, SO IT IS SIMPLY SENT AGAIN; A MESSAGE WOULD SHOW TWICE IF BOTH ARRIVED.
-            if sent["route"] != "react":
+            # A MARK OR AN EDIT REPLACES WHAT WAS THERE, SO IT IS SIMPLY SENT AGAIN; A MESSAGE WOULD SHOW TWICE.
+            if sent["route"] == "send-group":
                 try:
                     httpx.post(f"{whatsapp.BASE}/delete-message", json={"chat": self.id, "messageId": sent["id"]},
                                headers=whatsapp.headers(), timeout=15)
@@ -211,12 +286,18 @@ class Chat:
             self.keep("own_chat_link", f"{self.id}|{link}")
         return link
 
+    def write_under(self, to, text):
+        """Adds the answer to the person's own message, under their question; False when that cannot be done."""
+        if not to or to.get("type", "chat") != "chat" or time.time() - to.get("at", 0) > EDIT_SECONDS:
+            return False
+        return self.post("edit-message", {"chat": self.id, "messageId": to["id"], "message": f"{asked(to['text'])}\n\n{barred(text)}"})
+
     def answer(self, text, to=None, failed=False):
-        """Replies to the request in the group, marks it done, then notifies the person's phone, since nothing from
-        their own account rings it."""
+        """Puts the answer under the question, in the same bubble, or replies to it when it cannot; clears the mark;
+        then notifies the person's phone, since nothing from their own account rings it."""
         from happy.integrations import push
 
-        if not self.send(text, to):
+        if not text.strip() or not (self.write_under(to, text) or self.send(text, to)):
             return False
         if to:
             self.mark(to, FAILED if failed else DONE)
@@ -224,7 +305,7 @@ class Chat:
         name = self.name
         before = len(push.phones(self.cfg))
         if before:
-            push.tell(self.cfg, name, text, self.link())
+            push.tell(self.cfg, name, plain(text), self.link())
             # A PHONE THAT TOOK HAPPY OFF ITS HOME SCREEN, OR CLEARED ITS BROWSER, IS FORGOTTEN; SAY SO WHERE IT WILL BE SEEN.
             if len(push.phones(self.cfg)) < before:
                 self.send("Your phone stopped getting my notifications. Set it up again in my settings, under WhatsApp.")
