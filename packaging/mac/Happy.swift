@@ -244,6 +244,9 @@ final class Setup: NSObject, NSApplicationDelegate, NSWindowDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
                 // HIDDEN, NOT CLOSED: CLOSING THE WINDOW QUITS THIS APP, AND HAPPY NEEDS IT RUNNING AS HIS PARENT.
                 self?.window?.orderOut(nil)
+                // OUT OF THE DOCK AGAIN, AS A PLAIN OPEN NEVER ENTERS IT: HAPPY IS THE SMILE AND THE MENU BAR ICON. LEFT
+                // A DOCK APP, IT SHOWED A SECOND, DEAD HAPPY THERE, AND ITS QUIT LEFT HAPPY RUNNING WITHOUT IT.
+                NSApp.setActivationPolicy(.accessory)
                 startHappy(fresh ? ["--settings"] : [])
             }
             return
@@ -274,6 +277,8 @@ final class Setup: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         // CLOSING THE WINDOW STOPS THE SETUP; WHAT IT ALREADY FETCHED STAYS FOR NEXT TIME.
         if let task = process, task.isRunning, !finishing { task.terminate() }
+        // AND ONCE HAPPY IS RUNNING, QUITTING THIS APP QUITS HIM, AS ITS SIGNALS DO.
+        if happyPid > 0 { kill(happyPid, SIGTERM) }
     }
 }
 
