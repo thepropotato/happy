@@ -18,7 +18,7 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QVBoxLayout, QWidget
 
 from happy import history, paths
-from happy.config import Config
+from happy.config import SMILE_SIZES, Config
 
 log = logging.getLogger("happy.ui")
 # HOW OFTEN THE PERMISSIONS ARE LOOKED AT, SO A SWITCH TURNED IN SYSTEM SETTINGS SHOWS IN HAPPY AT ONCE.
@@ -34,6 +34,12 @@ MOODS = {"idle": "idle", "asleep": "idle", "listening": "listening", "hearing": 
          "done": "idle", "loading": "loading", "gone": "gone"}
 KEY_NAMES = {"right_option": "right Option", "right_command": "right Command", "right_ctrl": "right Control",
              "right_shift": "right Shift", "right_alt": "right Alt", "fn": "Fn"}
+
+
+def smile_size(cfg):
+    """The smile's window in points, at the size chosen in the settings."""
+    scale = SMILE_SIZES.get(cfg.get("face.size"), 1.0)
+    return round(SMILE_SIZE[0] * scale), round(SMILE_SIZE[1] * scale)
 
 
 def native():
@@ -283,7 +289,6 @@ class Panel(Web):
         self.pinned = False
         self.watching = None
         QApplication.instance().applicationStateChanged.connect(self.app_state)
-        QGuiApplication.instance().focusWindowChanged.connect(self.focus_moved)
 
     def keeps_open(self):
         return self.pinned or self.face.settings_first
@@ -321,11 +326,6 @@ class Panel(Web):
             NSEvent.removeMonitor_(self.watching)
             self.watching = None
 
-    def focus_moved(self, window):
-        """Focus going to any other window, or to none (another app), closes the menu."""
-        if self.focused and self.isVisible() and window is not self.windowHandle():
-            self.hide()
-
     def app_state(self, state):
         if state != Qt.ApplicationActive and self.isVisible() and not self.keeps_open() and not native():
             self.hide()
@@ -356,6 +356,7 @@ class Face(QObject):
         self.settings = None
         self.settings_first = False
         self.menu_popup = None
+        self.tray = None
         self.calls = {}
         self.level_at = 0.0
         self.mood = "loading"
@@ -364,9 +365,9 @@ class Face(QObject):
         self.mascot = Web("mascot.html", Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus,
                           self.order)
         self.mascot.setAttribute(Qt.WA_ShowWithoutActivating)
-        self.mascot.setFixedSize(*SMILE_SIZE)
+        self.mascot.setFixedSize(*smile_size(cfg))
         self.grip = Grip(self.mascot, self)
-        self.grip.setGeometry(0, 0, *SMILE_SIZE)
+        self.grip.setGeometry(0, 0, *smile_size(cfg))
         self.grip.raise_()
         self.panel = Panel(self)
         # MADE NOW, SO ITS PAGE HAS LOADED BY THE FIRST RIGHT-CLICK AND THE MENU OPENS AT ONCE.
@@ -436,6 +437,10 @@ class Face(QObject):
         listen = menu.addAction(f"Listen for “{name}”", lambda: self.set_wake(not wake))
         listen.setCheckable(True)
         listen.setChecked(wake)
+        # WITH THE SMILE PUT AWAY, THIS IS WHERE IT COMES BACK FROM.
+        smile = menu.addAction("Show the Smile", lambda: self.set_smile(not self.smile_wanted()))
+        smile.setCheckable(True)
+        smile.setChecked(self.smile_wanted())
         menu.addSeparator()
         menu.addAction("Check for Updates…", self.check_updates)
         menu.addAction(f"Restart {name}", self.do_restart)
@@ -449,7 +454,8 @@ class Face(QObject):
         name = cfg.get("name") or "Happy"
         status, hint = self.status_parts(cfg, name)
         return {"name": name, "version": current(), "status": status, "hint": hint,
-                "ready": bool(self.happy and self.happy.ready.is_set()), "wake": bool(cfg.get("wake_word"))}
+                "ready": bool(self.happy and self.happy.ready.is_set()), "wake": bool(cfg.get("wake_word")),
+                "can_hide": self.can_hide()}
 
     def open_menu(self, point):
         self.menu_popup.open_at(point, self.menu_word())
@@ -462,7 +468,7 @@ class Face(QObject):
             return
         self.menu_popup.hide()
         actions = {"open": self.show_panel, "settings": self.open_settings, "updates": self.check_updates,
-                   "restart": self.do_restart, "quit": self.app.quit}
+                   "restart": self.do_restart, "quit": self.app.quit, "hide": lambda: self.set_smile(False)}
         if choice in actions:
             actions[choice]()
 
@@ -494,6 +500,39 @@ class Face(QObject):
         if self.settings:
             self.settings.send()
 
+    def can_hide(self):
+        """The smile can be put away only where the menu bar or tray icon is left to bring it back."""
+        return self.tray is not None
+
+    def smile_wanted(self):
+        return Config().get("face.show") is not False or not self.can_hide()
+
+    def set_smile(self, on):
+        """The smile shown or put away, from either menu as from the settings."""
+        cfg = Config()
+        cfg.set("face.show", bool(on))
+        cfg.save()
+        self.settings_changed("face.show")
+        if self.settings:
+            self.settings.send()
+
+    def fit_smile(self):
+        """The smile at its chosen size, staying centred where it was so it does not jump away from where it was put."""
+        wide, tall = smile_size(Config())
+        if (wide, tall) == (self.mascot.width(), self.mascot.height()):
+            return
+        middle = self.mascot.geometry().center()
+        self.mascot.setFixedSize(wide, tall)
+        self.grip.setGeometry(0, 0, wide, tall)
+        if Config().get("face.x") is None:
+            self.place_mascot()
+            return
+        screen = (QGuiApplication.screenAt(middle) or QGuiApplication.primaryScreen()).geometry()
+        x = min(max(middle.x() - wide // 2, screen.left()), screen.right() - wide)
+        y = min(max(middle.y() - tall // 2, screen.top()), screen.bottom() - tall)
+        self.mascot.move(x, y)
+        self.remember_place()
+
     def check_updates(self):
         """Checks now and opens the settings, where Updates says what was found."""
         if getattr(self, "updates", None):
@@ -506,8 +545,10 @@ class Face(QObject):
         whole = QGuiApplication.primaryScreen().geometry()
         if x is None or y is None or not whole.adjusted(-40, -40, 40, 40).contains(QPoint(int(x), int(y))):
             # THE SAME GAP TO THE SMILE ITSELF FROM THE RIGHT EDGE AND THE BOTTOM; THE CORNER IS CLEAR OF THE DOCK.
-            x = whole.x() + whole.width() - CORNER - (SMILE_SIZE[0] - SMILE_INSET[0])
-            y = whole.y() + whole.height() - CORNER - (SMILE_SIZE[1] - SMILE_INSET[1])
+            wide, tall = self.mascot.width(), self.mascot.height()
+            scale = wide / SMILE_SIZE[0]
+            x = whole.x() + whole.width() - CORNER - (wide - round(SMILE_INSET[0] * scale))
+            y = whole.y() + whole.height() - CORNER - (tall - round(SMILE_INSET[1] * scale))
         self.mascot.move(int(x), int(y))
 
     def remember_place(self):
@@ -517,6 +558,9 @@ class Face(QObject):
         cfg.save()
 
     def show(self):
+        if not self.smile_wanted():
+            self.mascot.hide()
+            return
         self.mascot.winId()
         see_through(self.mascot)
         float_above_everything(self.mascot)
@@ -679,7 +723,11 @@ class Face(QObject):
     def retune(self, what):
         """A saved setting goes to work at once; the key is listened for here, on the main thread, since macOS wants it there."""
         self.cfg = Config()
-        if not self.happy:
+        if what == "face.size":
+            self.fit_smile()
+        if what == "face.show":
+            self.show()
+        if not self.happy or what.startswith("face."):
             return
         if what == "services":
             self.happy.services_changed()
@@ -833,6 +881,7 @@ def launch(cfg, settings_first=False):
                                   quit=face.leave.emit, changed=lambda state: face.settings.send())
     face.settings.updates = face.updates
     face.settings.leave = face.leave.emit
+    face.settings.smile_can_hide = face.can_hide
     face.updates.start()
     face.show()
     if first or settings_first:

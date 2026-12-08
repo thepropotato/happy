@@ -516,7 +516,8 @@
   opacity: 0;
   cursor: pointer;
 }
-.speech-speeds {
+.speech-speeds,
+.segments {
   display: flex;
   flex-wrap: wrap;
   gap: 2px;
@@ -525,13 +526,15 @@
   padding: 2px;
 }
 
-.speech-speeds .button {
+.speech-speeds .button,
+.segments .button {
   padding: 5px 6px;
   min-width: 0;
   border: 0;
 }
 
-.speech-speeds .button[aria-pressed="true"] {
+.speech-speeds .button[aria-pressed="true"],
+.segments .button[aria-pressed="true"] {
   color: var(--glow);
   background: var(--block-open);
 }

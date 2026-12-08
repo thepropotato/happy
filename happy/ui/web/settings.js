@@ -438,6 +438,33 @@ const Settings = (() => {
     keyed.append(keys)
 
     colour(block, word.colour || '#658761')
+    smile(block, word.smile)
+  }
+
+  const SIZE_NAMES = { small: 'Small', medium: 'Medium', large: 'Large' }
+
+  // THE SMILE IN THE CORNER: THERE OR PUT AWAY, AND HOW BIG.
+  function smile(block, state) {
+    if (!state) return
+    if (state.can_hide) {
+      row(block, 'Show the smile', `Off keeps Happy in the ${state.home}, still listening.`).append(
+        toggle(state.show, (on) => ask({ do: 'set', key: 'face.show', value: on })),
+      )
+    }
+    if (!state.show) return
+
+    const sized = row(block, 'Smile size', 'How big it sits in the corner.')
+    const sizes = element('div', 'segments')
+
+    sizes.setAttribute('role', 'group')
+    sizes.setAttribute('aria-label', 'Smile size')
+    for (const size of state.sizes) {
+      const choice = button(SIZE_NAMES[size] || size, () => ask({ do: 'set', key: 'face.size', value: size }))
+
+      choice.setAttribute('aria-pressed', String(size === state.size))
+      sizes.append(choice)
+    }
+    sized.append(sizes)
   }
 
   function whatsapp(state) {

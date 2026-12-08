@@ -14,6 +14,7 @@
       { id: 'settings', label: 'Settings…' },
       null,
       { id: 'wake', label: `Listen for “${word.name}”`, on: word.wake },
+      ...(word.can_hide ? [{ id: 'hide', label: 'Hide the Smile' }] : []),
       null,
       { id: 'updates', label: 'Check for Updates…' },
       { id: 'restart', label: `Restart ${word.name}` },

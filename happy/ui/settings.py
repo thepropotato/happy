@@ -15,7 +15,7 @@ from happy import paths, uninstall
 from happy import persona
 from happy import usage
 from happy.agent.prompt import owner
-from happy.config import Config, SPEECH_SPEEDS, save_secret, speech_speed
+from happy.config import SMILE_SIZES, Config, SPEECH_SPEEDS, save_secret, speech_speed
 from happy.speech import models
 
 log = logging.getLogger("happy.settings")
@@ -54,6 +54,8 @@ class Settings:
         self.auto = ""
         self.updates = None
         self.leave = lambda: None
+        # WHETHER A MENU BAR OR TRAY ICON IS THERE TO BRING THE SMILE BACK; THE FACE SAYS ONCE IT IS UP.
+        self.smile_can_hide = lambda: True
         self.whatsapp = {"state": "busy", "text": "Getting WhatsApp ready…"}
         self.services = remembered_services()
         self.qr_polling = False
@@ -94,6 +96,10 @@ class Settings:
             "persona": persona.read(),
             "owner": owner(),
             "colour": cfg.get("colour") or "#658761",
+            "smile": {"show": cfg.get("face.show") is not False or not self.smile_can_hide(),
+                      "size": cfg.get("face.size") if cfg.get("face.size") in SMILE_SIZES else "medium",
+                      "sizes": list(SMILE_SIZES), "can_hide": self.smile_can_hide(),
+                      "home": "menu bar" if sys.platform == "darwin" else "system tray"},
             "wake": bool(cfg.get("wake_word")),
             "login": cfg.get("start_at_login") is not False,
             "share": cfg.get("share_usage") is True,
@@ -278,6 +284,8 @@ class Settings:
                 value = (value or "").strip().title() or "Happy"
             if key == "call_me":
                 value = (value or "").strip()
+            if key == "face.size" and value not in SMILE_SIZES or key == "face.show" and not isinstance(value, bool):
+                return
             if key == "speech_speed":
                 try:
                     value = speech_speed(value)

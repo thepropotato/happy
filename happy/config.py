@@ -12,6 +12,8 @@ from happy import paths
 MAC = sys.platform == "darwin"
 WINDOWS = sys.platform == "win32"
 SPEECH_SPEEDS = (0.75, 1.0, 1.25, 1.5, 1.75)
+# HOW BIG THE SMILE IN THE CORNER IS, AGAINST ITS USUAL SIZE.
+SMILE_SIZES = {"small": 0.75, "medium": 1.0, "large": 1.35}
 
 
 def speech_speed(value):
@@ -39,6 +41,7 @@ DEFAULTS = {
     "brain": {"kind": "auto", "model": "", "base_url": ""},
     "input": {"device": ""},
     "whatsapp": {"path": ""},
+    "face": {"show": True, "size": "medium"},
 }
 
 COMMENTS = {
