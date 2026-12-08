@@ -728,7 +728,7 @@ class Happy:
             self.say(found[1]["text"])
             await asyncio.to_thread(history.finish, self.record, found[1]["text"], [], 0.0)
             if how == "whatsapp" and self.chat:
-                await asyncio.to_thread(self.chat.send, found[1]["text"])
+                await asyncio.to_thread(self.chat.answer, found[1]["text"])
             self.quiet = False
             await self.settle(listen=how != "whatsapp")
             return
@@ -796,7 +796,7 @@ class Happy:
                        steps=self.steps, seconds=time.monotonic() - started, failed=failed, silent=self.silent,
                        model=self.backend.name if self.backend else "")
             if how == "whatsapp" and self.chat:
-                await asyncio.to_thread(self.chat.send, self.reply or "I didn't come up with an answer for that.")
+                await asyncio.to_thread(self.chat.answer, self.reply or "I didn't come up with an answer for that.")
             self.quiet = False
             await self.settle(listen=how != "whatsapp")
 

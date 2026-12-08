@@ -118,3 +118,28 @@ class Chat:
         if reply.get("messageId"):
             self.seen.add(reply["messageId"])
         return bool(reply.get("success"))
+
+    def link(self):
+        """The group's invite link, kept once known; opening it on the phone opens the group. '' when WhatsApp won't say."""
+        known = self.cfg.get("whatsapp.own_chat_link") or ""
+        if known.startswith(f"{self.id}|"):
+            return known.split("|", 1)[1]
+        try:
+            link = httpx.get(f"{whatsapp.BASE}/group-invite", params={"group": self.id}, headers=whatsapp.headers(), timeout=10).json().get("link") or ""
+        except (httpx.HTTPError, ValueError, AttributeError):
+            return ""
+        if link:
+            self.keep("own_chat_link", f"{self.id}|{link}")
+        return link
+
+    def answer(self, text):
+        """Posts the answer in the group, then notifies the person's phone, since nothing from their own account rings it."""
+        from happy.integrations import push
+
+        if not self.send(text):
+            return False
+        # NAME READS THE SETTINGS FRESH, SO A PHONE PAIRED SINCE HAPPY STARTED IS NOTIFIED TOO.
+        name = self.name
+        if push.phones(self.cfg):
+            push.tell(self.cfg, name, text, self.link())
+        return True

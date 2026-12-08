@@ -59,6 +59,8 @@ class Settings:
         self.whatsapp = {"state": "busy", "text": "Getting WhatsApp ready…"}
         self.services = remembered_services()
         self.qr_polling = False
+        # WHILE A PHONE IS BEING PAIRED: ITS QR CODE, AND WHEN THE PAIRING STARTED.
+        self.pairing = None
         self.checking = False
         self.checked_at = 0.0
 
@@ -115,6 +117,7 @@ class Settings:
             "speakers": sound_devices("output"),
             "keys": KEYS,
             "whatsapp": self.whatsapp,
+            "notify": {"phones": len(cfg.get("notify.phones") or []), "qr": (self.pairing or {}).get("qr")},
             "services": self.services,
             "services_checking": self.checking,
             "permissions": self.permissions(),
@@ -334,6 +337,17 @@ class Settings:
             self.later(self.poll_qr)
         elif kind == "whatsapp_unlink":
             self.later(self.unlink_whatsapp)
+        elif kind == "notify_pair":
+            self.later(self.pair_phone)
+        elif kind == "notify_cancel":
+            self.pairing = None
+            self.send()
+        elif kind == "notify_off":
+            from happy.integrations import push
+
+            push.forget(cfg)
+            self.pairing = None
+            self.send()
         elif kind == "service_add":
             self.later(lambda: self.service_change(*self.add_service(order.get("text", ""))))
         elif kind == "service_remove":
@@ -504,6 +518,33 @@ class Settings:
             self.whatsapp = linked(whatsapp.status() or {})
             self.notice = "WhatsApp would not unlink; the log is in ~/.happy/whatsapp-bridge.log."
         self.send()
+
+    def pair_phone(self):
+        """Shows the code the phone scans, then waits for the phone to send its subscription over WhatsApp."""
+        from happy.integrations import push
+
+        if self.pairing:
+            return
+        link = push.page_link(Config())
+        if not link:
+            self.notice = "Link WhatsApp first."
+            self.send()
+            return
+        pairing = self.pairing = {"qr": push.qr_image(link), "since": time.time() - 5}
+        self.send()
+        # TEN MINUTES IS TIME ENOUGH TO ADD THE PAGE TO A HOME SCREEN AND ALLOW NOTIFICATIONS.
+        while self.pairing is pairing and time.time() - pairing["since"] < 600:
+            time.sleep(3)
+            cfg = Config()
+            if push.pair(cfg, pairing["since"]):
+                self.pairing = None
+                told = push.tell(cfg, cfg.get("name") or "Happy", "This phone will now hear from me when I answer you on WhatsApp.")
+                self.notice = "Your phone is set up." if told else "Your phone is paired, but the test notification did not arrive."
+                self.send()
+                return
+        if self.pairing is pairing:
+            self.pairing = None
+            self.send()
 
     def poll_qr(self):
         """Shows WhatsApp's code in the panel until the phone has scanned it."""

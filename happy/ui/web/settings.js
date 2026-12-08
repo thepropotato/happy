@@ -163,7 +163,7 @@ const Settings = (() => {
     speech(word.speech, word)
     model(word.model)
     you(word)
-    whatsapp(word.whatsapp)
+    whatsapp(word.whatsapp, word.notify)
     services(word.services, word.services_checking)
 
     privacy(word)
@@ -467,7 +467,32 @@ const Settings = (() => {
     sized.append(sizes)
   }
 
-  function whatsapp(state) {
+  // AN ANSWER IN HAPPY'S GROUP COMES FROM THE PERSON'S OWN ACCOUNT, SO IT NEVER RINGS THEIR PHONE; A NOTIFICATION DOES.
+  function phone(block, notify) {
+    if (!notify) return
+
+    const count = notify.phones
+    const line = row(block, 'Notify my phone', notify.qr
+      ? 'Scan this with your phone\'s camera and follow the page. On iPhone it asks you to add Happy to the Home Screen first.'
+      : count ? `${count === 1 ? 'Your phone hears' : `${count} phones hear`} from Happy when it answers you on WhatsApp.`
+        : 'Answers come from your own account, so your phone stays quiet. This makes it ring.')
+
+    if (notify.qr) {
+      line.append(button('Cancel', () => ask({ do: 'notify_cancel' })))
+      const holder = element('div', 'qr')
+      const picture = element('img')
+
+      picture.src = notify.qr
+      picture.alt = 'QR code to open on your phone'
+      holder.append(picture)
+      block.append(holder)
+      return
+    }
+    if (count) line.append(button('Add a phone', () => ask({ do: 'notify_pair' })), button('Turn off', () => ask({ do: 'notify_off' })))
+    else line.append(button('Set up', () => ask({ do: 'notify_pair' }), true))
+  }
+
+  function whatsapp(state, notify) {
     const good = state.state === 'linked'
     const block = section('whatsapp', 'WhatsApp', good ? 'linked' : state.state === 'unlinked' ? 'not linked' : state.state === 'busy' ? 'getting ready…' : 'not available', good ? 'good' : 'wait')
     const line = row(block, good ? state.text : 'Not linked', good ? 'Read, search and send messages.' : escape(state.text))
@@ -487,6 +512,7 @@ const Settings = (() => {
       })
 
       line.append(unlink)
+      phone(block, notify)
     }
 
     if (qr && !good) {
