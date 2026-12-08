@@ -489,7 +489,10 @@ async def whatsapp_send(
             body = {"to": own, "url": str(Path(file).expanduser().resolve()), "caption": message, "filename": Path(file).name}
             data = await asyncio.to_thread(post, "/send-media", body)
         else:
-            data = await asyncio.to_thread(post, "/send-group", {"groupId": own, "message": message})
+            from happy.integrations import own_chat
+
+            # WRITTEN LIKE EVERY OTHER WORD OF HIS IN THE GROUP: SIGNED, BARRED, AND IN WHATSAPP'S OWN MARKS.
+            data = await asyncio.to_thread(post, "/send-group", {"groupId": own, "message": own_chat.barred(message)})
         return data if isinstance(data, str) else json.dumps(data)[:800]
     from whatsapp_server import contacts
 

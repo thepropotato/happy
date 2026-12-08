@@ -96,6 +96,15 @@ def test_here_sends_the_file_to_their_own_chat(monkeypatch, tmp_path):
     assert sends.posted == [("/send-media", {"to": "123@g.us", "url": str(resume), "caption": "", "filename": "resume.pdf"})]
 
 
+def test_words_sent_to_their_own_chat_are_written_like_his_answers(monkeypatch):
+    from happy.integrations import own_chat
+
+    sends = Sends(monkeypatch, "send me the list on whatsapp")
+    send(to="me", message="**Groceries**\n\n* milk")
+    assert sends.posted == [("/send-group", {"groupId": "123@g.us",
+                                             "message": f"> {own_chat.SIGN} *Groceries*\n> {own_chat.BLANK}\n> • milk"})]
+
+
 def test_only_a_relationship_they_said_is_remembered(monkeypatch):
     sends = Sends(monkeypatch, "message jane doe hi")
     send(to="Jane Doe", message="hi", relation="brother")
