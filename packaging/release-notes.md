@@ -1,3 +1,10 @@
+**New in 1.1.7**
+
+- In his WhatsApp group, Happy marks your message 👀 as soon as he sees it, then ✅ when he has answered, or ❌ if something went wrong.
+- His answers are replies to your message and start with •‿•, so his messages and yours tell apart at a glance.
+- Linking WhatsApp goes straight on to setting up notifications on your phone. The setup message deletes itself, and Happy confirms in his group.
+- If your phone stops getting notifications, Happy says so in his group.
+
 **New in 1.1.6**
 
 - Happy can notify your phone when he answers you on WhatsApp, which his answers alone never did, since they come from your own account. Set it up in Settings, under WhatsApp: scan the code with your phone and allow notifications. Tapping a notification opens his chat.
