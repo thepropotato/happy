@@ -1,3 +1,7 @@
+**New in 1.1.9**
+
+- Happy's WhatsApp answers no longer start with •‿•. The side bar already sets them apart from your messages.
+
 **New in 1.1.8**
 
 - In his WhatsApp group, Happy writes his answer into your own message, under your question, behind a side bar, so each question and its answer sit together in one bubble. Your question turns bold and italic, and the 👀 mark goes away once he has answered.
