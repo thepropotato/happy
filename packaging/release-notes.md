@@ -1,3 +1,7 @@
+**New in 1.1.6**
+
+- Happy can notify your phone when he answers you on WhatsApp, which his answers alone never did, since they come from your own account. Set it up in Settings, under WhatsApp: scan the code with your phone and allow notifications. Tapping a notification opens his chat.
+
 **New in 1.1.5**
 
 - Settings → Talking can hide Happy's smile or make it small, medium or large. Right-click the smile to hide it; the menu bar icon brings it back.

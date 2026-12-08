@@ -1,6 +1,6 @@
 [project]
 name = "happy"
-version = "1.1.5"
+version = "1.1.6"
 description = "A voice agent that lives on your computer."
 license = "MIT"
 requires-python = ">=3.11,<3.14"
