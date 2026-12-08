@@ -895,7 +895,20 @@ work_queue = queue.Queue()
 threading.Thread(target=working, name="events", daemon=True).start()
 
 
+def note_receipt(session, evt):
+    """Records on what this device sent each receipt that came back for it, so a send can be checked for arrival."""
+    name = _RECEIPT_RECEIPTTYPE.values_by_number[evt.Type].name if evt.Type in _RECEIPT_RECEIPTTYPE.values_by_number else str(evt.Type)
+    ids = set(evt.MessageIDs)
+    with session.lock:
+        for sent in session.pushed:
+            if sent["id"] in ids and name not in sent.setdefault("receipts", []):
+                sent["receipts"].append(name)
+    if name == "RETRY":
+        logger.info(f"[receipt] user={session.username} a device asked for {len(ids)} message(s) again")
+
+
 def read_receipt(session, evt):
+    note_receipt(session, evt)
     if evt.Type not in RECEIPTS_THAT_CLEAR_UNREAD:
         return
     chat_jid = resolve_lid(session, evt.MessageSource.Chat)
@@ -2044,7 +2057,7 @@ def posted(session, result, jid_val, target, **extra):
         }), 502
 
     with session.lock:
-        session.pushed.append({"chatJid": jid_val, "id": ident, "at": time.time()})
+        session.pushed.append({"chatJid": jid_val, "id": ident, "at": time.time(), "receipts": []})
         del session.pushed[:-PUSHED]
 
     return jsonify({"success": True, "messageId": ident, "jid": jid_val, "sentTo": target,
