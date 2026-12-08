@@ -123,7 +123,7 @@ def test_the_group_is_made_once_when_there_is_none(bridge):
     assert bridge["made"] == ["Happy"]
     assert bridge["photos"] == ["2@g.us"]
     assert settings.get("whatsapp.own_chat_id") == "2@g.us"
-    assert bridge["sent"][0].startswith(f"> {own_chat.SIGN} This is my chat.")
+    assert bridge["sent"][0].startswith("> This is my chat.") and bridge["sent"][0].endswith(own_chat.SIGN)
     assert chat.requests() == []
 
 
@@ -162,7 +162,7 @@ def test_an_answer_is_written_under_the_question_in_one_bubble_with_a_bar(bridge
     chat.find()
     request = ask(bridge, chat)
     assert chat.answer("**22 degrees** and sunny.\n\n* No rain", request)
-    assert bridge["edits"] == [("q1", f"*_what's the weather_*\n\n> {own_chat.SIGN} *22 degrees* and sunny.\n> {own_chat.BLANK}\n> • No rain")]
+    assert bridge["edits"] == [("q1", f"*_what's the weather_*\n\n> *22 degrees* and sunny. {own_chat.SIGN}\n> {own_chat.BLANK}\n> • No rain")]
     assert bridge["sent"] == []
     # 👀 WHILE IT WORKED, TAKEN OFF ONCE ANSWERED.
     assert bridge["marks"] == [("q1", own_chat.SEEN), ("q1", own_chat.DONE)]
@@ -178,7 +178,7 @@ def test_an_old_request_or_a_voice_note_gets_a_reply_instead(bridge):
     voice = ask(bridge, chat, "[voice message]", "q2", kind="audio")
     chat.answer("Done too.", voice)
     assert bridge["edits"] == []
-    assert bridge["sent"] == [f"> {own_chat.SIGN} Done.", f"> {own_chat.SIGN} Done too."]
+    assert bridge["sent"] == [f"> Done. {own_chat.SIGN}", f"> Done too. {own_chat.SIGN}"]
     assert [r["id"] for r in bridge["replies"]] == ["q1", "q2"]
 
 
@@ -193,8 +193,8 @@ def test_a_failed_request_is_marked_so(bridge):
 def test_a_message_carrying_happys_sign_is_never_a_request(bridge):
     chat = chat_for(Settings())
     chat.find()
-    bridge["messages"].append({"id": "old-answer", "fromMe": True, "body": f"> {own_chat.SIGN} Done.", "timestamp": time.time() + 1})
-    bridge["messages"].append({"id": "edited", "fromMe": True, "body": f"hi\n\n> {own_chat.SIGN} Hello.", "timestamp": time.time() + 1})
+    bridge["messages"].append({"id": "old-answer", "fromMe": True, "body": f"> Done. {own_chat.SIGN}", "timestamp": time.time() + 1})
+    bridge["messages"].append({"id": "edited", "fromMe": True, "body": f"hi\n\n> Hello. {own_chat.SIGN}", "timestamp": time.time() + 1})
     assert chat.requests() == []
 
 
@@ -213,7 +213,7 @@ def test_the_question_stands_apart_in_bold_italics():
 def test_what_a_quote_block_cannot_hold_is_written_so_it_can():
     nb = "\u00a0"
     assert own_chat.barred("- one\n  - two\n\n> said\n\n```\nx = 1\n```") == (
-        f"> {own_chat.SIGN} • one\n> {own_chat.BLANK}{nb * 2}• two\n> {own_chat.BLANK}\n> _said_\n> {own_chat.BLANK}\n> `x = 1`")
+        f"> • one {own_chat.SIGN}\n> {own_chat.BLANK}{nb * 2}• two\n> {own_chat.BLANK}\n> _said_\n> {own_chat.BLANK}\n> `x = 1`")
 
 
 def test_what_the_phone_confirmed_is_not_sent_again(bridge):
@@ -264,7 +264,7 @@ def test_a_message_the_phone_never_got_is_replaced(bridge):
     chat.phone_at = time.time()
     chat.confirm()
     assert bridge["deleted"] == ["sent1"]
-    assert bridge["sent"] == [f"> {own_chat.SIGN} Hello."] * 2
+    assert bridge["sent"] == [f"> Hello. {own_chat.SIGN}"] * 2
 
 
 def test_the_group_key_is_renewed_once_before_sending_again(bridge):

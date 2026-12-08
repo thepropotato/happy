@@ -102,7 +102,7 @@ def test_words_sent_to_their_own_chat_are_written_like_his_answers(monkeypatch):
     sends = Sends(monkeypatch, "send me the list on whatsapp")
     send(to="me", message="**Groceries**\n\n* milk")
     assert sends.posted == [("/send-group", {"groupId": "123@g.us",
-                                             "message": f"> {own_chat.SIGN} *Groceries*\n> {own_chat.BLANK}\n> • milk"})]
+                                             "message": f"> *Groceries* {own_chat.SIGN}\n> {own_chat.BLANK}\n> • milk"})]
 
 
 def test_only_a_relationship_they_said_is_remembered(monkeypatch):
