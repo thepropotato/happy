@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Happy</title>
+<meta name="theme-color" content="#0E120E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Happy">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Hanken+Grotesk:wght@400;500;600&amp;display=swap">
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="notify.css">
+</head>
+<body>
+<main class="notify">
+  <canvas class="face" role="img" aria-label="Happy's face"></canvas>
+
+  <h1 id="title">Hear from <em>Happy</em></h1>
+  <p class="lede" id="say">Getting ready…</p>
+  <ol class="steps" id="steps" hidden></ol>
+
+  <div class="preview" id="preview" aria-hidden="true">
+    <img src="icon-192.png" alt="" width="38" height="38">
+    <div class="preview-text">
+      <div class="preview-head"><b id="preview-name">Happy</b><span>now</span></div>
+      <div class="preview-body">It's 22° and sunny, rain after 6 tonight.</div>
+    </div>
+  </div>
+
+  <div class="act">
+    <button class="btn btn-main" id="go" type="button" hidden>Allow notifications</button>
+    <a class="btn btn-main" id="send" hidden>Send to Happy on WhatsApp</a>
+  </div>
+
+  <p class="fine">Sent straight from your computer. No server in between.</p>
+</main>
+<script src="../face/aurora.js"></script>
+<script src="../face/shapes.js"></script>
+<script src="../face/drawing.js"></script>
+<script src="../face/mouth.js"></script>
+<script src="../face/life.js"></script>
+<script src="notify.js"></script>
+</body>
+</html>
