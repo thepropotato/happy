@@ -377,6 +377,7 @@ class Happy:
                 for request in self.chat.requests():
                     log.info("from the phone: %s", request["text"])
                     self.loop.call_soon_threadsafe(self.from_phone, request)
+                self.chat.confirm()
             except Exception as error:
                 log.debug("own chat: %s", error)
             time.sleep(CHAT_EVERY)

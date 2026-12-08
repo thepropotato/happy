@@ -3,6 +3,7 @@
 import base64
 import logging
 import re
+import threading
 import time
 
 import httpx
@@ -24,6 +25,11 @@ PICTURE = 1
 SIGN = "•‿•"
 # ON A REQUEST: SEEN AS SOON AS HAPPY READS IT, THEN ANSWERED, OR NOT.
 SEEN, DONE, FAILED = "👀", "✅", "❌"
+# WHATSAPP CAN ACCEPT A MESSAGE THAT THE PHONE THEN NEVER SHOWS. THE PHONE SAYS WHEN IT HAS ONE, WITHIN SECONDS;
+# WHAT IT HAS NOT CONFIRMED BY THEN IS SENT AGAIN, A FEW TIMES, BUT ONLY ONCE THE PHONE HAS SHOWN IT IS ONLINE
+# SINCE: A PHONE THAT IS SIMPLY OFF GETS EVERYTHING WHEN IT IS BACK, AND SENDING AGAIN WOULD ONLY DOUBLE IT.
+CONFIRM_SECONDS = 15
+TRIES = 3
 
 
 class Chat:
@@ -37,6 +43,12 @@ class Chat:
         self.synced = 0.0
         self.since = time.time()
         self.seen = set()
+        # SENT BUT NOT YET CONFIRMED BY THE PHONE: WHAT TO SEND AGAIN IF IT NEVER IS.
+        self.unconfirmed = []
+        # WHEN THE PHONE WAS LAST SEEN ONLINE: IT WROTE A REQUEST, OR CONFIRMED SOMETHING SENT AT THAT MOMENT.
+        self.phone_at = 0.0
+        # ANSWERS ARE SENT FROM ANOTHER THREAD THAN THE ONE THAT CONFIRMS THEM.
+        self.held = threading.Lock()
 
     @property
     def name(self):
@@ -112,6 +124,7 @@ class Chat:
                     or message.get("type") == "reaction" or body.startswith(SIGN) or message.get("timestamp", 0) < self.since):
                 continue
             self.seen.add(ident)
+            self.phone_at = max(self.phone_at, time.time())
             request = {"id": ident, "sender": message.get("fromJid") or "", "text": body}
             self.mark(request, SEEN)
             new.append(request)
@@ -119,15 +132,7 @@ class Chat:
 
     def mark(self, request, emoji):
         """Puts an emoji on the person's message, replacing the one before."""
-        try:
-            done = httpx.post(f"{whatsapp.BASE}/react", json={"chat": self.id, "messageId": request["id"], "emoji": emoji},
-                              headers=whatsapp.headers(), timeout=15).json()
-        except (httpx.HTTPError, ValueError) as error:
-            log.warning("could not mark a WhatsApp request: %s", error)
-            return False
-        if done.get("messageId"):
-            self.seen.add(done["messageId"])
-        return bool(done.get("success"))
+        return self.post("react", {"chat": self.id, "messageId": request["id"], "emoji": emoji})
 
     def send(self, text, to=None):
         """Writes in the group, signed as Happy's; given the request it answers, as a reply quoting it."""
@@ -136,14 +141,60 @@ class Chat:
         order = {"groupId": self.id, "message": f"{SIGN} {text.strip()}"}
         if to:
             order["replyTo"] = {"id": to["id"], "sender": to.get("sender") or "", "body": to.get("text") or ""}
+        return self.post("send-group", order)
+
+    def post(self, route, order, tries=0):
+        """Sends through the bridge and keeps it until the phone confirms it has it."""
         try:
-            reply = httpx.post(f"{whatsapp.BASE}/send-group", json=order, headers=whatsapp.headers(), timeout=20).json()
+            reply = httpx.post(f"{whatsapp.BASE}/{route}", json=order, headers=whatsapp.headers(), timeout=20).json()
         except (httpx.HTTPError, ValueError) as error:
-            log.warning("could not answer on WhatsApp: %s", error)
+            log.warning("could not write on WhatsApp: %s", error)
             return False
-        if reply.get("messageId"):
-            self.seen.add(reply["messageId"])
-        return bool(reply.get("success"))
+        if not reply.get("success"):
+            log.warning("WhatsApp would not take a message: %s", reply.get("error"))
+            return False
+        self.seen.add(reply["messageId"])
+        with self.held:
+            self.unconfirmed.append({"route": route, "order": order, "id": reply["messageId"], "at": time.time(), "tries": tries})
+        return True
+
+    def confirm(self):
+        """Sends again what the phone has not confirmed in time; a copy that may still turn up is deleted first."""
+        with self.held:
+            if not self.unconfirmed:
+                return
+            earliest = min(u["at"] for u in self.unconfirmed)
+        try:
+            pushed = httpx.get(f"{whatsapp.BASE}/pushed", params={"since": earliest - 5}, headers=whatsapp.headers(), timeout=10).json()
+        except (httpx.HTTPError, ValueError):
+            return
+        known = {p["id"]: p.get("receipts") or [] for p in pushed}
+        confirmed = [p.get("at", 0) for p in pushed if p.get("receipts")]
+        if confirmed:
+            self.phone_at = max(self.phone_at, max(confirmed))
+        with self.held:
+            sent_before, self.unconfirmed = self.unconfirmed, []
+        for sent in sent_before:
+            # A BRIDGE STARTED SINCE HAS NO RECORD OF IT, SO WHETHER IT ARRIVED CANNOT BE KNOWN; IT IS LEFT BE.
+            if sent["id"] not in known or known[sent["id"]]:
+                continue
+            if time.time() - sent["at"] < CONFIRM_SECONDS or self.phone_at <= sent["at"]:
+                with self.held:
+                    self.unconfirmed.append(sent)
+                continue
+            what = "mark" if sent["route"] == "react" else "message"
+            if sent["tries"] + 1 >= TRIES:
+                log.warning("the phone never confirmed a WhatsApp %s after %d tries", what, TRIES)
+                continue
+            log.info("the phone did not confirm a WhatsApp %s; sending it again", what)
+            # A MARK REPLACES THE ONE BEFORE, SO IT IS SIMPLY SENT AGAIN; A MESSAGE WOULD SHOW TWICE IF BOTH ARRIVED.
+            if sent["route"] != "react":
+                try:
+                    httpx.post(f"{whatsapp.BASE}/delete-message", json={"chat": self.id, "messageId": sent["id"]},
+                               headers=whatsapp.headers(), timeout=15)
+                except httpx.HTTPError:
+                    pass
+            self.post(sent["route"], sent["order"], sent["tries"] + 1)
 
     def link(self):
         """The group's invite link, kept once known; opening it on the phone opens the group. '' when WhatsApp won't say."""
