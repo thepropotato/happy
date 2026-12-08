@@ -18,6 +18,12 @@ AGAIN_SECONDS = 600
 SYNC_SECONDS = 60
 # BUMPED WHEN THE DRAWING ITSELF CHANGES, SO EVERY GROUP GETS THE NEW PICTURE.
 PICTURE = 1
+# EVERYTHING HAPPY WRITES IN THE GROUP STARTS WITH THIS, SO HIS MESSAGES AND THE PERSON'S TELL APART AT A GLANCE:
+# BOTH COME FROM THE SAME ACCOUNT, SO WHATSAPP DRAWS THEM ALIKE. IT IS HIS MOUTH IN TEXT: A CURVE WITH A BALL AT
+# EACH CORNER, AS CLOSE TO HIS LOGO AS A MESSAGE CAN GET; THE 🙂 EMOJI WAS TAKEN FOR DISAPPOINTMENT.
+SIGN = "•‿•"
+# ON A REQUEST: SEEN AS SOON AS HAPPY READS IT, THEN ANSWERED, OR NOT.
+SEEN, DONE, FAILED = "👀", "✅", "❌"
 
 
 class Chat:
@@ -91,7 +97,8 @@ class Chat:
                 self.keep("own_chat_picture", wanted)
 
     def requests(self):
-        """New messages the person wrote into the group since Happy started, never Happy's own answers."""
+        """New messages the person wrote into the group since Happy started, never Happy's own; each is marked seen.
+        Each comes as {id, sender, text}."""
         if not whatsapp.listening() or not self.find():
             return []
         found = httpx.get(f"{whatsapp.BASE}/messages/{self.id}", params={"limit": 10}, headers=whatsapp.headers(), timeout=10).json()
@@ -99,19 +106,38 @@ class Chat:
         new = []
         for message in reversed(found if isinstance(found, list) else []):
             ident = message.get("id")
-            # ONLY THE OWNER'S OWN ACCOUNT, AND NOT WHAT THIS COMPUTER SENT AS THE ANSWER.
-            if (not ident or ident in self.seen or ident in mine or not message.get("fromMe")
-                    or message.get("timestamp", 0) < self.since or not (message.get("body") or "").strip()):
+            body = (message.get("body") or "").strip()
+            # ONLY THE OWNER'S OWN WORDS: NOT WHAT THIS COMPUTER SENT, NOT HAPPY'S SIGNED ANSWERS, NOT HIS MARKS ON THEM.
+            if (not ident or ident in self.seen or ident in mine or not message.get("fromMe") or not body
+                    or message.get("type") == "reaction" or body.startswith(SIGN) or message.get("timestamp", 0) < self.since):
                 continue
             self.seen.add(ident)
-            new.append(message["body"].strip())
+            request = {"id": ident, "sender": message.get("fromJid") or "", "text": body}
+            self.mark(request, SEEN)
+            new.append(request)
         return new
 
-    def send(self, text):
+    def mark(self, request, emoji):
+        """Puts an emoji on the person's message, replacing the one before."""
+        try:
+            done = httpx.post(f"{whatsapp.BASE}/react", json={"chat": self.id, "messageId": request["id"], "emoji": emoji},
+                              headers=whatsapp.headers(), timeout=15).json()
+        except (httpx.HTTPError, ValueError) as error:
+            log.warning("could not mark a WhatsApp request: %s", error)
+            return False
+        if done.get("messageId"):
+            self.seen.add(done["messageId"])
+        return bool(done.get("success"))
+
+    def send(self, text, to=None):
+        """Writes in the group, signed as Happy's; given the request it answers, as a reply quoting it."""
         if not self.id or not text.strip():
             return False
+        order = {"groupId": self.id, "message": f"{SIGN} {text.strip()}"}
+        if to:
+            order["replyTo"] = {"id": to["id"], "sender": to.get("sender") or "", "body": to.get("text") or ""}
         try:
-            reply = httpx.post(f"{whatsapp.BASE}/send-group", json={"groupId": self.id, "message": text}, headers=whatsapp.headers(), timeout=20).json()
+            reply = httpx.post(f"{whatsapp.BASE}/send-group", json=order, headers=whatsapp.headers(), timeout=20).json()
         except (httpx.HTTPError, ValueError) as error:
             log.warning("could not answer on WhatsApp: %s", error)
             return False
@@ -132,14 +158,21 @@ class Chat:
             self.keep("own_chat_link", f"{self.id}|{link}")
         return link
 
-    def answer(self, text):
-        """Posts the answer in the group, then notifies the person's phone, since nothing from their own account rings it."""
+    def answer(self, text, to=None, failed=False):
+        """Replies to the request in the group, marks it done, then notifies the person's phone, since nothing from
+        their own account rings it."""
         from happy.integrations import push
 
-        if not self.send(text):
+        if not self.send(text, to):
             return False
+        if to:
+            self.mark(to, FAILED if failed else DONE)
         # NAME READS THE SETTINGS FRESH, SO A PHONE PAIRED SINCE HAPPY STARTED IS NOTIFIED TOO.
         name = self.name
-        if push.phones(self.cfg):
+        before = len(push.phones(self.cfg))
+        if before:
             push.tell(self.cfg, name, text, self.link())
+            # A PHONE THAT TOOK HAPPY OFF ITS HOME SCREEN, OR CLEARED ITS BROWSER, IS FORGOTTEN; SAY SO WHERE IT WILL BE SEEN.
+            if len(push.phones(self.cfg)) < before:
+                self.send("Your phone stopped getting my notifications. Set it up again in my settings, under WhatsApp.")
         return True

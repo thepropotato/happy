@@ -38,7 +38,7 @@ def chat_for(settings):
 @pytest.fixture
 def bridge(monkeypatch):
     state = {"groups": [{"id": "1@g.us", "name": "Happy"}], "messages": [], "pushed": [], "sent": [], "made": [],
-             "renamed": [], "photos": []}
+             "renamed": [], "photos": [], "marks": [], "replies": []}
 
     def get(url, params=None, headers=None, timeout=None):
         if url.endswith("/groups"):
@@ -59,7 +59,14 @@ def bridge(monkeypatch):
         if url.endswith("/set-group-photo"):
             state["photos"].append(json["group"])
             return Reply({"id": json["group"]})
+        if url.endswith("/react"):
+            # LIKE THE REAL BRIDGE, A REACTION LANDS AMONG THE MESSAGES, FROM THE OWNER, WITH THE EMOJI AS ITS BODY.
+            state["marks"].append((json["messageId"], json["emoji"]))
+            state["messages"].append({"id": f"r{len(state['marks'])}", "fromMe": True, "type": "reaction",
+                                      "body": json["emoji"], "timestamp": time.time()})
+            return Reply({"success": True})
         state["sent"].append(json["message"])
+        state["replies"].append(json.get("replyTo"))
         ident = f"sent{len(state['sent'])}"
         state["pushed"].append({"id": ident})
         state["messages"].append({"id": ident, "fromMe": True, "body": json["message"], "timestamp": time.time()})
@@ -81,7 +88,8 @@ def test_only_the_owners_new_messages_are_requests(bridge):
         {"id": "b", "fromMe": False, "body": "someone else", "timestamp": now + 2},
         {"id": "c", "fromMe": True, "body": "  ", "timestamp": now + 3},
     ]
-    assert chat.requests() == ["how much battery is left"]
+    assert [r["text"] for r in chat.requests()] == ["how much battery is left"]
+    assert bridge["marks"] == [("a", own_chat.SEEN)]
     assert chat.requests() == []
 
 
@@ -100,7 +108,7 @@ def test_the_group_is_made_once_when_there_is_none(bridge):
     assert bridge["made"] == ["Happy"]
     assert bridge["photos"] == ["2@g.us"]
     assert settings.get("whatsapp.own_chat_id") == "2@g.us"
-    assert bridge["sent"][0].startswith("This is my chat.")
+    assert bridge["sent"][0].startswith(f"{own_chat.SIGN} This is my chat.")
     assert chat.requests() == []
 
 
@@ -118,3 +126,35 @@ def test_a_new_name_renames_the_same_group_and_a_new_colour_repaints_it(bridge):
     chat.synced = 0
     chat.find()
     assert bridge["renamed"] == ["Daemon"] and len(bridge["photos"]) == 2
+
+
+def ask(bridge, chat, text="what's the weather", ident="q1"):
+    bridge["messages"].append({"id": ident, "fromMe": True, "fromJid": "91999@s.whatsapp.net", "body": text, "timestamp": time.time() + 1})
+    return chat.requests()[0]
+
+
+def test_an_answer_is_a_signed_reply_to_the_request_and_marks_it_done(bridge):
+    chat = chat_for(Settings())
+    chat.find()
+    request = ask(bridge, chat)
+    assert chat.answer("22 degrees and sunny.", request)
+    assert bridge["sent"][-1] == f"{own_chat.SIGN} 22 degrees and sunny."
+    assert bridge["replies"][-1] == {"id": "q1", "sender": "91999@s.whatsapp.net", "body": "what's the weather"}
+    assert bridge["marks"] == [("q1", own_chat.SEEN), ("q1", own_chat.DONE)]
+    # NEITHER THE ANSWER NOR THE MARKS COME BACK AS REQUESTS.
+    assert chat.requests() == []
+
+
+def test_a_failed_request_is_marked_so(bridge):
+    chat = chat_for(Settings())
+    chat.find()
+    request = ask(bridge, chat)
+    chat.answer("Something went wrong.", request, failed=True)
+    assert bridge["marks"][-1] == ("q1", own_chat.FAILED)
+
+
+def test_a_signed_message_is_never_a_request_even_after_a_restart(bridge):
+    chat = chat_for(Settings())
+    chat.find()
+    bridge["messages"].append({"id": "old-answer", "fromMe": True, "body": f"{own_chat.SIGN} Done.", "timestamp": time.time() + 1})
+    assert chat.requests() == []

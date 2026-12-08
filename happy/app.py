@@ -69,6 +69,8 @@ class Happy:
         self.last_result = None
         self.quiet = False
         self.chat = None
+        # THE WHATSAPP MESSAGE BEING ANSWERED, SO THE ANSWER CAN REPLY TO IT.
+        self.asked = None
         self.prompted = ""
         self.narrated = set()
         self.brain = None
@@ -372,19 +374,21 @@ class Happy:
         self.chat = Chat(self.cfg)
         while True:
             try:
-                for text in self.chat.requests():
-                    log.info("from the phone: %s", text)
-                    self.loop.call_soon_threadsafe(self.from_phone, text)
+                for request in self.chat.requests():
+                    log.info("from the phone: %s", request["text"])
+                    self.loop.call_soon_threadsafe(self.from_phone, request)
             except Exception as error:
                 log.debug("own chat: %s", error)
             time.sleep(CHAT_EVERY)
 
-    def from_phone(self, text):
+    def from_phone(self, request):
         # A REQUEST FROM THE PHONE WAITS ITS TURN RATHER THAN CUTTING OFF SOMEONE TALKING AT THE COMPUTER.
         if self.busy():
-            self.loop.call_later(2, self.from_phone, text)
+            self.loop.call_later(2, self.from_phone, request)
             return
-        self.begin(text + PHONE, "whatsapp", shown=text)
+        # THE ANSWER IS WRITTEN AS A REPLY TO THIS MESSAGE; NOTHING ELSE STARTS UNTIL IT IS.
+        self.asked = request
+        self.begin(request["text"] + PHONE, "whatsapp", shown=request["text"])
 
     def keep_time(self):
         """Fires reminders as they come due; the ones missed while Happy was off are said together, once."""
@@ -728,7 +732,7 @@ class Happy:
             self.say(found[1]["text"])
             await asyncio.to_thread(history.finish, self.record, found[1]["text"], [], 0.0)
             if how == "whatsapp" and self.chat:
-                await asyncio.to_thread(self.chat.answer, found[1]["text"])
+                await asyncio.to_thread(self.chat.answer, found[1]["text"], self.asked)
             self.quiet = False
             await self.settle(listen=how != "whatsapp")
             return
@@ -796,7 +800,7 @@ class Happy:
                        steps=self.steps, seconds=time.monotonic() - started, failed=failed, silent=self.silent,
                        model=self.backend.name if self.backend else "")
             if how == "whatsapp" and self.chat:
-                await asyncio.to_thread(self.chat.answer, self.reply or "I didn't come up with an answer for that.")
+                await asyncio.to_thread(self.chat.answer, self.reply or "I didn't come up with an answer for that.", self.asked, failed)
             self.quiet = False
             await self.settle(listen=how != "whatsapp")
 
