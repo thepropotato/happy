@@ -525,7 +525,13 @@ class Settings:
 
         if self.pairing:
             return
-        link = push.page_link(Config())
+        link = None
+        # JUST AFTER LINKING, WHATSAPP TAKES A MOMENT TO SAY WHICH NUMBER IT IS.
+        for _ in range(15):
+            link = push.page_link(Config())
+            if link:
+                break
+            time.sleep(2)
         if not link:
             self.notice = "Link WhatsApp first."
             self.send()
@@ -541,10 +547,23 @@ class Settings:
                 told = push.tell(cfg, cfg.get("name") or "Happy", "This phone will now hear from me when I answer you on WhatsApp.")
                 self.notice = "Your phone is set up." if told else "Your phone is paired, but the test notification did not arrive."
                 self.send()
+                if told:
+                    self.confirm_in_group()
                 return
         if self.pairing is pairing:
             self.pairing = None
             self.send()
+
+    def confirm_in_group(self):
+        """Says in Happy's group that the phone is set up, where the person talks to him."""
+        from happy.integrations.own_chat import Chat
+
+        try:
+            chat = Chat(Config())
+            if chat.find():
+                chat.send("Your phone is set up. I'll notify you there whenever I answer you here.")
+        except Exception as error:
+            log.warning("could not confirm the phone in the group: %s", error)
 
     def poll_qr(self):
         """Shows WhatsApp's code in the panel until the phone has scanned it."""
@@ -562,6 +581,8 @@ class Settings:
                     self.whatsapp = linked(whatsapp.status() or {})
                     self.emit({"is": "qr", "linked": True})
                     self.send()
+                    # THE NEXT THING TO SEE AFTER LINKING: ANSWERS ON WHATSAPP ARE ONLY USEFUL IF THE PHONE HEARS ABOUT THEM.
+                    self.later(self.pair_phone)
                     return
                 if code:
                     self.emit({"is": "qr", "image": "data:image/png;base64," + base64.b64encode(code).decode()})

@@ -102,8 +102,24 @@ def pair(cfg, since):
         kept = [p for p in phones(cfg) if p.get("endpoint") != new["endpoint"]] + [new]
         cfg.set("notify.phones", kept)
         cfg.save()
+        # READ, THE CODE HAS NO MORE USE IN THEIR CHAT, AND A BLOCK OF IT LOOKS ALARMING THERE.
+        tidy(f"{phone}@s.whatsapp.net", message.get("id"))
         return new
     return None
+
+
+def tidy(chat, ident):
+    """Deletes the pairing message from the person's own chat, once it has been read."""
+    if not ident:
+        return
+    try:
+        done = httpx.post(f"{whatsapp.BASE}/delete-message", json={"chat": chat, "messageId": ident},
+                          headers=whatsapp.headers(), timeout=15).json()
+    except (httpx.HTTPError, ValueError) as error:
+        log.warning("could not delete the pairing message: %s", error)
+        return
+    if done.get("error"):
+        log.warning("could not delete the pairing message: %s", done["error"])
 
 
 def forget(cfg):

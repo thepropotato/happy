@@ -44,8 +44,9 @@ def test_pairing_takes_only_the_persons_own_new_message(monkeypatch):
         {"fromMe": False, "body": sent_by_phone("https://evil.example/1"), "timestamp": since + 1},
         {"fromMe": True, "body": sent_by_phone("https://web.push.apple.com/old"), "timestamp": since - 60},
         {"fromMe": True, "body": "Happy notifications: not-json", "timestamp": since + 2},
-        {"fromMe": True, "body": sent_by_phone(), "timestamp": since + 3},
+        {"id": "pairing", "fromMe": True, "body": "Connecting my phone to Happy.\n\n" + sent_by_phone(), "timestamp": since + 3},
     ]
+    deleted = []
 
     class Reply:
         def json(self):
@@ -53,10 +54,13 @@ def test_pairing_takes_only_the_persons_own_new_message(monkeypatch):
 
     monkeypatch.setattr(whatsapp, "status", lambda: {"phone": "919876543210"})
     monkeypatch.setattr(push.httpx, "get", lambda url, **_: Reply())
+    monkeypatch.setattr(push.httpx, "post", lambda url, json=None, **_: deleted.append((url.rsplit("/", 1)[1], json)) or Pushed(200))
     settings = Settings()
     new = push.pair(settings, since)
     assert new["endpoint"] == "https://web.push.apple.com/x"
     assert [p["endpoint"] for p in push.phones(settings)] == ["https://web.push.apple.com/x"]
+    # THE CODE IS DELETED FROM THEIR OWN CHAT ONCE READ.
+    assert deleted == [("delete-message", {"chat": "919876543210@s.whatsapp.net", "messageId": "pairing"})]
     push.pair(settings, since)
     assert len(push.phones(settings)) == 1
 
@@ -64,6 +68,9 @@ def test_pairing_takes_only_the_persons_own_new_message(monkeypatch):
 class Pushed:
     def __init__(self, status):
         self.status_code, self.is_success, self.text = status, 200 <= status < 300, ""
+
+    def json(self):
+        return {"success": self.is_success}
 
 
 def phone(endpoint):
@@ -96,3 +103,18 @@ def test_nothing_is_sent_without_a_paired_phone(monkeypatch, bridge):  # noqa: F
     chat = chat_for(Settings())
     chat.find()
     assert chat.answer("Done.")
+
+
+def test_a_phone_that_went_away_is_reported_in_the_group(monkeypatch, bridge):  # noqa: F811
+    settings = Settings(**{"notify.phones": [phone("https://push.example/gone")],
+                           "whatsapp.own_chat_link": "1@g.us|https://chat.whatsapp.com/abc"})
+
+    def gone(cfg, title, text, link=""):
+        cfg.set("notify.phones", [])
+        return 0
+
+    monkeypatch.setattr(push, "tell", gone)
+    chat = chat_for(settings)
+    chat.find()
+    chat.answer("Done.")
+    assert "stopped getting my notifications" in bridge["sent"][-1]

@@ -472,13 +472,13 @@ const Settings = (() => {
     if (!notify) return
 
     const count = notify.phones
-    const line = row(block, 'Notify my phone', notify.qr
-      ? 'Scan this with your phone\'s camera and follow the page. On iPhone it asks you to add Happy to the Home Screen first.'
+    const line = row(block, notify.qr && !count ? 'Next, let your phone know' : 'Notify my phone', notify.qr
+      ? 'Happy\'s answers come from your own account, so your phone stays quiet. Scan this with your phone\'s camera and follow the page.'
       : count ? `${count === 1 ? 'Your phone hears' : `${count} phones hear`} from Happy when it answers you on WhatsApp.`
         : 'Answers come from your own account, so your phone stays quiet. This makes it ring.')
 
     if (notify.qr) {
-      line.append(button('Cancel', () => ask({ do: 'notify_cancel' })))
+      line.append(button(count ? 'Cancel' : 'Not now', () => ask({ do: 'notify_cancel' })))
       const holder = element('div', 'qr')
       const picture = element('img')
 

@@ -73,7 +73,8 @@ async function subscribe() {
     sub = sub || await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: wanted })
     const made = sub.toJSON()
     const given = b64url(JSON.stringify({ e: made.endpoint, p: made.keys.p256dh, a: made.keys.auth }))
-    $('send').href = `https://wa.me/${to}?text=${encodeURIComponent(`${MARK} ${given}`)}`
+    // PLAIN WORDS FIRST, SO THE CODE AFTER THEM DOES NOT LOOK ALARMING; HAPPY DELETES THE MESSAGE ONCE HE HAS READ IT.
+    $('send').href = `https://wa.me/${to}?text=${encodeURIComponent(`Connecting my phone to ${name}. You can ignore this, it deletes itself.\n\n${MARK} ${given}`)}`
     $('go').hidden = true
     $('send').hidden = false
     feel('pleased')
