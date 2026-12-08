@@ -1,3 +1,8 @@
+**New in 1.1.5**
+
+- Settings → Talking can hide Happy's smile or make it small, medium or large. Right-click the smile to hide it; the menu bar icon brings it back.
+- After an update, Happy no longer leaves a second icon in the Dock.
+
 **New in 1.1.4**
 
 - WhatsApp's connection stops when Happy quits and starts fresh after an update, rather than running on in the background.
