@@ -38,7 +38,7 @@ def chat_for(settings):
 @pytest.fixture
 def bridge(monkeypatch):
     state = {"groups": [{"id": "1@g.us", "name": "Happy"}], "messages": [], "pushed": [], "sent": [], "made": [],
-             "renamed": [], "photos": [], "marks": [], "replies": [], "deleted": [], "edits": [],
+             "renamed": [], "photos": [], "marks": [], "replies": [], "deleted": [], "edits": [], "resets": [],
              # WHAT THE PHONE SENDS BACK FOR EACH NEW MESSAGE: BY DEFAULT IT GETS EVERYTHING.
              "receipts": ["SENDER"]}
 
@@ -74,6 +74,9 @@ def bridge(monkeypatch):
             ident = f"e{len(state['edits'])}"
             state["pushed"].append({"id": ident, "at": time.time(), "receipts": list(state["receipts"])})
             return Reply({"success": True, "messageId": ident})
+        if url.endswith("/reset-group-key"):
+            state["resets"].append(json["group"])
+            return Reply({"success": True, "forgot": 1})
         if url.endswith("/delete-message"):
             state["deleted"].append(json["messageId"])
             return Reply({"success": True, "messageId": "del"})
@@ -262,6 +265,24 @@ def test_a_message_the_phone_never_got_is_replaced(bridge):
     chat.confirm()
     assert bridge["deleted"] == ["sent1"]
     assert bridge["sent"] == [f"> {own_chat.SIGN} Hello."] * 2
+
+
+def test_the_group_key_is_renewed_once_before_sending_again(bridge):
+    chat = chat_for(Settings())
+    chat.find()
+    request = ask(bridge, chat)
+    bridge["receipts"] = []
+    chat.send("Hello.")
+    chat.answer("Done.", request)
+    later(bridge, chat)
+    # WAITING ON A PHONE THAT MAY BE OFF RENEWS NOTHING.
+    chat.phone_at = 0
+    chat.confirm()
+    assert bridge["resets"] == []
+    # ONLINE YET MISSING SEVERAL THINGS: ONE FRESH KEY COVERS THEM ALL.
+    chat.phone_at = time.time()
+    chat.confirm()
+    assert bridge["resets"] == ["1@g.us"]
 
 
 def test_sending_again_stops_after_a_few_tries(bridge):

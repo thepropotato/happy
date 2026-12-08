@@ -251,6 +251,7 @@ class Chat:
             self.phone_at = max(self.phone_at, max(confirmed))
         with self.held:
             sent_before, self.unconfirmed = self.unconfirmed, []
+        renewed = False
         for sent in sent_before:
             # A BRIDGE STARTED SINCE HAS NO RECORD OF IT, SO WHETHER IT ARRIVED CANNOT BE KNOWN; IT IS LEFT BE.
             if sent["id"] not in known or known[sent["id"]]:
@@ -264,6 +265,13 @@ class Chat:
                 log.warning("the phone never confirmed a WhatsApp %s after %d tries", what, TRIES)
                 continue
             log.info("the phone did not confirm a WhatsApp %s; sending it again", what)
+            # THE PHONE IS ONLINE YET DROPPED IT: IT HAS MOST LIKELY LOST STEP WITH THE GROUP'S KEY. A FRESH KEY GOES OUT WITH THE NEXT SEND.
+            if not renewed:
+                renewed = True
+                try:
+                    httpx.post(f"{whatsapp.BASE}/reset-group-key", json={"group": self.id}, headers=whatsapp.headers(), timeout=15)
+                except httpx.HTTPError:
+                    pass
             # A MARK OR AN EDIT REPLACES WHAT WAS THERE, SO IT IS SIMPLY SENT AGAIN; A MESSAGE WOULD SHOW TWICE.
             if sent["route"] == "send-group":
                 try:

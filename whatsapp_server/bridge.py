@@ -2699,6 +2699,38 @@ def react(username):
         return jsonify({"error": str(e)}), 500
 
 
+@app.post("/<username>/reset-group-key")
+def reset_group_key(username):
+    """Forgets this device's own encryption key for a group, so the next message there carries a fresh one to every device.
+    A phone that fell out of step with the old key silently drops everything sent to the group; this brings it back."""
+    group = ((request.json or {}).get("group") or "").strip()
+    s = get_session(username)
+    if not group.endswith("@g.us"):
+        return jsonify({"error": "a group is required"}), 400
+    try:
+        import sqlite3
+        conn = sqlite3.connect(s.db_path, timeout=10)
+        try:
+            pn, lid = conn.execute("SELECT jid, lid FROM whatsmeow_device").fetchone()
+            # THE KEY IS FILED UNDER THIS DEVICE'S SIGNAL ADDRESS: user:device BY NUMBER, user_1:device BY LID.
+            names = []
+            for jid, agent in ((pn, ""), (lid, "_1")):
+                if jid and ":" in jid.split("@")[0]:
+                    user, device = jid.split("@")[0].split(":")
+                    names.append(f"{user}{agent}:{device}")
+            if not names:
+                return jsonify({"error": "this device has no address yet"}), 409
+            gone = conn.execute(f"DELETE FROM whatsmeow_sender_keys WHERE chat_id = ? AND sender_id IN ({','.join('?' * len(names))})",
+                                [group, *names]).rowcount
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+    logger.info(f"[keys] user={username} forgot its key for a group ({gone}), so the next message hands out a new one")
+    return jsonify({"success": True, "forgot": gone})
+
+
 @app.post("/<username>/edit-message")
 def edit_message(username):
     """Replaces the text of a message this account sent; WhatsApp allows it for 15 minutes after sending."""
