@@ -57,6 +57,8 @@ class Happy:
         self.began = time.monotonic()
         self.loop = None
         self.task = None
+        # THE TURN WHOSE ANSWER IS OVER: IT MAY STILL BE WAITING ON A FOLLOW-UP, BUT THE FACE IS DONE WITH IT.
+        self.settled = None
         self.last_spoken = ("", 0.0)
         self.backend = None
         self.ready = threading.Event()
@@ -525,7 +527,7 @@ class Happy:
         if self.speaker and self.speaker.paused():
             self.speaker.resume()
         talking = self.speaker and self.speaker.speaking
-        self.face.state("speaking" if talking else "working" if self.busy() and self.activity else "thinking" if self.busy() else "idle")
+        self.face.state("speaking" if talking else "working" if self.working() and self.activity else "thinking" if self.working() else "idle")
 
     def gave_up(self):
         log.info("nothing more after %.0fs of holding; stopping", HOLD_SECONDS)
@@ -651,7 +653,7 @@ class Happy:
         elif state == "transcribing":
             self.face.state("hearing")
         elif state in ("idle", "missed"):
-            if not self.busy():
+            if not self.working():
                 self.face.state("idle")
         elif state == "following":
             self.face.state("listening")
@@ -661,18 +663,24 @@ class Happy:
     def speaking(self, talking):
         if self.listener:
             self.listener.mute_wake(talking)
-        if self.busy() and not self.answered:
+        if self.working() and not self.answered:
             # A WORD ON WHAT IT IS DOING IS PART OF THE WORK, SO THE FACE STAYS "ON IT" THROUGH IT.
             return
         if talking:
             self.face.state("speaking")
-        elif self.busy():
+        elif self.working():
             self.face.state("working" if self.activity else "thinking")
         else:
             self.face.state("idle")
 
     def busy(self):
         return self.task is not None and not self.task.done()
+
+    def working(self):
+        """Busy on a turn whose answer is not over yet. The speaker says it went quiet a moment after the turn
+        settled, while the turn may still wait on a follow-up; read as busy, that put the face back to "on it"
+        with nothing left to take it off."""
+        return self.busy() and self.settled is not self.task
 
     def quiet_for(self):
         """Seconds since Happy last heard a request or spoke; 0 while a request is under way."""
@@ -1038,6 +1046,8 @@ class Happy:
     async def settle(self, listen=True):
         if self.speaker:
             await asyncio.to_thread(self.speaker.wait)
+        if self.task is asyncio.current_task():
+            self.settled = self.task
         if self.task is asyncio.current_task() or not self.busy():
             self.face.state("idle")
             self.face.done()
