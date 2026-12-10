@@ -1,3 +1,7 @@
+**New in 1.2.2**
+
+- Restarting Happy no longer sends your phone a test notification again.
+
 **New in 1.2.1**
 
 - After answering while a song or video is playing, Happy goes back to resting instead of staying "on it".
