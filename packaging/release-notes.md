@@ -1,3 +1,8 @@
+**New in 1.2.1**
+
+- After answering while a song or video is playing, Happy goes back to resting instead of staying "on it".
+- The anonymous usage Happy shares now says which country and time zone your computer is set to, read from its own settings and never from your internet address. The same switch under Settings → Privacy turns it off.
+
 **New in 1.2.0**
 
 - WhatsApp reconnects by itself. Before, a dropped connection could leave Happy deaf to WhatsApp until he was restarted.
