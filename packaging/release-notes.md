@@ -1,3 +1,10 @@
+**New in 1.1.10**
+
+- WhatsApp reconnects by itself. Before, a dropped connection could leave Happy deaf to WhatsApp until he was restarted.
+- Opening the notifications page on a phone that is already set up says so, instead of asking again. A setup message sent at any time is picked up and deleted.
+- Once Happy has answered, the 👀 mark stays gone.
+- Happy now shares anonymous usage to get better: which features are used, what kind of thing people ask, and what breaks. Never your words, replies, files, contacts or messages. He says so when he first starts, and Settings → Privacy turns it off. There you can also tell the developer how Happy is going with a thumbs up or down.
+
 **New in 1.1.9**
 
 - Happy's WhatsApp answers no longer start with •‿•. The side bar already sets them apart from your messages.
