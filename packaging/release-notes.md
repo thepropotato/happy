@@ -1,4 +1,4 @@
-**New in 1.1.10**
+**New in 1.2.0**
 
 - WhatsApp reconnects by itself. Before, a dropped connection could leave Happy deaf to WhatsApp until he was restarted.
 - Opening the notifications page on a phone that is already set up says so, instead of asking again. A setup message sent at any time is picked up and deleted.
