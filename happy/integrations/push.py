@@ -122,6 +122,13 @@ def take(cfg, since):
         if not new["endpoint"].startswith("https://"):
             continue
         before = phones(cfg)
+        # A DELETED MESSAGE STAYS IN THE BRIDGE'S OWN STORE, AND "taken" IS FORGOTTEN ON A RESTART: A MESSAGE THIS
+        # PHONE WAS ALREADY PAIRED FROM, OR SENT BEFORE IT WAS, IS NOT A NEW PAIRING.
+        if any(p.get("message") == message.get("id") or
+               p.get("endpoint") == new["endpoint"] and p.get("added", 0) >= message.get("timestamp", 0) for p in before):
+            continue
+        if message.get("id"):
+            new["message"] = message["id"]
         kept = [p for p in before if p.get("endpoint") != new["endpoint"]] + [new]
         cfg.set("notify.phones", kept)
         cfg.save()

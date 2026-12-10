@@ -156,3 +156,24 @@ def test_happy_takes_a_phone_whenever_it_sends_itself(monkeypatch, bridge, again
     # LOOKED AT EVERY FEW SECONDS, NOT ON EVERY TURN OF THE LOOP.
     chat.pairs()
     assert len(told) == 1
+
+
+def test_a_deleted_pairing_message_found_after_a_restart_is_not_taken_again(monkeypatch):
+    since = time.time() - 3600
+    sent_at = time.time() - 600
+    found = [{"id": "kept-by-bridge", "fromMe": True, "body": sent_by_phone(), "timestamp": sent_at}]
+    deleted = []
+
+    monkeypatch.setattr(whatsapp, "status", lambda: {"phone": "919876543210"})
+    monkeypatch.setattr(push.httpx, "get", lambda url, **_: Reply(found))
+    monkeypatch.setattr(push.httpx, "post", lambda url, json=None, **_: deleted.append(json["messageId"]) or Pushed(200))
+    settings = Settings()
+    assert push.pair(settings, since)["message"] == "kept-by-bridge"
+    # HAPPY RESTARTS: WHAT IT HAD TAKEN IS FORGOTTEN, BUT THE BRIDGE STILL HANDS BACK THE DELETED MESSAGE.
+    push.taken.clear()
+    assert push.pair(settings, since) is None
+    # A PHONE PAIRED BEFORE MESSAGES WERE REMEMBERED: ITS PAIRING CAME AFTER THE MESSAGE, SO THAT IS OLD TOO.
+    push.taken.clear()
+    settings = Settings(**{"notify.phones": [{"endpoint": "https://web.push.apple.com/x", "p256dh": "o", "auth": "o", "added": sent_at + 5}]})
+    assert push.pair(settings, since) is None
+    assert deleted == ["kept-by-bridge"]
