@@ -347,6 +347,8 @@ class Session:
 
         self.connected = False
         self.authenticated = False
+        # WHY THE LAST CONNECT FAILED, AS A KIND ONLY (see trouble()), NEVER THE ERROR'S OWN WORDS.
+        self.problem = ""
         self.phone = None
         self.name = None
         self.qr_data = None
@@ -846,7 +848,7 @@ def register_events(session):
             pass
             session.client = None
             session.connect_thread = None
-            os.execv(sys.executable, [sys.executable] + sys.argv)
+            restart()
 
     # THESE RUN ON WHATSMEOW'S OWN THREAD, SO THE WORK GOES TO ONE QUEUE IN ORDER AND THE SOCKET IS NEVER HELD UP.
     @client.event(MessageEv)
@@ -1790,7 +1792,29 @@ def remembered(session):
     )
 
 
+def trouble(error):
+    """A connect failure as one of a few fixed kinds, for Happy to report without the error's own words."""
+    said = str(error).lower()
+    for kind, signs in (("store_io", ("disk i/o",)), ("store_broken", ("malformed", "database")),
+                        ("network", ("websocket", "timeout", "connection", "dial", "network")),
+                        ("logged_out", ("logged out", "401"))):
+        if any(sign in said for sign in signs):
+            return kind
+    return "other"
+
+
+def restart():
+    """Replaces this process with a fresh bridge, started the way this one was."""
+    # RUN AS "python -m whatsapp_server.bridge", argv[0] IS THE FILE, AND RUNNING THAT AS A SCRIPT LOSES THE PACKAGE.
+    again = ["-m", __spec__.name] if __spec__ else [sys.argv[0]]
+    os.execv(sys.executable, [sys.executable] + again + sys.argv[1:])
+
+
 starting = threading.Lock()
+# STORES THE GO SIDE HAS OPENED IN THIS PROCESS. PYTHON'S SQLITE MUST NOT TOUCH ONE AFTER THAT: THE TWO SHARE A PROCESS BUT
+# NOT THEIR LOCKS, SO PYTHON CLOSING IT TAKES ITSELF FOR THE LAST USER AND DELETES THE -wal AND -shm FILES GO STILL HOLDS.
+# THE NEXT CLIENT THEN FAILS WITH "disk I/O error: no such file or directory" UNTIL THE PROCESS STARTS AFRESH.
+opened = set()
 
 
 def start_session(session):
@@ -1816,7 +1840,7 @@ def begin_session(session):
     if not os.path.exists(session.db_path):
         logger.info(f"[start_session] user={user} no store yet, this run pairs off a QR")
     session.stop_event.clear()
-    if os.path.exists(session.db_path):
+    if os.path.exists(session.db_path) and session.db_path not in opened:
         bad_db = False
         try:
             import sqlite3
@@ -1845,7 +1869,9 @@ def begin_session(session):
 
     logger.info(f"[start_session] user={user} creating NewClient...")
     t0 = time.monotonic()
+    again = session.db_path in opened
     session.client = NewClient(session.db_path, props=LINKED_AS)
+    opened.add(session.db_path)
     logger.info(f"[start_session] user={user} NewClient done in {time.monotonic()-t0:.2f}s")
 
     register_events(session)
@@ -1859,6 +1885,16 @@ def begin_session(session):
         except Exception as e:
             logger.warning(f"[start_session] user={user} client.connect() failed: {type(e).__name__}: {e}")
             session.connected = False
+            session.problem = trouble(e)
+            # THE STORE'S FILES WENT FROM UNDER THE GO SIDE: ONLY A FRESH PROCESS OPENS IT AGAIN. LEFT AS IT WAS, WHATSAPP
+            # STAYED OFF FOR A DAY. A FIRST CLIENT FAILING THIS WAY IS ANOTHER FAULT, AND STARTING AGAIN WOULD ONLY LOOP.
+            if again and "disk i/o error" in str(e).lower():
+                logger.warning(f"[start_session] user={user} cannot open its store again in this process; restarting the bridge")
+                try:
+                    persist(session)
+                except Exception:
+                    pass
+                restart()
             if "malformed" in str(e).lower():
                 for ext in ["", "-wal", "-shm"]:
                     try:
@@ -2084,7 +2120,8 @@ def status(username):
     s = get_session(username)
     # A STORE ON DISK IS NOT ENOUGH: A PAIRING THAT NEVER FINISHED LEAVES ONE WITH NO DEVICE IN IT.
     configured = has_device(s.db_path)
-    return jsonify({"connected": s.connected, "authenticated": s.authenticated or configured, "configured": configured, "phone": s.phone, "name": s.name})
+    return jsonify({"connected": s.connected, "authenticated": s.authenticated or configured, "configured": configured, "phone": s.phone, "name": s.name,
+                    "problem": "" if s.connected else s.problem})
 
 
 @app.get("/<username>/sync-status")
