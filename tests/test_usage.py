@@ -123,3 +123,30 @@ def test_the_id_is_random_and_kept(monkeypatch, tmp_path):
     caught(monkeypatch, tmp_path)
     first = usage.install_id()
     assert len(first) == 32 and usage.install_id() == first
+
+
+def test_country_comes_from_the_region_setting_and_the_region_wins(monkeypatch):
+    import subprocess
+
+    monkeypatch.setattr(usage.sys, "platform", "darwin")
+    for said, want in (("en_IN", "IN"), ("en_US@rg=inzzzz", "IN"), ("de", ""), ("en_419", "")):
+        monkeypatch.setattr(subprocess, "run", lambda *a, said=said, **k: types.SimpleNamespace(stdout=said + "\n"))
+        assert usage.country() == want
+
+
+def test_a_time_zone_is_only_a_zone_name(monkeypatch):
+    monkeypatch.setattr(usage.sys, "platform", "darwin")
+    monkeypatch.setattr(usage.os.path, "islink", lambda path: True)
+    for link, want in (("/var/db/timezone/zoneinfo/Asia/Kolkata", "Asia/Kolkata"),
+                       ("/usr/share/zoneinfo.default/America/Argentina/Buenos_Aires", "America/Argentina/Buenos_Aires"),
+                       ("/usr/share/zoneinfo/Etc/GMT+5", ""), ("/Users/someone/localtime", "")):
+        monkeypatch.setattr(usage.os, "readlink", lambda path, link=link: link)
+        assert usage.time_zone() == want
+
+
+def test_every_event_says_where_without_the_address(monkeypatch, tmp_path):
+    sent = caught(monkeypatch, tmp_path)
+    monkeypatch.setattr(usage, "_place", {"country": "IN", "time_zone": "Asia/Kolkata"})
+    usage.event(settings(), "app_active", turns=3)
+    properties = sent[0]["properties"]
+    assert (properties["country"], properties["time_zone"], properties["$geoip_disable"]) == ("IN", "Asia/Kolkata", True)

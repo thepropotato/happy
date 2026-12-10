@@ -646,7 +646,7 @@ const Settings = (() => {
 
     // WHAT IS SHARED FOLDS OPEN IN PLACE, SO NOBODY HAS TO TAKE THE DESCRIPTION ON TRUST.
     const sharing = row(block, 'Help make Happy better',
-      'Shares anonymous usage: which features you use, what kind of thing you ask, how long it takes, and what breaks. Never your words, replies, files, contacts or messages.')
+      'Shares anonymous usage: which features you use, what kind of thing you ask, how long it takes, what breaks, and your computer\'s country and time zone. Never your words, replies, files, contacts or messages.')
     sharing.classList.add('row-top')
     sharing.append(toggle(word.share, (on) => ask({ do: 'set', key: 'share_usage', value: on })))
     if (word.share) {

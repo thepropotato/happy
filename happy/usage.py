@@ -129,12 +129,73 @@ def model_family(name):
     return next((family for family in MODELS if family in said), "other" if said else "none")
 
 
+COUNTRY = re.compile(r"^[A-Z]{2}$")
+ZONE = re.compile(r"^[A-Za-z][A-Za-z_ /-]{1,40}$")
+
+
+def country():
+    """The two letters of the country the computer is set to, as its region setting says: never from the address."""
+    found = ""
+    try:
+        if sys.platform == "darwin":
+            import subprocess
+
+            said = subprocess.run(["defaults", "read", "-g", "AppleLocale"], capture_output=True, text=True, timeout=2).stdout.strip()
+            # "en_US@rg=inzzzz" IS ENGLISH AS IN THE US, WITH THE REGION SET TO INDIA: THE REGION WINS.
+            picked = re.search(r"rg=([a-z]{2})", said)
+            bare = said.split("@")[0]
+            found = picked.group(1) if picked else bare.split("_")[-1] if "_" in bare else ""
+        elif sys.platform == "win32":
+            import ctypes
+
+            buffer = ctypes.create_unicode_buffer(8)
+            if ctypes.windll.kernel32.GetUserDefaultGeoName(buffer, 8):
+                found = buffer.value
+        else:
+            said = os.environ.get("LC_ALL") or os.environ.get("LANG") or ""
+            found = said.split(".")[0].split("_")[-1] if "_" in said else ""
+    except Exception:
+        found = ""
+    found = found.upper()
+    return found if COUNTRY.match(found) else ""
+
+
+def time_zone():
+    """The computer's time zone, like Asia/Kolkata: a zone millions share, never a town worked out for this person."""
+    try:
+        if sys.platform == "win32":
+            import winreg
+
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\TimeZoneInformation") as key:
+                found = winreg.QueryValueEx(key, "TimeZoneKeyName")[0]
+        else:
+            # A LINK INTO A ZONEINFO FOLDER, WHOSE NAME VARIES (zoneinfo, zoneinfo.default…): THE ZONE IS WHAT FOLLOWS IT.
+            link = os.readlink("/etc/localtime") if os.path.islink("/etc/localtime") else os.path.realpath("/etc/localtime")
+            found = re.split(r"zoneinfo[^/]*/", link)[-1] if "zoneinfo" in link else ""
+    except Exception:
+        found = ""
+    return found if ZONE.match(found or "") else ""
+
+
+_place = None
+
+
+def place():
+    """Country and time zone, read once: they come from the computer's own settings, so nothing is looked up."""
+    global _place
+    if _place is None:
+        _place = {"country": country(), "time_zone": time_zone()}
+    return _place
+
+
 def base():
     return {
         "os": sys.platform,
         "os_version": platform.release(),
         "version": version(),
-        # ANONYMOUS EVENTS: NO PERSON PROFILE, AND NO LOCATION WORKED OUT FROM THE ADDRESS.
+        **place(),
+        # ANONYMOUS EVENTS: NO PERSON PROFILE, AND NO LOCATION WORKED OUT FROM THE ADDRESS: ONLY THE COUNTRY
+        # AND TIME ZONE THE COMPUTER IS SET TO, WHICH SAY WHERE HAPPY IS USED WITHOUT NARROWING IT TO A TOWN.
         "$process_person_profile": False,
         "$geoip_disable": True,
     }
