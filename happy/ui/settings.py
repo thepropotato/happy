@@ -47,6 +47,7 @@ class Settings:
         self.changed = changed
         self.first = first
         self.notice = ""
+        self.felt = False
         self.speech = {"ready": not models.missing(), "progress": None, "text": "", "failed": False}
         self.brains = []
         self.check = None
@@ -106,6 +107,7 @@ class Settings:
             "login": cfg.get("start_at_login") is not False,
             "share": cfg.get("share_usage") is True,
             "shared": usage.last(),
+            "felt": self.felt,
             "key": cfg.get("push_to_talk"),
             "voice": cfg.get("voice") or "alba",
             "speech_speed": cfg.get("speech_speed"),
@@ -281,6 +283,11 @@ class Settings:
             self.refresh_services()
         elif kind == "services":
             self.refresh_services()
+        elif kind == "feedback" and order.get("rating") in ("up", "down"):
+            # ASKED FOR BY THE PERSON THEMSELVES, SO IT GOES EVEN WITH SHARING OFF.
+            usage.event(cfg, "feedback", asked=True, rating=order["rating"], installed_days=usage.installed_days())
+            self.felt = True
+            self.send()
         elif kind == "set":
             key, value = order.get("key"), order.get("value")
             if key == "name":
@@ -298,6 +305,9 @@ class Settings:
                     return
             cfg.set(key, value)
             cfg.save()
+            # WHICH SETTING CHANGED, AND ITS VALUE ONLY WHEN IT IS A SWITCH OR ONE OF A FIXED FEW: NEVER A NAME OR WORDS.
+            fixed = isinstance(value, bool) or key in ("voice", "face.size", "push_to_talk", "speech_speed")
+            usage.event(cfg, "setting_changed", setting=key if key in usage.SETTINGS else "other", value=value if fixed else None)
             if key == "colour":
                 self.tint(value)
             if key == "start_at_login":
@@ -542,13 +552,22 @@ class Settings:
         while self.pairing is pairing and time.time() - pairing["since"] < 600:
             time.sleep(3)
             cfg = Config()
-            if push.pair(cfg, pairing["since"]):
+            new = push.pair(cfg, pairing["since"])
+            if new:
                 self.pairing = None
                 told = push.tell(cfg, cfg.get("name") or "Happy", "This phone will now hear from me when I answer you on WhatsApp.")
+                usage.event(cfg, "phone_paired", first_time=not new["again"], via="settings", test_arrived=bool(told),
+                            service=push.service(new["endpoint"]))
                 self.notice = "Your phone is set up." if told else "Your phone is paired, but the test notification did not arrive."
                 self.send()
                 if told:
                     self.confirm_in_group()
+                return
+            # HAPPY'S OWN WATCH OVER "MESSAGE YOURSELF" MAY HAVE TAKEN IT FIRST, AND TESTED IT ALREADY.
+            if any(p.get("added", 0) > pairing["since"] for p in push.phones(cfg)):
+                self.pairing = None
+                self.notice = "Your phone is set up."
+                self.send()
                 return
         if self.pairing is pairing:
             self.pairing = None

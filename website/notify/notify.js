@@ -126,4 +126,21 @@ if (!key || !to) {
   show(`Hear from <em>${safe(name)}</em>`, 'When it answers you on WhatsApp, this phone shows it, like this:')
   $('go').hidden = false
   $('go').onclick = subscribe
+  settled()
+}
+
+// A PHONE ALREADY SET UP FOR THIS COMPUTER IS TOLD SO, RATHER THAN ASKED AGAIN; IT CAN STILL BE SET UP AFRESH.
+async function settled() {
+  try {
+    if (Notification.permission !== 'granted') return
+    const worker = await navigator.serviceWorker.getRegistration()
+    const sub = worker && await worker.pushManager.getSubscription()
+    if (!sub || !same(sub.options.applicationServerKey, bytes(key))) return
+  } catch (error) {
+    return
+  }
+  feel('pleased')
+  show('You\'re <em>set</em>', `This phone hears from ${name} whenever it answers you on WhatsApp. Not getting them? Set it up again.`)
+  $('go').textContent = 'Set it up again'
+  $('go').classList.replace('btn-main', 'btn-quiet')
 }

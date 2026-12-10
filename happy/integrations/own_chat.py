@@ -8,6 +8,7 @@ import time
 
 import httpx
 
+from happy import usage
 from happy.integrations import whatsapp
 
 log = logging.getLogger("happy.whatsapp")
@@ -36,6 +37,10 @@ TRIES = 3
 # AN ANSWER IS WRITTEN INTO THE PERSON'S OWN MESSAGE, UNDER THEIR QUESTION, SO EACH EXCHANGE IS ONE BUBBLE. WHATSAPP
 # ALLOWS AN EDIT FOR 15 MINUTES; PAST THIS, OR FOR A VOICE NOTE OR A PICTURE, THE ANSWER IS A REPLY INSTEAD.
 EDIT_SECONDS = 14 * 60
+# "MESSAGE YOURSELF" IS LOOKED AT THIS OFTEN FOR A PHONE SENDING ITSELF FROM HAPPY'S PAGE: THE PAGE CAN BE OPENED ANY TIME,
+# NOT ONLY WHILE THE SETTINGS SHOW ITS CODE. ONE SENT WHILE HAPPY WAS OFF IS TAKEN TOO, IF IT IS NO OLDER THAN A DAY.
+PAIR_SECONDS = 10
+PAIR_BACK = 24 * 3600
 
 
 def formatted(text):
@@ -124,6 +129,10 @@ class Chat:
         self.phone_at = 0.0
         # ANSWERS ARE SENT FROM ANOTHER THREAD THAN THE ONE THAT CONFIRMS THEM.
         self.held = threading.Lock()
+        self.paired_at = 0.0
+        # THE LATEST MARK OR EDIT ON EACH MESSAGE: AN OLDER ONE THE PHONE NEVER CONFIRMED IS NOT SENT AGAIN, OR IT WOULD
+        # LAND ON TOP OF THE NEWER ONE, AS A 👀 PUT BACK ON A QUESTION ALREADY ANSWERED.
+        self.latest = {}
 
     @property
     def name(self):
@@ -231,6 +240,8 @@ class Chat:
             log.warning("WhatsApp would not take a message: %s", reply.get("error"))
             return False
         self.seen.add(reply["messageId"])
+        if route in ("react", "edit-message"):
+            self.latest[(route, order.get("messageId"))] = reply["messageId"]
         with self.held:
             self.unconfirmed.append({"route": route, "order": order, "id": reply["messageId"], "at": time.time(), "tries": tries})
         return True
@@ -260,11 +271,15 @@ class Chat:
                 with self.held:
                     self.unconfirmed.append(sent)
                 continue
+            if self.latest.get((sent["route"], sent["order"].get("messageId")), sent["id"]) != sent["id"]:
+                continue
             what = {"react": "mark", "edit-message": "answer"}.get(sent["route"], "message")
             if sent["tries"] + 1 >= TRIES:
                 log.warning("the phone never confirmed a WhatsApp %s after %d tries", what, TRIES)
+                usage.event(self.cfg, "whatsapp_redelivered", what=what, tries=sent["tries"] + 1, gave_up=True)
                 continue
             log.info("the phone did not confirm a WhatsApp %s; sending it again", what)
+            usage.event(self.cfg, "whatsapp_redelivered", what=what, tries=sent["tries"] + 1, gave_up=False)
             # THE PHONE IS ONLINE YET DROPPED IT: IT HAS MOST LIKELY LOST STEP WITH THE GROUP'S KEY. A FRESH KEY GOES OUT WITH THE NEXT SEND.
             if not renewed:
                 renewed = True
@@ -280,6 +295,23 @@ class Chat:
                 except httpx.HTTPError:
                     pass
             self.post(sent["route"], sent["order"], sent["tries"] + 1)
+
+    def pairs(self):
+        """Takes a phone that sent itself to Happy, tests it, and says so in the group the first time that phone is seen."""
+        from happy.integrations import push
+
+        if time.monotonic() - self.paired_at < PAIR_SECONDS or not whatsapp.listening():
+            return
+        self.paired_at = time.monotonic()
+        cfg = self.load()
+        new = push.pair(cfg, self.since - PAIR_BACK)
+        if not new:
+            return
+        log.info("a phone sent itself for notifications%s", " again" if new["again"] else "")
+        told = push.tell(cfg, self.name, "This phone will now hear from me when I answer you on WhatsApp.")
+        usage.event(cfg, "phone_paired", first_time=not new["again"], via="page", test_arrived=bool(told), service=push.service(new["endpoint"]))
+        if told and not new["again"] and self.find():
+            self.send("Your phone is set up. I'll notify you there whenever I answer you here.")
 
     def link(self):
         """The group's invite link, kept once known; opening it on the phone opens the group. '' when WhatsApp won't say."""

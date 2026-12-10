@@ -22,6 +22,10 @@ CORRECTION_SECONDS = 8.0
 # THE CLOCK IS READ, NOT SLEPT ON: A TIMER SET FOR THREE HOURS DOES NOT SURVIVE THE LID GOING DOWN.
 TICK = 20
 CHAT_EVERY = 3
+# HOW OFTEN THE DAY AND WHATSAPP ARE LOOKED AT FOR USAGE; AN OUTAGE THIS LONG IS WORTH A REPORT, THIS LONG ONE AT ONCE.
+WATCH_EVERY = 60
+DOWN_COUNTS = 2 * 60
+DOWN_LONG = 10 * 60
 PHONE = ("\n\n(Sent from their phone in your WhatsApp chat: they are away from the computer and read your answer there. "
          "Give the answer itself in plain text, and open things on screen only when they ask to. "
          "'Here' and 'me' mean this chat: to send them a file, call whatsapp_send with to 'me' and the file's full path.)")
@@ -87,6 +91,8 @@ class Happy:
     async def main(self):
         self.loop = asyncio.get_running_loop()
         self.quit = asyncio.Event()
+        usage.watch_problems(lambda: self.cfg)
+        self.turns = 0
         self.waiting = "Getting ready"
         self.face.progress(self.waiting, 0.02)
         await asyncio.to_thread(self.wake_up)
@@ -114,11 +120,17 @@ class Happy:
         if "whatsapp" in self.extra_servers and self.cfg.get("whatsapp.own_chat", True) is not False:
             threading.Thread(target=self.keep_chat, name="own chat", daemon=True).start()
         key = (self.cfg.get("push_to_talk") or "").replace("_", " ")
+        # SHARING IS SAID ONCE, WHEN HAPPY IS FIRST READY, AND NOTHING IS SENT BEFORE IT HAS BEEN.
+        told = f" {usage.NOTICE}" if usage.to_tell(self.cfg) else ""
         if self.backend is None:
-            self.face.ready("Ready for everyday commands. Pick a model in Settings for everything else.")
+            self.face.ready("Ready for everyday commands. Pick a model in Settings for everything else." + told)
         else:
-            self.face.ready(f"Ready. Say “{self.name}” or hold {key}.")
+            self.face.ready(f"Ready. Say “{self.name}” or hold {key}.{told}")
+        if told:
+            usage.told(self.cfg)
+        threading.Thread(target=self.keep_counting, name="usage", daemon=True).start()
         await self.quit.wait()
+        usage.event(self.cfg, "app_stopped", wait=True, minutes=round((time.monotonic() - self.began) / 60), turns=self.turns)
         if self.backend:
             await self.backend.close()
         await hub.close()
@@ -378,9 +390,47 @@ class Happy:
                     log.info("from the phone: %s", request["text"])
                     self.loop.call_soon_threadsafe(self.from_phone, request)
                 self.chat.confirm()
+                self.chat.pairs()
             except Exception as error:
                 log.debug("own chat: %s", error)
             time.sleep(CHAT_EVERY)
+
+    def keep_counting(self):
+        """Says Happy started, then once a day that it is still in use, and when WhatsApp stays down too long."""
+        set_up = "whatsapp" in self.extra_servers
+        state = whatsapp.status() if set_up else None
+        try:
+            # ONLY HOW MANY SERVICES THE PERSON ADDED, NEVER WHICH.
+            services = len(hub.inherited())
+        except Exception:
+            services = None
+        usage.started(self.cfg, whatsapp_linked=bool(state and state.get("linked")), services=services,
+                      model=self.backend.name if self.backend else "")
+        day = time.strftime("%Y-%m-%d")
+        down_since, problem, said = None, "", False
+        while True:
+            time.sleep(WATCH_EVERY)
+            try:
+                if time.strftime("%Y-%m-%d") != day:
+                    day = time.strftime("%Y-%m-%d")
+                    usage.event(self.cfg, "app_active", turns=self.turns)
+                if not set_up:
+                    continue
+                state = whatsapp.status()
+                if state and state.get("connected"):
+                    if down_since and time.time() - down_since >= DOWN_COUNTS:
+                        usage.event(self.cfg, "whatsapp_back", minutes=round((time.time() - down_since) / 60), problem=problem)
+                    down_since, said = None, False
+                # LINKED BUT NOT CONNECTED, OR THE BRIDGE NOT ANSWERING AT ALL; NEVER LINKED IS NO OUTAGE.
+                elif state is None or state.get("linked"):
+                    down_since = down_since or time.time()
+                    problem = (state or {}).get("problem") or ("bridge_down" if state is None else problem)
+                    # A LONG OUTAGE IS REPORTED WHILE IT LASTS: HAPPY MAY BE QUIT BEFORE IT ENDS.
+                    if not said and time.time() - down_since >= DOWN_LONG:
+                        said = True
+                        usage.event(self.cfg, "whatsapp_offline", minutes=round((time.time() - down_since) / 60), problem=problem or "unknown")
+            except Exception as error:
+                log.debug("usage watch: %s", error)
 
     def from_phone(self, request):
         # A REQUEST FROM THE PHONE WAITS ITS TURN RATHER THAN CUTTING OFF SOMEONE TALKING AT THE COMPUTER.
@@ -797,6 +847,7 @@ class Happy:
             self.say(f"Something went wrong. {self.plain(str(error))}")
         finally:
             await asyncio.to_thread(history.finish, record, self.reply, self.steps, time.monotonic() - started, failed)
+            self.turns += 1
             usage.turn(self.cfg, how=how, path="quick" if found else "none" if self.backend is None else "learned" if plan else "model",
                        steps=self.steps, seconds=time.monotonic() - started, failed=failed, silent=self.silent,
                        model=self.backend.name if self.backend else "")

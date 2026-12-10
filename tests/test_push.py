@@ -3,12 +3,14 @@
 import json
 import time
 
+import pytest
+
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 
 from happy.integrations import push, whatsapp
-from tests.test_own_chat import Settings, bridge, chat_for  # noqa: F401
+from tests.test_own_chat import Reply, Settings, bridge, chat_for  # noqa: F401
 
 
 def test_sealing_matches_the_rfc_example():
@@ -118,3 +120,39 @@ def test_a_phone_that_went_away_is_reported_in_the_group(monkeypatch, bridge):  
     chat.find()
     chat.answer("Done.")
     assert "stopped getting my notifications" in bridge["sent"][-1]
+
+
+@pytest.fixture(autouse=True)
+def nothing_taken():
+    push.taken.clear()
+
+
+def test_a_phone_sending_itself_again_is_taken_once_and_known(monkeypatch):
+    since = time.time()
+    found = [{"id": "again", "fromMe": True, "body": sent_by_phone(), "timestamp": since + 1}]
+    deleted = []
+
+    monkeypatch.setattr(whatsapp, "status", lambda: {"phone": "919876543210"})
+    monkeypatch.setattr(push.httpx, "get", lambda url, **_: Reply(found))
+    monkeypatch.setattr(push.httpx, "post", lambda url, json=None, **_: deleted.append(json["messageId"]) or Pushed(200))
+    settings = Settings(**{"notify.phones": [{"endpoint": "https://web.push.apple.com/x", "p256dh": "o", "auth": "o"}]})
+    assert push.pair(settings, since)["again"]
+    assert deleted == ["again"]
+    # A DELETE THAT HAS NOT LANDED YET LEAVES THE MESSAGE THERE; IT IS NOT TAKEN TWICE.
+    assert push.pair(settings, since) is None
+    assert len(push.phones(settings)) == 1
+
+
+@pytest.mark.parametrize("again, said", [(False, True), (True, False)])
+def test_happy_takes_a_phone_whenever_it_sends_itself(monkeypatch, bridge, again, said):  # noqa: F811
+    told = []
+    monkeypatch.setattr(push, "pair", lambda cfg, since: {"endpoint": "https://web.push.apple.com/x", "again": again})
+    monkeypatch.setattr(push, "tell", lambda cfg, title, text, link="": told.append(text) or 1)
+    chat = chat_for(Settings())
+    chat.pairs()
+    # THE PAGE PROMISES A TEST NOTIFICATION EITHER WAY; THE GROUP HEARS OF A PHONE ONLY THE FIRST TIME.
+    assert told == ["This phone will now hear from me when I answer you on WhatsApp."]
+    assert any("Your phone is set up" in sent for sent in bridge["sent"]) == said
+    # LOOKED AT EVERY FEW SECONDS, NOT ON EVERY TURN OF THE LOOP.
+    chat.pairs()
+    assert len(told) == 1

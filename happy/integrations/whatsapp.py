@@ -215,7 +215,7 @@ def status():
     except (httpx.HTTPError, ValueError):
         return None
     return {"linked": bool(data.get("authenticated")), "connected": bool(data.get("connected")),
-            "name": data.get("name") or "", "phone": data.get("phone") or ""}
+            "name": data.get("name") or "", "phone": data.get("phone") or "", "problem": data.get("problem") or ""}
 
 
 def qr_code():

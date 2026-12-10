@@ -255,6 +255,22 @@ def test_an_answer_the_phone_never_got_is_written_again_and_a_mark_sent_again(br
     assert chat.unconfirmed == []
 
 
+def test_a_mark_already_replaced_is_not_sent_again(bridge):
+    chat = chat_for(Settings())
+    chat.find()
+    # THE PHONE NEVER CONFIRMS THE 👀, BUT GETS THE ANSWER AND THE CLEARED MARK AFTER IT.
+    bridge["receipts"] = []
+    request = ask(bridge, chat)
+    bridge["receipts"] = ["SENDER"]
+    chat.answer("Done.", request)
+    later(bridge, chat)
+    chat.phone_at = time.time()
+    chat.confirm()
+    # SENDING THE 👀 AGAIN WOULD PUT IT BACK ON A QUESTION ALREADY ANSWERED.
+    assert bridge["marks"] == [("q1", own_chat.SEEN), ("q1", own_chat.DONE)]
+    assert chat.unconfirmed == []
+
+
 def test_a_message_the_phone_never_got_is_replaced(bridge):
     chat = chat_for(Settings())
     chat.find()

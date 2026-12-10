@@ -646,7 +646,7 @@ const Settings = (() => {
 
     // WHAT IS SHARED FOLDS OPEN IN PLACE, SO NOBODY HAS TO TAKE THE DESCRIPTION ON TRUST.
     const sharing = row(block, 'Help make Happy better',
-      'Sends anonymous counts of how each turn went: which tools ran, how long it took, whether it worked. Never your words, replies or files.')
+      'Shares anonymous usage: which features you use, what kind of thing you ask, how long it takes, and what breaks. Never your words, replies, files, contacts or messages.')
     sharing.classList.add('row-top')
     sharing.append(toggle(word.share, (on) => ask({ do: 'set', key: 'share_usage', value: on })))
     if (word.share) {
@@ -668,11 +668,17 @@ const Settings = (() => {
         }
         body.append(list)
       } else {
-        body.append(element('p', 'shared-empty', 'Nothing yet. One is sent each time a turn ends.'))
+        body.append(element('p', 'shared-empty', 'Nothing yet.'))
       }
       sent.append(opener, body)
       // AFTER THE SWITCH, SO IT WRAPS ONTO ITS OWN LINE AND RUNS THE WHOLE WIDTH OF THE ROW.
       sharing.append(sent)
+    }
+
+    // A THUMB, AND NOTHING TYPED, SO NO WORDS OF ANYONE'S LEAVE WITH IT.
+    const feeling = row(block, 'How’s Happy?', word.felt ? 'Thanks, that helps.' : 'One tap tells the developer how Happy is going for you.')
+    if (!word.felt) {
+      feeling.append(button('👍', () => ask({ do: 'feedback', rating: 'up' })), button('👎', () => ask({ do: 'feedback', rating: 'down' })))
     }
 
     for (const each of list) {

@@ -29,10 +29,10 @@
 
 <main class="wrap legal">
   <h1>Privacy Policy</h1>
-  <p class="legal-date">Effective 8 December 2026</p>
+  <p class="legal-date">Effective 11 December 2026</p>
 
   <div class="legal-short">
-    <p>Happy runs on your computer. There is no Happy account, and no Happy server receives your requests. What you say, what Happy does and what it answers stay on your computer, except for what goes to the services you choose, listed below. The developer gets nothing from you unless you turn on <b>Help make Happy better</b>, and then only anonymous counts.</p>
+    <p>Happy runs on your computer. There is no Happy account, and no Happy server receives your requests. What you say, what Happy does and what it answers stay on your computer, except for what goes to the services you choose, listed below. The developer gets only anonymous usage, to make Happy better: never your words, replies, files, contacts or messages. Happy tells you this the first time it starts, and one switch turns it off.</p>
   </div>
 
   <nav class="legal-contents" aria-label="On this page">
@@ -75,18 +75,21 @@
   </dl>
   <p>We don't sell, rent or share your information with anyone, and we don't use it for advertising. None of what's listed above passes through the developer.</p>
 
-  <h2 id="counts">Help make Happy better (off unless you turn it on)</h2>
-  <p>Under Privacy in the settings, <b>Help make Happy better</b> is off by default. If you turn it on, each finished request sends these counts and nothing else:</p>
+  <h2 id="counts">Help make Happy better (anonymous, and yours to turn off)</h2>
+  <p>To learn how Happy is used and what to fix or build next, Happy shares anonymous usage. It is on unless you turn it off, and nothing is sent until Happy has told you, the first time it is ready. Turn it off under Privacy in the settings, or with <code>share_usage = false</code> in <code>~/.happy/config.toml</code>. If you had turned it off before, it stays off. What is sent:</p>
   <ul>
-    <li>how you asked: by voice, by typing, or from WhatsApp</li>
-    <li>which of Happy's own tools ran, how many failed, and how long it took (services you added are only ever called “mcp”)</li>
-    <li>whether the request failed, went unanswered, or was a correction</li>
-    <li>the model's name, your operating system and its version, and Happy's version</li>
+    <li><b>Each request:</b> how you asked (voice, typing or WhatsApp), what kind of thing it was about, worked out on your computer from the tools it used (such as messages, web, files or reminders), which of Happy's own tools ran and how many failed, how long it took, and whether it failed, went unanswered or was a correction. Services you added are only ever called “mcp”.</li>
+    <li><b>Starting and quitting:</b> which features are set up (WhatsApp linked or not, how many phones get notifications, wake word, voice, face, start at login, automatic updates), how many services you added (never which), how many days Happy has been installed, and how long it ran and how many requests it answered.</li>
+    <li><b>Once a day</b> while Happy runs, that it is still in use.</li>
+    <li><b>Settings:</b> which setting changed, and its new value only when it is a switch or one of a fixed few choices (voice, face size, push-to-talk key, speaking speed). Never your name, what Happy calls you, a persona or a model's name.</li>
+    <li><b>Problems:</b> when WhatsApp stays disconnected and for how long, with a fixed kind of cause; when a message to your phone had to be sent again; when a phone was set up for notifications; when a phone's push service refused a notification, by service name (Apple, Google…) only; and Happy's own warnings, errors and crashes, as Happy's fixed wording and the places in Happy's code they came from. A warning's wording is sent only when it matches Happy's source exactly, so the details filled into it, like a name or a message, are always left out.</li>
+    <li><b>Your thumbs up or down</b>, when you tap one under Privacy. That is sent even with sharing off, because you sent it. There is nowhere to type, so no words go with it.</li>
+    <li>the model's family (such as Claude or Llama), your operating system and its version, and Happy's version</li>
     <li>a random ID made on your computer (<code>usage-id</code>), so counts can be grouped without knowing whose they are</li>
   </ul>
-  <p>It <b>never</b> sends your words, Happy's answers, what went into a tool, file names, contacts, messages, or anything from your screen.</p>
-  <p>The counts go to <a href="https://posthog.com/privacy">PostHog</a>, in the United States, which stores them for us. Happy asks PostHog not to build a profile and not to work out a location from your internet address, though PostHog receives that address with any request, as every internet service does. The settings show exactly what was last sent, and <code>happy/usage.py</code> is all of the code that does it.</p>
-  <p>Sharing these counts is your choice, and you can turn it off at any time, which stops sending at once. To have the counts already sent deleted, send us your ID from <code>~/.happy/usage-id</code> (it doesn't identify you, so it's safe to post) and we'll delete every event with it.</p>
+  <p>It <b>never</b> sends your words, Happy's answers, what went into a tool, file or folder names, contacts, phone numbers, email addresses, messages, web addresses, or anything from your screen. Before anything leaves, Happy checks every value again and drops any that could hold such a thing: text that isn't plain English letters, anything with an @, a web address, a folder path, or a run of five or more digits.</p>
+  <p>It goes to <a href="https://posthog.com/privacy">PostHog</a>, in the United States, which stores it for us. Happy asks PostHog not to build a profile and not to work out a location from your internet address, though PostHog receives that address with any request, as every internet service does. The settings show exactly what was last sent, and <code>happy/usage.py</code> holds all of the code that sends it.</p>
+  <p>Turning it off stops sending at once. To have what was already sent deleted, send us your ID from <code>~/.happy/usage-id</code> (it doesn't identify you, so it's safe to post) and we'll delete every event with it.</p>
 
   <h2 id="website">This website</h2>
   <p>This site sets no cookies and uses no analytics or trackers. To show the page, your browser loads fonts from Google Fonts and asks GitHub for Happy's star count and contributor pictures, so Google and GitHub see your internet address and browser, as with any page. The download buttons get the files from GitHub. Sponsoring goes through GitHub Sponsors, under <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a>. The service that hosts this site may keep ordinary server logs, such as internet addresses and the times of visits.</p>
@@ -100,9 +103,9 @@
     <li><b>See it.</b> Open the panel, or run <code>happy history</code>.</li>
     <li><b>Delete it.</b> Quit Happy and delete the <code>.happy</code> folder. To unlink WhatsApp, use Unlink in the settings, or remove the device under Linked devices on your phone.</li>
     <li><b>Limit it.</b> Turn the wake word off, choose a model on your own machine so requests never leave your computer, or remove a service you added.</li>
-    <li><b>Stop sharing counts</b> with the switch under Privacy, and ask us to delete what was sent.</li>
+    <li><b>Stop sharing usage</b> with the switch under Privacy, and ask us to delete what was sent.</li>
   </ul>
-  <p>Depending on where you live, laws such as the GDPR or CCPA give you rights to see, correct, delete or move information about you, and to object to how it's used. The only information about you that reaches the developer is the optional counts, which we receive because you agreed to share them. Contact us to use any of these rights, and you can complain to your local data protection authority.</p>
+  <p>Depending on where you live, laws such as the GDPR or CCPA give you rights to see, correct, delete or move information about you, and to object to how it's used. The only information about you that reaches the developer is the anonymous usage described above, which you can turn off at any time. Contact us to use any of these rights, and you can complain to your local data protection authority.</p>
 
   <h2 id="security">Security</h2>
   <p>Happy keeps its folder and keys readable by your account alone, and its WhatsApp bridge answers only Happy on your own computer. If you find a security problem, please <a href="https://github.com/thepropotato/happy/security/advisories/new">report it privately</a>. Our <a href="https://github.com/thepropotato/happy/security/policy">security policy</a> has the details.</p>

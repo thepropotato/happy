@@ -94,7 +94,7 @@ Settings live in `~/.happy/config.toml`: `voice` (14 Kyutai Pocket TTS voices), 
 
 Remembered facts go in `~/.happy/memory.md`, the persona in `~/.happy/persona.md`, and secrets in `~/.happy/secrets.toml` (readable only by you).
 
-**Help make Happy better** (off by default, in the settings or `share_usage = true`): each turn sends anonymous counts to PostHog, namely how it was asked, which tools ran (services you added are just "mcp"), how long it took, whether it failed or went silent, the model name, OS and Happy version. Never your words, replies, tool arguments, files or contacts. The settings show the last one sent, and `happy/usage.py` is the whole of it.
+**Help make Happy better** (on unless you turn it off, and Happy says so the first time it is ready; `share_usage = false` or the switch under Privacy turns it off): anonymous usage goes to PostHog, namely how each request was asked, what kind of thing it was about (worked out from the tools it used), which of Happy's tools ran, how long it took and whether it failed; which features are set up; which settings change; WhatsApp outages and redeliveries; notification failures; and Happy's own warnings and crashes, as its fixed wording only. Never your words, replies, tool arguments, files, contacts or messages, and every value is checked again before it leaves. The settings show the last one sent, and `happy/usage.py` is the whole of it.
 
 ## Commands
 

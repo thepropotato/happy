@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 from urllib.parse import urlencode, urlsplit
 
@@ -20,6 +21,7 @@ from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
+from happy import usage
 from happy.integrations import whatsapp
 
 log = logging.getLogger("happy.push")
@@ -32,6 +34,9 @@ FOUND = re.compile(re.escape(MARK) + r"\s*([A-Za-z0-9_-]+)")
 PREVIEW = 300
 # A PHONE THAT WAS OFF FOR A DAY HAS NO USE FOR AN ANSWER'S NOTIFICATION AFTER THAT.
 TTL = 24 * 3600
+# PAIRING MESSAGES ALREADY READ: THE SETTINGS AND HAPPY'S OWN WATCH BOTH LOOK, AND EACH MESSAGE IS TAKEN ONCE.
+taken = set()
+taking = threading.Lock()
 
 
 def b64(data):
@@ -74,12 +79,27 @@ def qr_image(link):
     return segno.make(link, error="l").svg_data_uri(scale=4, border=2)
 
 
+def service(endpoint):
+    """Whose push service a phone uses, by name only: the address itself is that phone's."""
+    host = urlsplit(endpoint or "").netloc
+    for name, sign in (("apple", "push.apple.com"), ("google", "googleapis.com"), ("mozilla", "mozilla"), ("microsoft", "notify.windows")):
+        if sign in host:
+            return name
+    return "other"
+
+
 def phones(cfg):
     return list(cfg.get("notify.phones") or [])
 
 
 def pair(cfg, since):
-    """Takes a subscription the phone sent to 'Message yourself' after `since`; the new phone's subscription, or None."""
+    """Takes a subscription the phone sent to 'Message yourself' after `since`; the new phone's subscription, or None.
+    It carries "again" when this phone was paired already and only sent itself once more."""
+    with taking:
+        return take(cfg, since)
+
+
+def take(cfg, since):
     phone = re.sub(r"\D", "", (whatsapp.status() or {}).get("phone") or "")
     if not phone:
         return None
@@ -90,8 +110,10 @@ def pair(cfg, since):
         return None
     for message in found if isinstance(found, list) else []:
         sent = FOUND.search(message.get("body") or "")
-        if not sent or not message.get("fromMe") or message.get("timestamp", 0) < since:
+        if not sent or not message.get("fromMe") or message.get("timestamp", 0) < since or message.get("id") in taken:
             continue
+        if message.get("id"):
+            taken.add(message["id"])
         try:
             given = json.loads(unb64(sent.group(1)))
             new = {"endpoint": given["e"], "p256dh": given["p"], "auth": given["a"], "added": time.time()}
@@ -99,12 +121,13 @@ def pair(cfg, since):
             continue
         if not new["endpoint"].startswith("https://"):
             continue
-        kept = [p for p in phones(cfg) if p.get("endpoint") != new["endpoint"]] + [new]
+        before = phones(cfg)
+        kept = [p for p in before if p.get("endpoint") != new["endpoint"]] + [new]
         cfg.set("notify.phones", kept)
         cfg.save()
         # READ, THE CODE HAS NO MORE USE IN THEIR CHAT, AND A BLOCK OF IT LOOKS ALARMING THERE.
         tidy(f"{phone}@s.whatsapp.net", message.get("id"))
-        return new
+        return dict(new, again=len(kept) == len(before))
     return None
 
 
@@ -172,14 +195,17 @@ def tell(cfg, title, text, link=""):
                 "Content-Type": "application/octet-stream", "TTL": str(TTL), "Urgency": "high"})
         except (httpx.HTTPError, KeyError, ValueError) as error:
             log.warning("could not notify a phone: %s", error)
+            usage.event(cfg, "push_failed", service=service(phone.get("endpoint")), status=0, error=type(error).__name__)
             continue
         if reply.status_code in (404, 410):
             # THE PHONE UNSUBSCRIBED OR ITS BROWSER DATA WAS CLEARED; IT HAS TO BE PAIRED AGAIN.
             gone.append(phone["endpoint"])
+            usage.event(cfg, "push_failed", service=service(phone["endpoint"]), status=reply.status_code, gone=True)
         elif reply.is_success:
             took += 1
         else:
             log.warning("a phone's push service said %s: %s", reply.status_code, reply.text[:200])
+            usage.event(cfg, "push_failed", service=service(phone["endpoint"]), status=reply.status_code, gone=False)
     if gone:
         cfg.set("notify.phones", [p for p in listed if p["endpoint"] not in gone])
         cfg.save()
