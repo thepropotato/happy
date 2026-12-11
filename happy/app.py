@@ -29,6 +29,11 @@ DOWN_LONG = 10 * 60
 PHONE = ("\n\n(Sent from their phone in your WhatsApp chat: they are away from the computer and read your answer there. "
          "Give the answer itself in plain text, and open things on screen only when they ask to. "
          "'Here' and 'me' mean this chat: to send them a file, call whatsapp_send with to 'me' and the file's full path.)")
+# A VOICE NOTE'S WORDS COME FROM A TRANSCRIPTION, AND WITH VOICE REPLIES ON THE ANSWER IS HEARD, NOT READ.
+HEARD = "\n\n(They sent this as a voice note; these are the words heard in it, so allow for a misheard word.)"
+SPOKEN_BACK = " (Your answer is also sent back to them as a voice note: keep it short and easy to follow by ear.)"
+# A VOICE NOTE HAPPY SENDS BACK SAYS AT MOST ABOUT THIS MANY WORDS; THE WRITTEN ANSWER ABOVE IT HAS THE REST.
+VOICE_NOTE_WORDS = 220
 # "SORRY" ALONE IS OFTEN AN APOLOGY ("SORRY TO CONTINUE"); ONLY "SORRY, I MEANT" AND THE LIKE CORRECT.
 CORRECTION_CUE = re.compile(r"^(?:no|nope|nah|sorry,? (?:i mean|i meant|no|not)|wait|actually|i mean|i meant|not that|not him|not her|correction|rather|instead|oops)\b", re.I)
 FACTUAL = {"set_brightness", "set_volume", "set_keyboard_light", "media", "set_speech_speed"}
@@ -389,6 +394,8 @@ class Happy:
         while True:
             try:
                 for request in self.chat.requests():
+                    if request.get("voice") and not self.heard(request):
+                        continue
                     log.info("from the phone: %s", request["text"])
                     self.loop.call_soon_threadsafe(self.from_phone, request)
                 self.chat.confirm()
@@ -396,6 +403,58 @@ class Happy:
             except Exception as error:
                 log.debug("own chat: %s", error)
             time.sleep(CHAT_EVERY)
+
+    def heard(self, request):
+        """Fills in the words of a voice note from the group; when none can be made out, says so there. False then."""
+        from happy.speech import voice_note
+
+        path = self.chat.sound(request)
+        try:
+            samples = voice_note.read(path) if path else None
+        except Exception:
+            log.exception("could not read a voice note")
+            samples = None
+        text = ""
+        if samples is not None and len(samples):
+            request["seconds"] = max(1, round(len(samples) / 16000))
+            try:
+                text = self.transcriber()(samples)
+            except Exception:
+                log.exception("could not transcribe a voice note")
+        usage.event(self.cfg, "voice_note_heard", seconds=request.get("seconds"), understood=bool(text))
+        if not text:
+            self.chat.answer("I couldn't make out that voice note. Could you say it again, or type it?" if samples is not None
+                             else "I couldn't get that voice note from WhatsApp. Could you send it again, or type it?", request, failed=True)
+            return False
+        request["text"] = text
+        return True
+
+    def transcriber(self):
+        """The microphone's speech model when it is loaded, so the two never sit in memory twice; else one of its own."""
+        if self.listener and getattr(self.listener, "stt", None):
+            return self.listener.stt
+        if not getattr(self, "stt", None):
+            from happy.speech.transcriber import Transcriber
+
+            self.stt = Transcriber()
+        return self.stt
+
+    def voice_replies(self):
+        return self.speaker is not None and self.chat.load().get("whatsapp.voice_replies") is not False
+
+    def speak_back(self, text, request):
+        """Answers a voice note with one, in Happy's own voice, after the written answer."""
+        words = text.split()
+        if len(words) > VOICE_NOTE_WORDS:
+            cut = " ".join(words[:VOICE_NOTE_WORDS])
+            ends = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
+            text = cut[:ends + 1] if ends > 0 else cut
+        try:
+            made = self.speaker.render(text)
+            if made:
+                self.chat.speak(*made, request)
+        except Exception:
+            log.exception("could not answer a voice note with one")
 
     def keep_counting(self):
         """Says Happy started, then once a day that it is still in use, and when WhatsApp stays down too long."""
@@ -441,7 +500,10 @@ class Happy:
             return
         # THE ANSWER IS WRITTEN AS A REPLY TO THIS MESSAGE; NOTHING ELSE STARTS UNTIL IT IS.
         self.asked = request
-        self.begin(request["text"] + PHONE, "whatsapp", shown=request["text"])
+        note = PHONE
+        if request.get("voice"):
+            note += HEARD + (SPOKEN_BACK if self.voice_replies() else "")
+        self.begin(request["text"] + note, "whatsapp", shown=request["text"])
 
     def keep_time(self):
         """Fires reminders as they come due; the ones missed while Happy was off are said together, once."""
@@ -791,7 +853,7 @@ class Happy:
             self.say(found[1]["text"])
             await asyncio.to_thread(history.finish, self.record, found[1]["text"], [], 0.0)
             if how == "whatsapp" and self.chat:
-                await asyncio.to_thread(self.chat.answer, found[1]["text"], self.asked)
+                await self.answer_phone(found[1]["text"])
             self.quiet = False
             await self.settle(listen=how != "whatsapp")
             return
@@ -860,9 +922,17 @@ class Happy:
                        steps=self.steps, seconds=time.monotonic() - started, failed=failed, silent=self.silent,
                        model=self.backend.name if self.backend else "")
             if how == "whatsapp" and self.chat:
-                await asyncio.to_thread(self.chat.answer, self.reply or "I didn't come up with an answer for that.", self.asked, failed)
+                await self.answer_phone(self.reply or "I didn't come up with an answer for that.", failed)
             self.quiet = False
             await self.settle(listen=how != "whatsapp")
+
+    async def answer_phone(self, text, failed=False):
+        """Writes the answer in the group; a voice note asked for it is answered by one too, when that is wanted."""
+        asked = self.asked
+        sent = await asyncio.to_thread(self.chat.answer, text, asked, failed)
+        if sent and asked and asked.get("voice") and not failed and self.voice_replies():
+            # MADE APART FROM THE TURN, SO THE NEXT REQUEST NEED NOT WAIT FOR THE VOICE.
+            threading.Thread(target=self.speak_back, args=(text, asked), name="voice-note", daemon=True).start()
 
     async def replay(self, plan, request, started):
         """Runs the steps these words learned, each as its own row; False, and forgotten, the moment one does not work."""

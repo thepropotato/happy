@@ -59,7 +59,7 @@ VOICES = {"alba", "marius", "javert", "jean", "cosette", "anna", "vera", "charle
 # SETTINGS WHOSE CHANGES ARE COUNTED BY NAME; ANY OTHER IS JUST "other".
 SETTINGS = {"name", "call_me", "persona", "wake_word", "start_at_login", "share_usage", "auto_update", "push_to_talk", "voice",
             "speech_speed", "colour", "face.show", "face.size", "input.device", "output.device", "brain.kind", "brain.model",
-            "whatsapp.own_chat"}
+            "whatsapp.own_chat", "whatsapp.voice_replies"}
 # A PROBLEM REPORTED ONCE AN HOUR AT MOST, AND NOT MORE THAN THIS MANY A RUN, SO A LOOPING FAULT SENDS LITTLE.
 PROBLEM_EVERY = 3600
 PROBLEMS_PER_RUN = 100

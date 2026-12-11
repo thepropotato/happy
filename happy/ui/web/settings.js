@@ -163,7 +163,7 @@ const Settings = (() => {
     speech(word.speech, word)
     model(word.model)
     you(word)
-    whatsapp(word.whatsapp, word.notify)
+    whatsapp(word.whatsapp, word.notify, word.voice_replies, word.name)
     services(word.services, word.services_checking)
 
     privacy(word)
@@ -492,7 +492,7 @@ const Settings = (() => {
     else line.append(button('Set up', () => ask({ do: 'notify_pair' }), true))
   }
 
-  function whatsapp(state, notify) {
+  function whatsapp(state, notify, voiceReplies, name) {
     const good = state.state === 'linked'
     const block = section('whatsapp', 'WhatsApp', good ? 'linked' : state.state === 'unlinked' ? 'not linked' : state.state === 'busy' ? 'getting ready…' : 'not available', good ? 'good' : 'wait')
     const line = row(block, good ? state.text : 'Not linked', good ? 'Read, search and send messages.' : escape(state.text))
@@ -513,6 +513,9 @@ const Settings = (() => {
 
       line.append(unlink)
       phone(block, notify)
+      row(block, 'Answer voice notes with voice', `Send a voice note in the ${escape(name)} group and the answer comes back as one, with the words written above it.`).append(
+        toggle(voiceReplies, (on) => ask({ do: 'set', key: 'whatsapp.voice_replies', value: on })),
+      )
     }
 
     if (qr && !good) {

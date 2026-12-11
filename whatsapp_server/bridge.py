@@ -48,7 +48,8 @@ from neonize.proto.Neonize_pb2 import (
 )
 from neonize.utils.enum import ParticipantChange
 from neonize.proto.waCompanionReg.WAWebProtobufsCompanionReg_pb2 import DeviceProps
-from neonize.proto.waE2E.WAWebProtobufsE2E_pb2 import ContextInfo, ExtendedTextMessage, Message as E2EMessage
+from neonize.proto.waE2E.WAWebProtobufsE2E_pb2 import AudioMessage, ContextInfo, ExtendedTextMessage, Message as E2EMessage
+from neonize.utils.enum import MediaType
 
 # WITHOUT ASKING FOR THE FULL HISTORY THE PHONE SENDS ONLY A RECENT SLICE OF EACH CHAT.
 # IT IS READ ONCE, WHEN THE QR IS SCANNED, SO A DEVICE LINKED BEFORE THIS HAS TO LINK AGAIN.
@@ -2709,12 +2710,20 @@ def send(username):
         return jsonify({"error": str(e)}), 500
 
 
+def quoted(to):
+    """What a reply shows of the message it answers, `to` being {id, sender, body} and, for a voice note, voice: its seconds."""
+    if to.get("voice"):
+        shown = E2EMessage(audioMessage=AudioMessage(PTT=True, seconds=int(to["voice"]), mimetype="audio/ogg; codecs=opus"))
+    else:
+        shown = E2EMessage(conversation=to.get("body") or "")
+    return ContextInfo(stanzaID=to["id"], participant=to.get("sender") or "", quotedMessage=shown)
+
+
 def replying(text, to):
-    """The text as a reply to an earlier message, quoting it, when `to` names one: {id, sender, body}."""
+    """The text as a reply to an earlier message, quoting it, when `to` names one."""
     if not to or not to.get("id"):
         return text
-    return E2EMessage(extendedTextMessage=ExtendedTextMessage(text=text, contextInfo=ContextInfo(
-        stanzaID=to["id"], participant=to.get("sender") or "", quotedMessage=E2EMessage(conversation=to.get("body") or ""))))
+    return E2EMessage(extendedTextMessage=ExtendedTextMessage(text=text, contextInfo=quoted(to)))
 
 
 @app.post("/<username>/react")
@@ -2816,6 +2825,38 @@ def send_group(username):
         result = s.client.send_message(build_jid(parts[0], parts[1] if len(parts) > 1 else "g.us"),
                                        replying(message, body.get("replyTo")))
         return posted(s, result, jid_val, jid_val)
+    except ValueError as e:
+        return jsonify({"error": str(e), "contact_not_found": True}), 404
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.post("/<username>/send-voice")
+def send_voice(username):
+    """Sends a voice note to a group: Ogg/Opus audio in base64, its length in seconds, the bars WhatsApp draws for it,
+    and replyTo to answer a message. Built here rather than by neonize, whose own way needs ffmpeg to time the sound."""
+    body = request.json or {}
+    group_id = body.get("groupId", "")
+    s = get_session(username)
+    if not s.client or not s.connected:
+        return jsonify({"error": "Not connected"}), 503
+    try:
+        sound = base64.b64decode(body.get("audio") or "")
+        if not sound:
+            return jsonify({"error": "audio is required"}), 400
+        jid_val = resolve_recipient(s, group_id)
+        parts = jid_val.split("@")
+        upload = s.client.upload(sound, MediaType.MediaAudio)
+        note = AudioMessage(
+            URL=upload.url, directPath=upload.DirectPath, mediaKey=upload.MediaKey,
+            fileEncSHA256=upload.FileEncSHA256, fileSHA256=upload.FileSHA256, fileLength=upload.FileLength,
+            seconds=int(body.get("seconds") or 1), PTT=True, mimetype="audio/ogg; codecs=opus",
+            waveform=base64.b64decode(body.get("waveform") or ""),
+        )
+        if (body.get("replyTo") or {}).get("id"):
+            note.contextInfo.MergeFrom(quoted(body["replyTo"]))
+        result = s.client.send_message(build_jid(parts[0], parts[1] if len(parts) > 1 else "g.us"), E2EMessage(audioMessage=note))
+        return posted(s, result, jid_val, jid_val, mediaType="ptt")
     except ValueError as e:
         return jsonify({"error": str(e), "contact_not_found": True}), 404
     except Exception as e:

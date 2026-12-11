@@ -119,6 +119,7 @@ class Settings:
             "speakers": sound_devices("output"),
             "keys": KEYS,
             "whatsapp": self.whatsapp,
+            "voice_replies": cfg.get("whatsapp.voice_replies") is not False,
             "notify": {"phones": len(cfg.get("notify.phones") or []), "qr": (self.pairing or {}).get("qr")},
             "services": self.services,
             "services_checking": self.checking,

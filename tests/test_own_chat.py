@@ -38,7 +38,7 @@ def chat_for(settings):
 @pytest.fixture
 def bridge(monkeypatch):
     state = {"groups": [{"id": "1@g.us", "name": "Happy"}], "messages": [], "pushed": [], "sent": [], "made": [],
-             "renamed": [], "photos": [], "marks": [], "replies": [], "deleted": [], "edits": [], "resets": [],
+             "renamed": [], "photos": [], "marks": [], "replies": [], "deleted": [], "edits": [], "resets": [], "voices": [],
              # WHAT THE PHONE SENDS BACK FOR EACH NEW MESSAGE: BY DEFAULT IT GETS EVERYTHING.
              "receipts": ["SENDER"]}
 
@@ -80,6 +80,14 @@ def bridge(monkeypatch):
         if url.endswith("/delete-message"):
             state["deleted"].append(json["messageId"])
             return Reply({"success": True, "messageId": "del"})
+        if url.endswith("/download-media"):
+            return Reply({"success": True, "local_path": f"/notes/{json['messageId']}.ogg"})
+        if url.endswith("/send-voice"):
+            state["voices"].append(json)
+            ident = f"voice{len(state['voices'])}"
+            state["pushed"].append({"id": ident, "at": time.time(), "receipts": list(state["receipts"])})
+            state["messages"].append({"id": ident, "fromMe": True, "type": "audio", "body": "[voice message]", "timestamp": time.time()})
+            return Reply({"success": True, "messageId": ident})
         state["sent"].append(json["message"])
         state["replies"].append(json.get("replyTo"))
         ident = f"sent{len(state['sent'])}"
@@ -324,3 +332,54 @@ def test_what_a_restarted_bridge_has_no_record_of_is_left_be(bridge):
     chat.phone_at = time.time()
     chat.confirm()
     assert len(bridge["sent"]) == 1 and chat.unconfirmed == []
+
+
+def test_a_voice_note_is_a_request_whose_words_are_still_to_be_heard(bridge):
+    chat = chat_for(Settings())
+    chat.find()
+    request = ask(bridge, chat, "[voice message]", "v1", kind="audio")
+    assert request["voice"] and request["text"] == ""
+    assert bridge["marks"] == [("v1", own_chat.SEEN)]
+    assert chat.sound(request) == "/notes/v1.ogg"
+
+
+def test_a_voice_note_is_answered_with_what_was_heard_first_quoting_the_voice_note(bridge):
+    chat = chat_for(Settings())
+    chat.find()
+    request = ask(bridge, chat, "[voice message]", "v1", kind="audio")
+    request.update(text="what's the weather", seconds=4)
+    assert chat.answer("22 degrees.", request)
+    assert bridge["edits"] == []
+    assert bridge["sent"] == [f"> _Heard: \u201cwhat's the weather\u201d_ {own_chat.SIGN}\n> {own_chat.BLANK}\n> 22 degrees."]
+    assert bridge["replies"] == [{"id": "v1", "sender": "91999@s.whatsapp.net", "body": "what's the weather", "voice": 4}]
+
+
+def test_happys_voice_note_answers_the_request_and_is_never_read_back(bridge):
+    import base64
+
+    import numpy as np
+
+    chat = chat_for(Settings())
+    chat.find()
+    request = ask(bridge, chat, "[voice message]", "v1", kind="audio")
+    request.update(text="hi", seconds=2)
+    rate = 24000
+    assert chat.speak(0.2 * np.sin(np.arange(rate * 2) / 10).astype(np.float32), rate, request)
+    sent = bridge["voices"][0]
+    assert base64.b64decode(sent["audio"])[:4] == b"OggS"
+    assert sent["seconds"] == 2 and len(base64.b64decode(sent["waveform"])) == 64
+    assert sent["replyTo"]["id"] == "v1" and sent["replyTo"]["voice"] == 2
+    assert chat.requests() == []
+
+
+def test_a_voice_note_the_phone_never_got_is_replaced_not_doubled(bridge):
+    import numpy as np
+
+    chat = chat_for(Settings())
+    chat.find()
+    bridge["receipts"] = []
+    chat.phone_at = time.time() + 60
+    chat.speak(np.full(24000, 0.1, np.float32), 24000)
+    later(bridge, chat)
+    chat.confirm()
+    assert bridge["deleted"] == ["voice1"] and len(bridge["voices"]) == 2

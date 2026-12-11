@@ -146,6 +146,28 @@ class Speaker:
             self.texts.put((line, spoken))
         return spoken
 
+    def render(self, text):
+        """The text said in Happy's voice, as samples, without playing it: for a voice note. (samples, rate), or None."""
+        if getattr(self, "model", None) is None:
+            return None
+        spoken = speakable(text).replace("the code is on screen", "the code is in the message")
+        if not any(c.isalnum() for c in spoken):
+            return None
+        gap = np.zeros(int(self.rate * 0.15), np.float32)
+        parts = []
+        for piece in pieces(spoken):
+            longest = self.rate * (2.0 + SECONDS_PER_WORD * len(piece.split()))
+            made = 0
+            # THE STATE IS COPIED FOR EACH PIECE, SO THIS NEVER DISTURBS WHAT IS BEING SAID OUT LOUD MEANWHILE.
+            for chunk in self.model.generate_audio_stream(self.state, piece):
+                samples = chunk.numpy().astype(np.float32)
+                parts.append(samples)
+                made += len(samples)
+                if made > longest:
+                    break
+            parts.append(gap)
+        return (np.concatenate(parts), self.rate) if parts else None
+
     def blip(self, rising=True):
         """The wake chime; it is not Happy talking, so it never changes the face or deafens the microphone."""
         # THE MICROPHONE OPENS SECONDS BEFORE THE VOICE HAS LOADED, AND A WAKE-UP THEN IS STILL SHOWN ON THE FACE.

@@ -107,6 +107,14 @@ def asked(text):
     return "\n".join(set(line) for line in text.splitlines())
 
 
+def quoting(to):
+    """What a reply shows of the request it answers: the words, or for a voice note, the voice note."""
+    quoted = {"id": to["id"], "sender": to.get("sender") or "", "body": to.get("text") or ""}
+    if to.get("voice"):
+        quoted["voice"] = to.get("seconds") or 1
+    return quoted
+
+
 def plain(text):
     """The words without WhatsApp's or Markdown's marks, for a notification."""
     return re.sub(r"[*_~`#>]", "", formatted(text))
@@ -210,11 +218,25 @@ class Chat:
                 continue
             self.seen.add(ident)
             self.phone_at = max(self.phone_at, time.time())
-            request = {"id": ident, "sender": message.get("fromJid") or "", "text": body,
-                       "type": message.get("type") or "chat", "at": message.get("timestamp") or time.time()}
+            # A VOICE NOTE'S BODY IS ONLY "[voice message]"; ITS WORDS ARE HEARD FROM THE SOUND BEFORE IT IS ACTED ON.
+            voice = message.get("type") == "audio"
+            request = {"id": ident, "sender": message.get("fromJid") or "", "text": "" if voice else body,
+                       "type": message.get("type") or "chat", "at": message.get("timestamp") or time.time(), "voice": voice}
             self.mark(request, SEEN)
             new.append(request)
         return new
+
+    def sound(self, request):
+        """The voice note's own file on this computer, fetched from WhatsApp if need be; None when it cannot be had."""
+        try:
+            got = httpx.post(f"{whatsapp.BASE}/download-media", json={"messageId": request["id"], "chatId": self.id},
+                             headers=whatsapp.headers(), timeout=60).json()
+        except (httpx.HTTPError, ValueError) as error:
+            log.warning("could not fetch a voice note: %s", error)
+            return None
+        if not got.get("local_path"):
+            log.warning("could not fetch a voice note: %s", got.get("error"))
+        return got.get("local_path")
 
     def mark(self, request, emoji):
         """Puts an emoji on the person's message, replacing the one before."""
@@ -226,8 +248,20 @@ class Chat:
             return False
         order = {"groupId": self.id, "message": barred(text)}
         if to:
-            order["replyTo"] = {"id": to["id"], "sender": to.get("sender") or "", "body": to.get("text") or ""}
+            order["replyTo"] = quoting(to)
         return self.post("send-group", order)
+
+    def speak(self, samples, rate, to=None):
+        """Sends a voice note in the group, answering the request it is given."""
+        from happy.speech import voice_note
+
+        if not self.id or samples is None or not len(samples):
+            return False
+        order = {"groupId": self.id, "audio": base64.b64encode(voice_note.ogg(samples, rate)).decode(),
+                 "seconds": max(1, round(len(samples) / rate)), "waveform": base64.b64encode(voice_note.waveform(samples)).decode()}
+        if to:
+            order["replyTo"] = quoting(to)
+        return self.post("send-voice", order)
 
     def post(self, route, order, tries=0):
         """Sends through the bridge and keeps it until the phone confirms it has it."""
@@ -273,7 +307,7 @@ class Chat:
                 continue
             if self.latest.get((sent["route"], sent["order"].get("messageId")), sent["id"]) != sent["id"]:
                 continue
-            what = {"react": "mark", "edit-message": "answer"}.get(sent["route"], "message")
+            what = {"react": "mark", "edit-message": "answer", "send-voice": "voice note"}.get(sent["route"], "message")
             if sent["tries"] + 1 >= TRIES:
                 log.warning("the phone never confirmed a WhatsApp %s after %d tries", what, TRIES)
                 usage.event(self.cfg, "whatsapp_redelivered", what=what, tries=sent["tries"] + 1, gave_up=True)
@@ -288,7 +322,7 @@ class Chat:
                 except httpx.HTTPError:
                     pass
             # A MARK OR AN EDIT REPLACES WHAT WAS THERE, SO IT IS SIMPLY SENT AGAIN; A MESSAGE WOULD SHOW TWICE.
-            if sent["route"] == "send-group":
+            if sent["route"] in ("send-group", "send-voice"):
                 try:
                     httpx.post(f"{whatsapp.BASE}/delete-message", json={"chat": self.id, "messageId": sent["id"]},
                                headers=whatsapp.headers(), timeout=15)
@@ -337,6 +371,9 @@ class Chat:
         then notifies the person's phone, since nothing from their own account rings it."""
         from happy.integrations import push
 
+        if to and to.get("voice") and to.get("text"):
+            # WHAT WAS HEARD COMES FIRST, SO A MISHEARD WORD IS PLAIN TO SEE.
+            text = f"_Heard: \u201c{to['text']}\u201d_\n\n{text}"
         if not text.strip() or not (self.write_under(to, text) or self.send(text, to)):
             return False
         if to:
