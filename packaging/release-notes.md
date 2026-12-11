@@ -1,6 +1,9 @@
 **New in 1.3.3**
 
 - A page Happy opens from Google's results now really goes straight to the page, without Google's "Verifying your request" screen first, and searches are quicker.
+- Happy answers when you talk to him again. Since 1.3.0 he heard his name but stopped before answering, on the Mac and on Windows.
+- On Windows, Google results open at their page instead of a Google search, and Happy calls the computer your Windows PC.
+- On the Mac, a left click on the menu bar icon opens only Happy's panel, and a right click only the menu.
 
 **New in 1.3.2**
 
