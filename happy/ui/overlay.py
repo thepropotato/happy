@@ -409,10 +409,23 @@ class Face(QObject):
         tray = QSystemTrayIcon(icon)
         tray.setToolTip("Happy")
         self.tray_menu = self.menu()
-        tray.setContextMenu(self.tray_menu)
-        tray.activated.connect(lambda reason: reason == QSystemTrayIcon.Trigger and self.toggle_panel())
+        if sys.platform == "darwin":
+            # WITH A MENU SET, MACOS OPENS IT ON A LEFT CLICK TOO, AND THE PANEL OPENED UNDER IT; SO THE MENU IS SHOWN HERE, ON A RIGHT CLICK ONLY.
+            tray.activated.connect(lambda reason: self.tray_clicked(tray, reason))
+        else:
+            tray.setContextMenu(self.tray_menu)
+            tray.activated.connect(lambda reason: reason == QSystemTrayIcon.Trigger and self.toggle_panel())
         tray.show()
         return tray
+
+    def tray_clicked(self, tray, reason):
+        """A left click opens or closes the panel; a right click, or a Control-click, opens the menu and nothing else."""
+        control = QGuiApplication.queryKeyboardModifiers() & Qt.KeyboardModifier.ControlModifier
+        if reason == QSystemTrayIcon.Context or reason == QSystemTrayIcon.Trigger and control:
+            spot = tray.geometry()
+            self.tray_menu.popup(spot.bottomLeft() if spot.isValid() else QCursor.pos())
+        elif reason == QSystemTrayIcon.Trigger:
+            self.toggle_panel()
 
     def menu(self):
         """The menu bar icon's menu: macOS's own, as every menu bar app's is. It is filled each time it opens."""
