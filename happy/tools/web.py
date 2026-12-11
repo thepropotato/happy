@@ -167,7 +167,7 @@ def tell_apart(found):
             result["title"] = title
 
 
-def followed(hrefs, wait=8):
+def followed(hrefs, wait=4):
     """Where Google results' links lead, by address, found by following them at once in the Chrome nobody sees: it passes the
     check a plain fetch gets instead of the page, and a link a plain fetch has asked for no longer leads anywhere."""
     chrome = next((path for path in CHROMES if Path(path).exists()), None)
