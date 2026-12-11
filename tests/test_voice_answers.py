@@ -50,7 +50,7 @@ def test_a_voice_note_is_heard_into_words(monkeypatch):
     chat = Chat()
     one = happy(chat)
     request = {"id": "v1", "voice": True, "text": ""}
-    assert one.heard(request)
+    assert one.voice_note_heard(request)
     assert request["text"] == "what's the weather" and request["seconds"] == 3
     assert chat.answers == []
 
@@ -58,13 +58,13 @@ def test_a_voice_note_is_heard_into_words(monkeypatch):
 def test_a_voice_note_with_no_words_in_it_is_said_so_and_not_acted_on(monkeypatch):
     monkeypatch.setattr(voice_note, "read", lambda path: np.zeros(16000, np.float32))
     chat = Chat()
-    assert not happy(chat, heard="").heard({"id": "v1", "voice": True, "text": ""})
+    assert not happy(chat, heard="").voice_note_heard({"id": "v1", "voice": True, "text": ""})
     assert chat.answers[0][1:] == ("v1", True) and "couldn't make out" in chat.answers[0][0]
 
 
 def test_a_voice_note_that_could_not_be_fetched_is_said_so():
     chat = Chat(path=None)
-    assert not happy(chat).heard({"id": "v1", "voice": True, "text": ""})
+    assert not happy(chat).voice_note_heard({"id": "v1", "voice": True, "text": ""})
     assert "couldn't get that voice note" in chat.answers[0][0]
 
 

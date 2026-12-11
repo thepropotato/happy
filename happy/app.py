@@ -394,7 +394,7 @@ class Happy:
         while True:
             try:
                 for request in self.chat.requests():
-                    if request.get("voice") and not self.heard(request):
+                    if request.get("voice") and not self.voice_note_heard(request):
                         continue
                     log.info("from the phone: %s", request["text"])
                     self.loop.call_soon_threadsafe(self.from_phone, request)
@@ -404,7 +404,7 @@ class Happy:
                 log.debug("own chat: %s", error)
             time.sleep(CHAT_EVERY)
 
-    def heard(self, request):
+    def voice_note_heard(self, request):
         """Fills in the words of a voice note from the group; when none can be made out, says so there. False then."""
         from happy.speech import voice_note
 
