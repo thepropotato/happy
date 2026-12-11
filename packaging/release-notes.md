@@ -1,3 +1,8 @@
+**New in 1.3.2**
+
+- On Windows 11, setting Happy up for the first time no longer stops at "Installing Happy's Python packages". If you saw that, install 1.3.2, or open Happy from the Start menu.
+- If setup on Windows does fail, it says why, and "Show details" shows what happened.
+
 **New in 1.3.1**
 
 - A page Happy opens from Google's results goes straight to the page, without Google's "Verifying your request" screen first.
