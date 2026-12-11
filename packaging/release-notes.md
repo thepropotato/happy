@@ -1,3 +1,8 @@
+**New in 1.3.0**
+
+- Happy understands voice notes you send in his WhatsApp group. His answer starts with the words he heard, so a misheard word is easy to spot.
+- He answers a voice note with one of his own, in his voice, after the written answer. Settings → WhatsApp → Answer voice notes with voice turns it off.
+
 **New in 1.2.2**
 
 - Restarting Happy no longer sends your phone a test notification again.
