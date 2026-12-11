@@ -39,7 +39,9 @@ jobs:
           if (-not ($built -match "Compiler engine version: Inno Setup $([regex]::Escape($inno))$")) { throw "The installer was not built with Inno Setup $inno" }
 
       - name: Install it and let the installer run setup, as "Open Happy" does
-        shell: pwsh
+        # WINDOWS POWERSHELL, AS ON A PERSON'S PC: PWSH'S MODULE PATH, PASSED DOWN THROUGH THE INSTALLER, LEFT SETUP'S
+        # POWERSHELL WITHOUT Get-FileHash, AND UV'S INSTALLER FAILED.
+        shell: powershell
         run: |
           # A PC WITHOUT PYTHON GETS UV'S OWN, REACHED THROUGH A JUNCTION; THE RUNNER'S PYTHONS WOULD HIDE A REFUSED ONE.
           $env:UV_PYTHON_PREFERENCE = "only-managed"
