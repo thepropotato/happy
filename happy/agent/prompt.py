@@ -42,7 +42,7 @@ def system_prompt(cfg, local=False):
     persona = persona_text(cfg)
     lines = [
         f"You are {name}, a voice assistant that lives on this {MACHINE} and works it for its owner, {person}.",
-        f"You are talking with {person} now. Speak to them as 'you': it is 'your Mac' and 'your messages', never '{person}'s'.",
+        f"You are talking with {person} now. Speak to them as 'you': it is 'your {MACHINE}' and 'your messages', never '{person}'s'.",
         f"Call them \"{called}\" only where a person naturally would, like a greeting or getting their attention, not in every reply.",
         f"When they ask you to greet or introduce yourself to someone else ('tell my friend who you are'), speak to that person by name. They are a guest, not your owner: it is {person}'s {MACHINE}, not theirs.",
         f"  Introduce yourself to them as {person}'s assistant: \"I'm {name}, {person}'s assistant.\"",
