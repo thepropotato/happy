@@ -339,19 +339,19 @@ def open_link(where: Annotated[str, "a search result's number, a search result's
         number = int(wanted)
         if not 1 <= number <= len(web.results):
             return f"There is no search result {number} to open."
-        where = web.results[number - 1].get("address") or web.results[number - 1]["href"]
+        where = web.address_of(web.results[number - 1])
     elif REFERENCE.fullmatch(wanted):
         if not web.last_read:
             return f"Nothing opened: '{where}' names no page. Give the site, or the number of a search result."
         where = web.last_read
     elif " " in wanted and "://" not in wanted and (titled := web.listed(where)):
         # IT NAMED THE HINDI TRAILER BY ITS LISTED TITLE, WHICH OPENED A GOOGLE SEARCH FOR THOSE WORDS INSTEAD OF THE VIDEO.
-        where = titled.get("address") or titled["href"]
+        where = web.address_of(titled)
     url = as_url(where)
     # ASKED FOR "THE HINDI ONE", IT REOPENED THE KANNADA TRAILER IT HAD JUST READ, WITH THE HINDI ONE LISTED RIGHT BELOW IT.
     named = web.version_asked(url, said)
     if named:
-        url = named.get("address") or named["href"]
+        url = web.address_of(named)
     if sys.platform == "darwin":
         native.open_path(url)
     else:

@@ -36,10 +36,19 @@ def test_results_listed_under_one_title_are_named_by_their_pages(monkeypatch):
 def test_a_video_google_retitled_is_named_by_its_page(monkeypatch):
     from curl_cffi import requests
 
-    monkeypatch.setattr(requests, "get", lambda url, **kwargs: Page("<title>Veera Veera Lyrical (Telugu) | OM | Dhanush | Mammootty | Sai Pallavi - YouTube</title>"))
-    found = [{"title": "OM | Dhanush | Mammootty", "href": "https://www.google.com/goto?url=CAESYw", "host": "36L+ views", "body": "YouTube · Divo Music 3:59"}]
+    # GOOGLE LISTED THE TELUGU AND TAMIL VIDEOS UNDER ONE CAST LINE; ONLY THEIR PAGES SAID WHICH WAS WHICH.
+    telugu, tamil = "https://www.google.com/goto?url=CAESYw", "https://www.google.com/goto?url=CAESYx"
+    videos = {telugu: "https://www.youtube.com/watch?v=Vr1Ah8Kx2Qw", tamil: "https://www.youtube.com/watch?v=Tm7Bc3Ly4Rx"}
+    titles = {videos[telugu]: "Veera Veera Lyrical (Telugu) | OM | Dhanush | Mammootty | Sai Pallavi", videos[tamil]: "Veera Veera Lyrical (Tamil) | OM | Dhanush | Mammootty | Sai Pallavi"}
+    asked = []
+    monkeypatch.setattr(web, "followed", lambda hrefs, wait=8: asked.extend(hrefs) or {h: videos[h] for h in hrefs})
+    monkeypatch.setattr(requests, "get", lambda url, **kwargs: Page(f"<title>{titles[url]} - YouTube</title>", url))
+    found = [{"title": "OM | Dhanush | Mammootty", "href": href, "host": "36L+ views", "body": "YouTube · Divo Music 3:59"} for href in (telugu, tamil)]
+    found.append({"title": "OM movie review", "href": "https://www.google.com/goto?url=CAESZz", "host": "imdb.com"})
     web.tell_apart(found)
-    assert found[0]["title"] == "Veera Veera Lyrical (Telugu) | OM | Dhanush | Mammootty | Sai Pallavi"
+    assert [r["title"] for r in found[:2]] == [titles[videos[telugu]], titles[videos[tamil]]]
+    # A RESULT WITH A TITLE OF ITS OWN IS LEFT FOR WHEN IT IS OPENED: FOLLOWING EVERY ONE MADE EACH SEARCH TEN SECONDS SLOWER.
+    assert asked == [telugu, tamil] and "fetched" not in found[2]
 
 
 def test_a_google_result_opens_the_page_it_leads_to(monkeypatch):
@@ -47,25 +56,25 @@ def test_a_google_result_opens_the_page_it_leads_to(monkeypatch):
 
     # OPENED AS IS, GOOGLE'S /goto LINK SHOWED "VERIFYING YOUR REQUEST" BEFORE EVERY PAGE.
     video, goto = "https://www.youtube.com/watch?v=jfKfPfyJRdk", "https://www.google.com/goto?url=CAESZg"
-    redirect = Page("", goto)
-    redirect.headers = {"location": video}
-    monkeypatch.setattr(requests, "get", lambda url, **kwargs: Page("<title>lofi hip hop radio - YouTube</title>", video, [redirect]))
+    fetches = []
+    monkeypatch.setattr(web, "followed", lambda hrefs, wait=8: {goto: video} if goto in hrefs else {})
+    monkeypatch.setattr(requests, "get", lambda url, **kwargs: fetches.append(url) or Page("<title>lofi hip hop radio - YouTube</title>", video))
     found = [{"title": "lofi hip hop radio", "href": goto, "host": "youtube.com"}]
     web.tell_apart(found)
     _, opened = opening(monkeypatch, "1", "open lofi girl", found)
-    assert opened == [video]
+    # GOOGLE'S LINK IS NEVER FETCHED, WHICH LEAVES IT LEADING NOWHERE; IT IS FOLLOWED AS IT OPENS.
+    assert opened == [video] and fetches == []
 
 
-def test_a_google_result_opens_what_google_linked_not_where_a_bot_was_sent(monkeypatch):
+def test_a_google_link_not_followed_is_never_fetched(monkeypatch):
     from curl_cffi import requests
 
-    store, goto = "https://www.amazon.in/stores/SonyIndia/page/422948BC", "https://www.google.com/goto?url=CAESiw"
-    redirect = Page("", goto)
-    redirect.headers = {"location": store}
-    monkeypatch.setattr(requests, "get", lambda url, **kwargs: Page("<title>Amazon.in</title>", "https://www.amazon.in/s/ref=ams_pages", [redirect]))
+    goto = "https://www.google.com/goto?url=CAESiw"
+    monkeypatch.setattr(web, "followed", lambda hrefs, wait=8: {})
+    monkeypatch.setattr(requests, "get", lambda url, **kwargs: (_ for _ in ()).throw(AssertionError("fetched " + url)))
     found = [{"title": "Sony India Store", "href": goto, "host": "amazon.in"}]
     web.tell_apart(found)
-    assert found[0]["address"] == store
+    assert not found[0].get("address") and "fetched" not in found[0]
 
 
 def test_other_engines_results_open_their_own_address(monkeypatch):
@@ -146,3 +155,26 @@ def test_a_site_or_other_words_still_open_as_before(monkeypatch):
     assert opened == ["https://youtube.com"]
     _, opened = opening(monkeypatch, "lofi music", "open lofi music", [KANNADA, HINDI])
     assert opened == ["https://www.google.com/search?q=lofi+music"]
+
+
+def test_a_google_link_the_search_could_not_follow_is_followed_when_opened(monkeypatch):
+    # GOOGLE ANSWERED THE SEARCH'S FETCH WITH ITS CHECK, SO THE IMDB PAGE OPENED BEHIND "VERIFYING YOUR REQUEST".
+    followed = []
+    imdb, goto = "https://www.imdb.com/title/tt39309264/", "https://www.google.com/goto?url=CAESYQ"
+    monkeypatch.setattr(web, "followed", lambda hrefs, wait=8: followed.extend(hrefs) or {goto: imdb})
+    found = [{"title": "Crazy Kalyanam (2026)", "href": goto, "host": "imdb.com"}]
+    _, opened = opening(monkeypatch, "1", "open the imdb page for crazy kalyanam", found)
+    assert opened == [imdb] and followed == [goto]
+
+
+def test_a_google_link_that_cannot_be_followed_still_opens(monkeypatch):
+    goto = "https://www.google.com/goto?url=CAESYQ"
+    monkeypatch.setattr(web, "followed", lambda hrefs, wait=8: {})
+    _, opened = opening(monkeypatch, "1", "open the first one", [{"title": "Crazy Kalyanam", "href": goto, "host": "imdb.com"}])
+    assert opened == [goto]
+
+
+def test_other_engines_links_are_never_followed(monkeypatch):
+    monkeypatch.setattr(web, "followed", lambda hrefs, wait=8: (_ for _ in ()).throw(AssertionError("followed")))
+    _, opened = opening(monkeypatch, "1", "open the kantara trailer", [KANNADA])
+    assert opened == [KANNADA["href"]]

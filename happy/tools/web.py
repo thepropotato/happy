@@ -1,6 +1,7 @@
 """Searching the web and reading what comes back, without opening anything on screen."""
 
 import re
+import socket
 import subprocess
 import sys
 import threading
@@ -23,6 +24,8 @@ CHROMES = {
 AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
 one_chrome = threading.Lock()
 LONGEST = 6000
+# GOOGLE'S OWN LINK TO A RESULT, WHICH OPENED AS IS SHOWS "VERIFYING YOUR REQUEST" BEFORE THE PAGE.
+GOTO = "https://www.google.com/goto"
 results = []
 searched_at = 0.0
 last_read = ""
@@ -63,7 +66,7 @@ def google_page(page):
                 overview = re.split(r"\s(?:Shared\s*\d+\s*files|Show all|AI responses may include mistakes)", overview)[0]
             continue
         href = link[0].get("href")
-        # GOOGLE'S OWN /goto ADDRESS LEADS TO THE PAGE WHEN FETCHED; THE REAL ONE IS NOWHERE ON THE PAGE.
+        # GOOGLE'S OWN /goto ADDRESS; THE REAL ONE IS NOWHERE ON THE PAGE, SO address_of FOLLOWS IT.
         href = "https://www.google.com" + href if href.startswith("/") else href
         block, body, host = link[0], "", ""
         while block.getparent() is not None and not body:
@@ -133,13 +136,24 @@ def tell_apart(found):
     def key(result):
         return re.sub(r"\s*(?:\.\.\.|…)\s*$", "", result.get("title", "")).removesuffix(" - YouTube")
 
+    # A GOOGLE LINK FETCHED AS IT IS GOT GOOGLE'S CHECK AND STOPPED LEADING ANYWHERE, AND GOOGLE LETS ONLY A FEW BE FOLLOWED AT
+    # ONCE, SO ONLY RESULTS SHARING A TITLE, LIKE THE TELUGU AND TAMIL VIDEOS, ARE FOLLOWED NOW TO TELL THEM APART. THE REST
+    # ARE FOLLOWED ONE AT A TIME, WHEN OPENED OR READ.
+    names = [key(r) for r in found]
+    twins = [r["href"] for r, name in zip(found, names) if r["href"].startswith(GOTO) and not r.get("address") and names.count(name) > 1]
+    leads = followed(twins[:4], wait=4)
+    for result in found:
+        result["address"] = leads.get(result["href"]) or result.get("address")
+
     def fetched(result):
+        url = result.get("address") or ("" if result["href"].startswith(GOTO) else result["href"])
+        if not url:
+            return None
         try:
-            return requests.get(result["href"], impersonate="safari", timeout=4)
+            return requests.get(url, impersonate="safari", timeout=4)
         except RequestException:
             return None
 
-    names = [key(r) for r in found]
     with ThreadPoolExecutor(max(len(found), 1)) as pool:
         pages = list(pool.map(fetched, found))
     for result, name, page in zip(found, names, pages):
@@ -147,24 +161,66 @@ def tell_apart(found):
             continue
         # KEPT, SO READING A RESULT RIGHT AFTER THE SEARCH DOES NOT FETCH IT AGAIN.
         result["fetched"] = page
-        result["address"] = leads_to(result["href"], page) or result.get("address")
         title, listed = own_title(page.text), words_of(name)
         # A TITLE HOLDING ALL OF GOOGLE'S AND MORE, LIKE "DISC EDITION - 1TB", SAYS MORE, AS DOES ANY REAL ONE WHEN RESULTS SHARE A TITLE; "REDDIT" SAYS LESS.
         if title and (listed < words_of(title) or names.count(name) > 1 and listed & words_of(title)):
             result["title"] = title
 
 
-def leads_to(href, page):
-    """Where a Google result's link sends a browser, which opened as is shows "Verifying your request" before the page."""
-    if not href.startswith("https://www.google.com/goto"):
-        return None
-    # GOOGLE'S OWN REDIRECT, NOT WHERE THE FETCH ENDED: AMAZON BOUNCED A BOT FROM THE SONY STORE TO A SEARCH PAGE.
-    for hop in getattr(page, "history", None) or []:
-        if str(getattr(hop, "url", "")).startswith("https://www.google.com/"):
-            target = (getattr(hop, "headers", None) or {}).get("location") or ""
-            if target.startswith(("https://", "http://")) and not target.startswith("https://www.google.com/"):
-                return target
-    return None
+def followed(hrefs, wait=8):
+    """Where Google results' links lead, by address, found by following them at once in the Chrome nobody sees: it passes the
+    check a plain fetch gets instead of the page, and a link a plain fetch has asked for no longer leads anywhere."""
+    chrome = next((path for path in CHROMES if Path(path).exists()), None)
+    if not chrome or not hrefs:
+        return {}
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    api, found = f"http://127.0.0.1:{port}/json", {}
+    with one_chrome:
+        try:
+            browser = subprocess.Popen([chrome, "--headless=new", "--disable-gpu", "--mute-audio", "--no-first-run",
+                                        "--no-default-browser-check", f"--user-data-dir={paths.HOME / 'search-chrome'}",
+                                        f"--user-agent={AGENT}", f"--remote-debugging-port={port}", "about:blank"],
+                                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            return {}
+        try:
+            ends, tabs = time.monotonic() + wait, {}
+            while time.monotonic() < ends and len(found) < len(hrefs):
+                time.sleep(0.25)
+                try:
+                    # ONE TAB PER LINK, OPENED ONCE CHROME ANSWERS; ITS DEBUGGING PORT SAYS WHICH ADDRESS EACH TAB IS ON,
+                    # WHICH THE PAGE ITSELF MAY NOT SAY, AS IMDB'S DID NOT.
+                    for href in hrefs:
+                        if href not in tabs:
+                            tabs[href] = httpx.put(f"{api}/new?{href}", timeout=2).json()["id"]
+                    open_now = {tab["id"]: tab.get("url", "") for tab in httpx.get(api, timeout=2).json()}
+                except (httpx.HTTPError, ValueError, KeyError):
+                    continue
+                for href, tab in tabs.items():
+                    url = open_now.get(tab, "")
+                    if href not in found and url.startswith(("https://", "http://")) and "google." not in (httpx.URL(url).host or ""):
+                        found[href] = url
+                        try:
+                            httpx.get(f"{api}/close/{tab}", timeout=2)
+                        except httpx.HTTPError:
+                            pass
+            return found
+        finally:
+            browser.terminate()
+            try:
+                browser.wait(5)
+            except subprocess.TimeoutExpired:
+                browser.kill()
+
+
+def address_of(result):
+    """The address a result opens at: the page itself, never Google's /goto step, which shows "Verifying your request" first."""
+    if not result.get("address") and result["href"].startswith(GOTO):
+        # A PLAIN FETCH OF THE LINK, AT SEARCH TIME, OFTEN GOT GOOGLE'S CHECK INSTEAD OF A REDIRECT; THE IMDB PAGE OPENED BEHIND IT.
+        result["address"] = followed([result["href"]]).get(result["href"])
+    return result.get("address") or result["href"]
 
 
 def words_of(text):
@@ -218,11 +274,15 @@ def read_result(number: Annotated[int, "the result's number from web_search"]):
         return "There are no search results yet; call web_search first."
     if not 1 <= number <= len(results):
         return f"There are only {len(results)} results; pick one from 1 to {len(results)}."
-    url = results[number - 1]["href"]
+    kept = results[number - 1].pop("fetched", None)
+    # WHAT THE SEARCH FETCHED IS ONLY THE PAGE WHEN IT GOT THERE; GOOGLE OFTEN ANSWERS ITS OWN LINK WITH "VERIFYING YOUR REQUEST".
+    if kept is not None and "google." in (httpx.URL(str(kept.url)).host or ""):
+        kept = None
+    url = address_of(results[number - 1])
     # SHOPS TURN AWAY A PLAIN CLIENT; AMAZON LETS SAFARI'S LOOK THROUGH AND BLOCKS CHROME'S, SO SAFARI GOES FIRST.
     for browser in ("safari", "chrome"):
         try:
-            page = results[number - 1].pop("fetched", None) or requests.get(url, impersonate=browser, timeout=15)
+            page, kept = kept or requests.get(url, impersonate=browser, timeout=15), None
         except RequestException as error:
             page, failure = None, error
             continue
@@ -240,7 +300,9 @@ def read_result(number: Annotated[int, "the result's number from web_search"]):
     last_read = url
     # GOOGLE LISTED THE TELUGU AND TAMIL VIDEOS UNDER ONE CAST LINE; ONLY THE PAGE'S OWN TITLE SAID WHICH ONE IT WAS.
     title = own_title(page.text) or results[number - 1].get("title", "")
-    results[number - 1].update(address=url, title=title)
+    results[number - 1].update(title=title)
+    if "google." not in (httpx.URL(url).host or ""):
+        results[number - 1]["address"] = url
     price = stated_price(page.text)
     heading = f"{title} — {url}" + (f"\nThe page's own price: {price}" if price else "")
     return f"{heading}\n\n{text[:LONGEST]}"
