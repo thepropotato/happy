@@ -1,3 +1,7 @@
+**New in 1.3.1**
+
+- A page Happy opens from Google's results goes straight to the page, without Google's "Verifying your request" screen first.
+
 **New in 1.3.0**
 
 - Happy understands voice notes you send in his WhatsApp group. His answer starts with the words he heard, so a misheard word is easy to spot.
