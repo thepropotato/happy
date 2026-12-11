@@ -178,3 +178,22 @@ def test_other_engines_links_are_never_followed(monkeypatch):
     monkeypatch.setattr(web, "followed", lambda hrefs, wait=4: (_ for _ in ()).throw(AssertionError("followed")))
     _, opened = opening(monkeypatch, "1", "open the kantara trailer", [KANNADA])
     assert opened == [KANNADA["href"]]
+
+
+def test_a_windows_google_link_opens_the_page_it_leads_to(monkeypatch):
+    # ON WINDOWS GOOGLE GAVE /go/v1/... LINKS, AND EACH OPENED AS A GOOGLE SEARCH FOR ITS OWN PATH.
+    page = '<div><a href="\n/go/v1/ASx7vl484x"><h3>lofi hip hop radio</h3></a><cite>https://www.youtube.com</cite></div>'
+    _, found = web.google_page(page)
+    step = found[0]["href"]
+    assert step == "https://www.google.com/go/v1/ASx7vl484x" and web.google_step(step)
+    video = "https://www.youtube.com/watch?v=jfKfPfyJRdk"
+    monkeypatch.setattr(web, "followed", lambda hrefs, wait=4: {step: video} if step in hrefs else {})
+    _, opened = opening(monkeypatch, "1", "open the lofi stream", found)
+    assert opened == [video]
+
+
+def test_only_googles_own_steps_are_followed():
+    assert web.google_step("https://www.google.com/goto?url=CAES")
+    assert web.google_step("https://www.google.co.in/url?q=https://imdb.com")
+    assert not web.google_step("https://www.youtube.com/watch?v=go")
+    assert not web.google_step("https://www.google.com/maps/place/x")

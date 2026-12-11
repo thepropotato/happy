@@ -6,6 +6,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 from pathlib import Path
 from typing import Annotated
 
@@ -26,6 +27,12 @@ one_chrome = threading.Lock()
 LONGEST = 6000
 # GOOGLE'S OWN LINK TO A RESULT, WHICH OPENED AS IS SHOWS "VERIFYING YOUR REQUEST" BEFORE THE PAGE.
 GOTO = "https://www.google.com/goto"
+# WINDOWS GOT /go/v1/... LINKS INSTEAD OF /goto, AND OLDER PAGES /url?q=...; ALL OF THEM ARE GOOGLE'S STEP BEFORE THE PAGE.
+STEPS = re.compile(r"https://(?:www\.)?google\.[a-z.]+/(?:goto\b|go/|url\?)")
+
+
+def google_step(href):
+    return bool(STEPS.match(href or ""))
 results = []
 searched_at = 0.0
 last_read = ""
@@ -67,7 +74,8 @@ def google_page(page):
             continue
         href = link[0].get("href")
         # GOOGLE'S OWN /goto ADDRESS; THE REAL ONE IS NOWHERE ON THE PAGE, SO address_of FOLLOWS IT.
-        href = "https://www.google.com" + href if href.startswith("/") else href
+        # ON WINDOWS A RELATIVE /go/v1/... LINK STAYED RELATIVE AND OPENED AS A GOOGLE SEARCH FOR ITS OWN PATH.
+        href = urllib.parse.urljoin("https://www.google.com/search", href.strip())
         block, body, host = link[0], "", ""
         while block.getparent() is not None and not body:
             block = block.getparent()
@@ -140,13 +148,13 @@ def tell_apart(found):
     # ONCE, SO ONLY RESULTS SHARING A TITLE, LIKE THE TELUGU AND TAMIL VIDEOS, ARE FOLLOWED NOW TO TELL THEM APART. THE REST
     # ARE FOLLOWED ONE AT A TIME, WHEN OPENED OR READ.
     names = [key(r) for r in found]
-    twins = [r["href"] for r, name in zip(found, names) if r["href"].startswith(GOTO) and not r.get("address") and names.count(name) > 1]
+    twins = [r["href"] for r, name in zip(found, names) if google_step(r["href"]) and not r.get("address") and names.count(name) > 1]
     leads = followed(twins[:4], wait=4)
     for result in found:
         result["address"] = leads.get(result["href"]) or result.get("address")
 
     def fetched(result):
-        url = result.get("address") or ("" if result["href"].startswith(GOTO) else result["href"])
+        url = result.get("address") or ("" if google_step(result["href"]) else result["href"])
         if not url:
             return None
         try:
@@ -217,7 +225,7 @@ def followed(hrefs, wait=4):
 
 def address_of(result):
     """The address a result opens at: the page itself, never Google's /goto step, which shows "Verifying your request" first."""
-    if not result.get("address") and result["href"].startswith(GOTO):
+    if not result.get("address") and google_step(result["href"]):
         # A PLAIN FETCH OF THE LINK, AT SEARCH TIME, OFTEN GOT GOOGLE'S CHECK INSTEAD OF A REDIRECT; THE IMDB PAGE OPENED BEHIND IT.
         result["address"] = followed([result["href"]]).get(result["href"])
     return result.get("address") or result["href"]
