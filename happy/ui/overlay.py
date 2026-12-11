@@ -42,6 +42,29 @@ def smile_size(cfg):
     return round(SMILE_SIZE[0] * scale), round(SMILE_SIZE[1] * scale)
 
 
+def clear_area(screen):
+    """Where the smile sits unhidden: on Windows what the taskbar leaves, wherever it is docked, even while it is
+    hidden away; on the Mac the whole screen, as the Dock keeps to the middle of its edge and the corner stays clear."""
+    if sys.platform == "darwin":
+        return screen.geometry()
+    area = screen.availableGeometry()
+    if sys.platform != "win32" or screen != QGuiApplication.primaryScreen():
+        return area
+    try:
+        from happy.system import windows
+
+        found = windows.taskbar()
+    except Exception:
+        found = None
+    if not found or not found[2] or area != screen.geometry():
+        return area
+    # A TASKBAR THAT HIDES ITSELF LEAVES THE WHOLE SCREEN FREE, AND THEN SLID UP OVER THE SMILE WHENEVER IT CAME BACK.
+    edge, thick, _ = found
+    thick = round(thick / screen.devicePixelRatio())
+    return {"bottom": area.adjusted(0, 0, 0, -thick), "top": area.adjusted(0, thick, 0, 0),
+            "left": area.adjusted(thick, 0, 0, 0), "right": area.adjusted(0, 0, -thick, 0)}.get(edge, area)
+
+
 def native():
     return sys.platform == "darwin" and QGuiApplication.platformName() == "cocoa"
 
@@ -374,6 +397,12 @@ class Face(QObject):
         self.menu_popup = MenuPopup(self)
         self.tray = self.make_tray()
         self.place_mascot()
+        self.clear_areas = [clear_area(screen) for screen in QGuiApplication.screens()]
+        if sys.platform != "darwin":
+            # WINDOWS LETS THE TASKBAR SIT ON ANY EDGE AT ANY SIZE, AND IT COVERED THE SMILE IN THE CORNER.
+            self.taskbar = QTimer(self)
+            self.taskbar.timeout.connect(self.watch_taskbar)
+            self.taskbar.start(1500)
         self.hovering = False
         self.pointer = QTimer(self)
         self.pointer.timeout.connect(self.watch_pointer)
@@ -540,7 +569,7 @@ class Face(QObject):
         if Config().get("face.x") is None:
             self.place_mascot()
             return
-        screen = (QGuiApplication.screenAt(middle) or QGuiApplication.primaryScreen()).geometry()
+        screen = clear_area(QGuiApplication.screenAt(middle) or QGuiApplication.primaryScreen())
         x = min(max(middle.x() - wide // 2, screen.left()), screen.right() - wide)
         y = min(max(middle.y() - tall // 2, screen.top()), screen.bottom() - tall)
         self.mascot.move(x, y)
@@ -552,23 +581,51 @@ class Face(QObject):
             self.updates.check_now()
         self.open_settings()
 
-    def place_mascot(self):
-        screen = QGuiApplication.primaryScreen().availableGeometry()
-        x, y = self.cfg.get("face.x"), self.cfg.get("face.y")
+    def place_mascot(self, cfg=None):
+        cfg = cfg or self.cfg
+        x, y = cfg.get("face.x"), cfg.get("face.y")
         whole = QGuiApplication.primaryScreen().geometry()
         if x is None or y is None or not whole.adjusted(-40, -40, 40, 40).contains(QPoint(int(x), int(y))):
             # THE SAME GAP TO THE SMILE ITSELF FROM THE RIGHT EDGE AND THE BOTTOM; THE CORNER IS CLEAR OF THE DOCK.
+            area = clear_area(QGuiApplication.primaryScreen())
             wide, tall = self.mascot.width(), self.mascot.height()
             scale = wide / SMILE_SIZE[0]
-            x = whole.x() + whole.width() - CORNER - (wide - round(SMILE_INSET[0] * scale))
-            y = whole.y() + whole.height() - CORNER - (tall - round(SMILE_INSET[1] * scale))
+            x = area.x() + area.width() - CORNER - (wide - round(SMILE_INSET[0] * scale))
+            y = area.y() + area.height() - CORNER - (tall - round(SMILE_INSET[1] * scale))
         self.mascot.move(int(x), int(y))
+        self.keep_clear()
+
+    def keep_clear(self):
+        """Moves the smile out from under the taskbar, by as little as it takes. Where it was put is kept, so it goes
+        back there when the taskbar moves away again."""
+        if sys.platform == "darwin":
+            return
+        frame = self.mascot.geometry()
+        screen = QGuiApplication.screenAt(frame.center()) or QGuiApplication.primaryScreen()
+        area = clear_area(screen)
+        scale = frame.width() / SMILE_SIZE[0]
+        side, low = round(SMILE_INSET[0] * scale), round(SMILE_INSET[1] * scale)
+        seen = frame.adjusted(side, low, -side, -low)
+        dx = max(area.left() - seen.left(), 0) or min(area.right() - seen.right(), 0)
+        dy = max(area.top() - seen.top(), 0) or min(area.bottom() - seen.bottom(), 0)
+        if dx or dy:
+            self.mascot.move(frame.x() + dx, frame.y() + dy)
+
+    def watch_taskbar(self):
+        """The taskbar moved, grew, or was set to hide: the smile is placed again for where the screen is now clear."""
+        now = [clear_area(screen) for screen in QGuiApplication.screens()]
+        if now == self.clear_areas:
+            return
+        self.clear_areas = now
+        # FROM WHERE IT WAS PUT, NOT WHERE IT WAS NUDGED TO, SO IT GOES BACK WHEN THE TASKBAR DOES.
+        self.place_mascot(Config())
 
     def remember_place(self):
         cfg = Config()
         cfg.set("face.x", self.mascot.x())
         cfg.set("face.y", self.mascot.y())
         cfg.save()
+        self.keep_clear()
 
     def show(self):
         if not self.smile_wanted():
