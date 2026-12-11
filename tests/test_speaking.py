@@ -148,6 +148,52 @@ def test_the_wake_chime_is_not_happy_talking(spoken):
     assert True not in talking, talking
 
 
+class SlowCard(FakeCard):
+    """A sound card that takes a moment to start, as Windows' did when the speaker had gone quiet."""
+
+    def start(self):
+        self.running = True
+        threading.Thread(target=lambda: (time.sleep(0.6), self.pump()), daemon=True).start()
+
+
+def test_a_chime_played_late_is_still_not_happy_talking(monkeypatch):
+    # ON WINDOWS THE CHIME CAME OUT LATE AND COUNTED AS TALKING, WHICH DEAFENED THE MICROPHONE MID-REQUEST.
+    monkeypatch.setattr(voice.sd, "OutputStream", SlowCard)
+    talking = []
+    speaker = voice.Speaker("alba", on_speaking=talking.append)
+    speaker.rate = 24000
+    threading.Thread(target=speaker.housekeep, daemon=True).start()
+    speaker.blip()
+    time.sleep(1.4)
+    assert not speaker.audio and speaker.last_sound > 0
+    assert True not in talking, talking
+
+
+class DeadCard(FakeCard):
+    """The first card opened goes silent at once, as a stream did when the sound devices were reloaded under it."""
+
+    opened = 0
+
+    def start(self):
+        DeadCard.opened += 1
+        if DeadCard.opened > 1:
+            super().start()
+
+
+def test_a_speaker_that_stops_asking_for_sound_is_opened_again(monkeypatch):
+    monkeypatch.setattr(voice.sd, "OutputStream", DeadCard)
+    talking = []
+    speaker = voice.Speaker("alba", on_speaking=talking.append)
+    speaker.rate = 24000
+    threading.Thread(target=speaker.housekeep, daemon=True).start()
+    speaker.blip()
+    deadline = time.monotonic() + 4
+    while speaker.audio and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert DeadCard.opened == 2 and not speaker.audio
+    assert True not in talking, talking
+
+
 def test_quote_marks_and_stretched_letters_are_not_handed_to_the_voice():
     from happy.speech.spoken_text import speakable
 

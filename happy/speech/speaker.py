@@ -51,6 +51,10 @@ def pieces(text):
     return joined or [text]
 
 
+class Chime(np.ndarray):
+    """The wake chime's samples, still known as the chime in every piece the speaker cuts from them."""
+
+
 def chime(rate, rising=True):
     """A short soft two-note blip, so a wake-up is heard as well as seen."""
     notes = (660, 990) if rising else (880, 587)
@@ -59,7 +63,7 @@ def chime(rate, rising=True):
         t = np.arange(int(rate * 0.07)) / rate
         envelope = np.sin(np.pi * t / t[-1]) ** 2
         parts.append(0.12 * envelope * np.sin(2 * np.pi * freq * t))
-    return np.concatenate(parts).astype(np.float32)
+    return np.concatenate(parts).astype(np.float32).view(Chime)
 
 
 def reload_devices():
@@ -86,7 +90,9 @@ class Speaker:
         self.stream = None
         self.last_sound = 0.0
         self.speaking = False
-        self.chime_until = 0.0
+        self.last_speech = 0.0
+        self.last_called = 0.0
+        self.stream_lock = threading.RLock()
         self.recent = collections.deque(maxlen=4)
         self.lines = {}
         self.made = {}
@@ -173,9 +179,7 @@ class Speaker:
         # THE MICROPHONE OPENS SECONDS BEFORE THE VOICE HAS LOADED, AND A WAKE-UP THEN IS STILL SHOWN ON THE FACE.
         if self.rate is None:
             return
-        sound = chime(self.rate, rising)
-        self.chime_until = time.monotonic() + len(sound) / self.rate + 0.2
-        self.play(sound)
+        self.play(chime(self.rate, rising))
 
     def pause(self):
         """Goes quiet mid-word, keeping the place; what was still to come keeps being made."""
@@ -219,6 +223,10 @@ class Speaker:
             self.hold, self.playing, self.ramp = "playing", None, None
             self.started = None
         return unheard
+
+    def speech_waiting(self):
+        with self.audio_lock:
+            return bool(len(self.output)) or any(not isinstance(samples, Chime) for _, samples in self.audio)
 
     def idle(self):
         with self.audio_lock:
@@ -277,6 +285,11 @@ class Speaker:
         self.ensure_stream()
 
     def ensure_stream(self):
+        # THE VOICE, THE CHIME AND THE WATCH ON A DEAD STREAM CAN EACH ASK FOR IT AT ONCE; ONLY ONE STREAM IS OPENED.
+        with self.stream_lock:
+            self.open_stream()
+
+    def open_stream(self):
         if self.stream is not None:
             return
         self.follow_output()
@@ -284,11 +297,22 @@ class Speaker:
         try:
             self.stream = sd.OutputStream(samplerate=self.rate, channels=1, dtype="float32",
                                           blocksize=int(self.rate * 0.03), callback=self.fill, device=index)
+            self.last_called = time.monotonic()
             self.stream.start()
             log.info("speaking through %s", sd.query_devices(index, "output")["name"])
         except Exception:
             log.exception("no speaker to play through")
             self.stream = None
+
+    def drop_stream(self):
+        """Lets the speaker go; it opens again when there is something to play."""
+        stream, self.stream = self.stream, None
+        if stream is not None:
+            try:
+                stream.stop()
+                stream.close()
+            except Exception:
+                pass
 
     def named_output(self):
         """The speaker picked in settings, learning the devices again if it was plugged in since; None means the system's."""
@@ -319,7 +343,8 @@ class Speaker:
             self.refresh_devices()
 
     def fill(self, out, frames, timing, status):
-        written = 0
+        self.last_called = time.monotonic()
+        written, spoke = 0, False
         with self.audio_lock:
             while written < frames and (self.audio or len(self.output)) and self.hold != "paused":
                 if len(self.output):
@@ -327,6 +352,7 @@ class Speaker:
                     out[written:written + take, 0] = self.output[:take]
                     self.output = self.output[take:]
                     written += take
+                    spoke = True
                     continue
                 line, head = self.audio[0]
                 if head is None:
@@ -360,6 +386,7 @@ class Speaker:
                 take = min(frames - written, len(head))
                 out[written:written + take, 0] = head[:take]
                 written += take
+                spoke = spoke or not isinstance(head, Chime)
                 if take == len(head):
                     self.audio.popleft()
                 else:
@@ -381,6 +408,8 @@ class Speaker:
         out[written:, 0] = 0
         if written:
             self.last_sound = time.monotonic()
+        if spoke:
+            self.last_speech = self.last_sound
         self.on_level(float(np.sqrt(np.mean(out[:, 0] ** 2))) if written else 0.0)
 
     def ready(self, line, speed):
@@ -416,13 +445,18 @@ class Speaker:
         while True:
             time.sleep(0.05)
             now = time.monotonic()
-            talking = self.busy > 0 or (not self.idle() or now - self.last_sound < 0.15) and now > self.chime_until
+            # THE CHIME IS NOT TALKING. TIMED FROM WHEN IT WAS ASKED FOR, A SPEAKER THAT TOOK A MOMENT TO OPEN, AS ON WINDOWS,
+            # PLAYED IT LATE ENOUGH TO COUNT, WHICH DEAFENED THE MICROPHONE AND LOST THE REQUEST BEING SAID.
+            talking = self.busy > 0 or self.speech_waiting() or now - self.last_speech < 0.15
             if talking != self.speaking:
                 self.speaking = talking
                 self.on_speaking(talking)
+            if self.stream is not None and not self.idle() and now - self.last_called > 1.0:
+                # THE SOUND DEVICES WERE RELOADED UNDER IT ON WINDOWS, AND WITH THE CHIME STILL QUEUED IT STAYED "TALKING",
+                # AND SO DEAF, UNTIL HAPPY WAS RESTARTED.
+                log.warning("the speaker stopped asking for sound; opening it again")
+                self.drop_stream()
+            if self.stream is None and not self.idle():
+                self.ensure_stream()
             if self.stream is not None and self.idle() and now - self.last_sound > 2.0:
-                try:
-                    self.stream.stop()
-                    self.stream.close()
-                finally:
-                    self.stream = None
+                self.drop_stream()

@@ -234,6 +234,9 @@ class Happy:
         with self.sound_lock:
             if self.listener:
                 self.listener.close_mic()
+            # A STREAM LEFT OPEN ACROSS THE RELOAD DIES WITHOUT A WORD; THE SPEAKER OPENS A NEW ONE WHEN IT NEXT PLAYS.
+            if self.speaker:
+                self.speaker.drop_stream()
             sd._terminate()
             sd._initialize()
             if self.listener:
