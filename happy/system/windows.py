@@ -84,7 +84,9 @@ def press(combo):
         if part in VK:
             codes.append(VK[part])
         elif len(part) == 1:
-            codes.append(ctypes.windll.user32.VkKeyScanW(ord(part)) & 0xFF)
+            # PYNPUT, LOADED FOR THE TALK KEY, MAKES THE SHARED VkKeyScanW TAKE A CHARACTER, AND A NUMBER THEN FAILED EVERY
+            # SHORTCUT WITH A LETTER IN IT, LIKE CTRL+W; A WCHAR IS TAKEN EITHER WAY.
+            codes.append(ctypes.windll.user32.VkKeyScanW(ctypes.c_wchar(part)) & 0xFF)
         else:
             raise Failed(f"unknown key {part}")
     for code in codes:
@@ -92,6 +94,29 @@ def press(combo):
     for code in reversed(codes):
         tap(code, up=True)
         time.sleep(0.01)
+
+
+class APPBARDATA(ctypes.Structure):
+    _fields_ = [("cbSize", ctypes.c_uint32), ("hWnd", ctypes.c_void_p), ("uCallbackMessage", ctypes.c_uint32),
+                ("uEdge", ctypes.c_uint32), ("rc", ctypes.c_long * 4), ("lParam", ctypes.c_ssize_t)]
+
+
+EDGES = {0: "left", 1: "top", 2: "right", 3: "bottom"}
+
+
+def taskbar():
+    """The edge the taskbar is docked on, how thick it is in pixels, and whether it hides itself; None if unknown."""
+    data = APPBARDATA()
+    data.cbSize = ctypes.sizeof(APPBARDATA)
+    shell = ctypes.windll.shell32
+    shell.SHAppBarMessage.restype = ctypes.c_size_t
+    # ABM_GETTASKBARPOS, THEN ABM_GETSTATE, WHOSE FIRST BIT IS "HIDES ITSELF".
+    if not shell.SHAppBarMessage(5, ctypes.byref(data)):
+        return None
+    left, top, right, bottom = data.rc
+    edge = EDGES.get(data.uEdge)
+    hides = bool(shell.SHAppBarMessage(4, ctypes.byref(data)) & 1)
+    return edge, (right - left) if edge in ("left", "right") else (bottom - top), hides
 
 
 def paste(text):
