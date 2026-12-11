@@ -1,3 +1,7 @@
+**New in 1.3.3**
+
+- A page Happy opens from Google's results now really goes straight to the page, without Google's "Verifying your request" screen first, and searches are quicker.
+
 **New in 1.3.2**
 
 - On Windows 11, setting Happy up for the first time no longer stops at "Installing Happy's Python packages". If you saw that, install 1.3.2, or open Happy from the Start menu.
