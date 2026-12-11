@@ -16,6 +16,10 @@ DefaultDirName={localappdata}\Programs\Happy
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
+; INNO SETUP 6.7 TURNED WINDOWS' REDIRECTIONGUARD ON FOR SETUP AND EVERYTHING IT STARTS, "OPEN HAPPY" INCLUDED, AND A PER-USER
+; INSTALL CANNOT OPT ITS [Run] ENTRY OUT. UV REACHES ITS PYTHON THROUGH A JUNCTION IT MADE, WHICH THE GUARD THEN REFUSED WITH
+; OS ERROR 448, SO EVERY FIRST SETUP FAILED. THE GUARD STOPS JUNCTIONS PLANTED IN SHARED FOLDERS; HAPPY ONLY WRITES TO THE USER'S OWN.
+RedirectionGuard=no
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\..\dist
 OutputBaseFilename=Happy-Setup
@@ -69,6 +73,35 @@ begin
     + '-Force -ErrorAction SilentlyContinue }';
   Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
     '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "' + Script + '"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+function SetupTestAsked(): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/RUNSETUPTEST') = 0 then
+      Result := True;
+end;
+
+{ THE WINDOWS BUILD'S CHECK RUNS SETUP AS A CHILD OF THIS INSTALLER, AS "OPEN HAPPY" DOES, SO IT INHERITS WHAT THAT INHERITS:
+  RUN FROM THE BUILD'S OWN SHELL INSTEAD, SETUP PASSED WHILE EVERY REAL FIRST SETUP FAILED. }
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Code: Integer;
+  Home: String;
+begin
+  if (CurStep = ssPostInstall) and SetupTestAsked() then
+  begin
+    Home := HappyHome();
+    ForceDirectories(Home);
+    if not Exec(ExpandConstant('{cmd}'), '/d /c ""' + ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe') +
+        '" -NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\launch.ps1') + '" -Work > "' + Home +
+        '\setup-test.log" 2>&1"', '', SW_HIDE, ewWaitUntilTerminated, Code) then
+      Code := -1;
+    SaveStringToFile(Home + '\setup-test.exit', IntToStr(Code), False);
+  end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

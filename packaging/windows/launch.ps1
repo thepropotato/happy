@@ -48,6 +48,7 @@ function Show-Setup($fresh) {
     $script:pending = ""
     $script:worker = $null
     $script:ok = $false
+    $script:saved = $false
     # WHERE EACH STEP STARTS, SO THE BAR CAN CREEP TOWARDS THE NEXT ONE WHILE A LONG STEP SAYS NOTHING.
     $script:milestones = @(1, 2, 5, 10, 14, 50, 86, 96, 100)
     $font = "Segoe UI"
@@ -126,6 +127,7 @@ function Show-Setup($fresh) {
         $status.ForeColor = [System.Drawing.Color]::FromArgb(90, 90, 90)
         $status.SetBounds(104, 54, 372, 20)
         foreach ($button in @($quit, $details, $retry)) { $button.Visible = $false }
+        $script:saved = $false
         Set-Content -Path $script:out -Value "" -Encoding ASCII
         # CMD WRITES THE FILE, SO NOTHING HERE TURNS STDERR INTO AN ERROR, AND THIS WINDOW NEVER WAITS ON A PIPE.
         $info = New-Object System.Diagnostics.ProcessStartInfo
@@ -135,6 +137,12 @@ function Show-Setup($fresh) {
         $info.CreateNoWindow = $true
         $script:worker = [System.Diagnostics.Process]::Start($info)
         $timer.Start()
+    }
+
+    # EACH ATTEMPT GOES INTO install.log AS IT ENDS: KEPT FOR "SHOW DETAILS", WHICH HAD OPENED AN EMPTY FILE, AND NEVER LOST
+    # TO THE NEXT "TRY AGAIN", WHICH STARTS THE PROGRESS FILE OVER.
+    $save = {
+        if (-not $script:saved -and (Test-Path $script:out)) { Get-Content $script:out | Add-Content $log; $script:saved = $true }
     }
 
     $readNew = {
@@ -173,6 +181,7 @@ function Show-Setup($fresh) {
         if ($script:worker -and $script:worker.HasExited) {
             $timer.Stop()
             & $readNew
+            & $save
             if ($script:worker.ExitCode -eq 0) {
                 $script:ok = $true
                 $bar.Value = 1000
@@ -203,15 +212,15 @@ function Show-Setup($fresh) {
         if ($script:worker -and -not $script:worker.HasExited) {
             Start-Process "$env:SystemRoot\System32\taskkill.exe" -ArgumentList "/T", "/F", "/PID", $script:worker.Id -WindowStyle Hidden -Wait
         }
-        if (Test-Path $script:out) { Get-Content $script:out | Add-Content $log }
+        & $save
     })
     [void]$form.ShowDialog()
     return $script:ok
 }
 
-function Trouble($what) {
+function Trouble($what, $details = "$base\happy.log") {
     Add-Type -AssemblyName System.Windows.Forms
-    [System.Windows.Forms.MessageBox]::Show("$what The details are in $base\happy.log.", "Happy couldn't start", "OK", "Error") | Out-Null
+    [System.Windows.Forms.MessageBox]::Show("$what The details are in $details.", "Happy couldn't start", "OK", "Error") | Out-Null
     exit 1
 }
 
@@ -222,7 +231,7 @@ if ($installed -ne $version -or -not (Test-Path $pythonw)) {
     if (-not (Show-Setup ($first.Count -gt 0))) { exit 1 }
 }
 
-if (-not (Test-Path $pythonw)) { Remove-Item -Force -ErrorAction SilentlyContinue $stamp; Trouble "Its Python environment is missing; open Happy again to set it up." }
+if (-not (Test-Path $pythonw)) { Remove-Item -Force -ErrorAction SilentlyContinue $stamp; Trouble "Its Python environment is missing; open Happy again to set it up." $log }
 # WHERE HAPPY IS INSTALLED, SO HE CAN RUN A NEWER INSTALLER WHEN AN UPDATE COMES.
 $env:HAPPY_INSTALLED = $PSScriptRoot
 # HAPPY REFUSES A SECOND COPY OF ITSELF, SO OPENING THE SHORTCUT AGAIN WHILE IT RUNS IS HARMLESS.

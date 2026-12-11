@@ -28,22 +28,31 @@ jobs:
       - name: Build the installer
         shell: pwsh
         run: |
+          # PINNED: A NEW INNO SETUP CHANGED ITS DEFAULTS UNSEEN ONCE, AND EVERY FIRST SETUP ON WINDOWS 11 BROKE.
+          $inno = "6.7.1"
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
-          & $iscc "/DAppVersion=$env:HAPPY_VERSION" packaging\windows\happy.iss
+          $have = if (Test-Path $iscc) { (Get-Item $iscc).VersionInfo.ProductVersion } else { "" }
+          if ("$have" -notlike "$inno*") { choco install innosetup --version=$inno -y --no-progress --allow-downgrade --force }
+          $built = & $iscc "/DAppVersion=$env:HAPPY_VERSION" packaging\windows\happy.iss 2>&1 | ForEach-Object { "$_" }
+          $built
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not ($built -match "Compiler engine version: Inno Setup $([regex]::Escape($inno))$")) { throw "The installer was not built with Inno Setup $inno" }
 
-      - name: Install it and run setup, as a person would
+      - name: Install it and let the installer run setup, as "Open Happy" does
         shell: pwsh
         run: |
+          # A PC WITHOUT PYTHON GETS UV'S OWN, REACHED THROUGH A JUNCTION; THE RUNNER'S PYTHONS WOULD HIDE A REFUSED ONE.
+          $env:UV_PYTHON_PREFERENCE = "only-managed"
           $setup = Get-Item dist\Happy-Setup.exe
-          Start-Process $setup.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
+          Start-Process $setup.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RUNSETUPTEST" -Wait
           $installed = Join-Path $env:LOCALAPPDATA "Programs\Happy"
           if (-not (Test-Path "$installed\launch.ps1")) { throw "The installer did not put Happy in $installed" }
-          $env:HAPPY_NO_START = "1"
-          Copy-Item "$installed\app" "$env:RUNNER_TEMP\happy-check" -Recurse
-          powershell -NoProfile -ExecutionPolicy Bypass -File "$env:RUNNER_TEMP\happy-check\setup.ps1"
-          & "$env:RUNNER_TEMP\happy-check\.venv\Scripts\python.exe" -c "import happy.cli, happy.app; print('Happy imports on Windows')"
+          $data = Join-Path $env:USERPROFILE ".happy"
+          Get-Content "$data\setup-test.log" -ErrorAction SilentlyContinue
+          $code = "$(Get-Content "$data\setup-test.exit" -ErrorAction SilentlyContinue)".Trim()
+          if ($code -ne "0") { throw "Setup, run by the installer, failed with exit code '$code'" }
+          if ("$(Get-Content "$data\app\.app-version")".Trim() -ne $env:HAPPY_VERSION) { throw "Setup finished without marking Happy $env:HAPPY_VERSION ready" }
+          & "$data\app\.venv\Scripts\python.exe" -c "import happy.cli, happy.app; print('Happy imports on Windows')"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - uses: actions/upload-artifact@v4

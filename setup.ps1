@@ -39,9 +39,23 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
 }
 
 Step 14 "Installing Happy's Python packages (the longest part)"
-uv sync --quiet
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "::error Installing Happy's Python packages failed. Check the internet connection and try again."
+# UV'S OWN REASON IS WHAT THE WINDOW SHOWS: "CHECK THE INTERNET CONNECTION" HID A WINDOWS REFUSAL (OS ERROR 448) FROM EVERYONE.
+$ErrorActionPreference = "Continue"
+$said = @(uv sync --quiet 2>&1 | ForEach-Object { "$_" })
+$synced = $LASTEXITCODE
+$ErrorActionPreference = "Stop"
+$said | ForEach-Object { Write-Host $_ }
+if ($synced -ne 0) {
+    $why = $said | Select-String -Pattern '(?:error|cause):\s*(.+)$' | Select-Object -Last 1
+    if ($said -match 'os error 448|untrusted mount point') {
+        Write-Host "::error Windows wouldn't let uv reach its Python (os error 448). Close this window and open Happy from the Start menu."
+    } elseif ($why) {
+        $reason = $why.Matches[0].Groups[1].Value.Trim()
+        if ($reason.Length -gt 160) { $reason = $reason.Substring(0, 157) + "..." }
+        Write-Host "::error Installing Happy's Python packages failed: $reason"
+    } else {
+        Write-Host "::error Installing Happy's Python packages failed. Check the internet connection and try again."
+    }
     exit 1
 }
 $bin = "$env:USERPROFILE\.local\bin"
