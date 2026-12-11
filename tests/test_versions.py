@@ -9,8 +9,9 @@ APP = {"title": "Open in the YouTube app", "href": "https://www.youtube.com/app"
 
 
 class Page:
-    def __init__(self, text):
-        self.text = text
+    def __init__(self, text, url="https://www.youtube.com/", history=()):
+        self.text, self.url, self.history = text, url, list(history)
+        self.headers, self.status_code = {}, 200
 
 
 def opening(monkeypatch, where, said, found):
@@ -39,6 +40,43 @@ def test_a_video_google_retitled_is_named_by_its_page(monkeypatch):
     found = [{"title": "OM | Dhanush | Mammootty", "href": "https://www.google.com/goto?url=CAESYw", "host": "36L+ views", "body": "YouTube · Divo Music 3:59"}]
     web.tell_apart(found)
     assert found[0]["title"] == "Veera Veera Lyrical (Telugu) | OM | Dhanush | Mammootty | Sai Pallavi"
+
+
+def test_a_google_result_opens_the_page_it_leads_to(monkeypatch):
+    from curl_cffi import requests
+
+    # OPENED AS IS, GOOGLE'S /goto LINK SHOWED "VERIFYING YOUR REQUEST" BEFORE EVERY PAGE.
+    video, goto = "https://www.youtube.com/watch?v=jfKfPfyJRdk", "https://www.google.com/goto?url=CAESZg"
+    redirect = Page("", goto)
+    redirect.headers = {"location": video}
+    monkeypatch.setattr(requests, "get", lambda url, **kwargs: Page("<title>lofi hip hop radio - YouTube</title>", video, [redirect]))
+    found = [{"title": "lofi hip hop radio", "href": goto, "host": "youtube.com"}]
+    web.tell_apart(found)
+    _, opened = opening(monkeypatch, "1", "open lofi girl", found)
+    assert opened == [video]
+
+
+def test_a_google_result_opens_what_google_linked_not_where_a_bot_was_sent(monkeypatch):
+    from curl_cffi import requests
+
+    store, goto = "https://www.amazon.in/stores/SonyIndia/page/422948BC", "https://www.google.com/goto?url=CAESiw"
+    redirect = Page("", goto)
+    redirect.headers = {"location": store}
+    monkeypatch.setattr(requests, "get", lambda url, **kwargs: Page("<title>Amazon.in</title>", "https://www.amazon.in/s/ref=ams_pages", [redirect]))
+    found = [{"title": "Sony India Store", "href": goto, "host": "amazon.in"}]
+    web.tell_apart(found)
+    assert found[0]["address"] == store
+
+
+def test_other_engines_results_open_their_own_address(monkeypatch):
+    from curl_cffi import requests
+
+    # A LOGIN WALL OR CONSENT PAGE A BOT IS SENT TO IS NOT THE PAGE THEY WANT.
+    monkeypatch.setattr(requests, "get", lambda url, **kwargs: Page("<title>Log in</title>", "https://www.instagram.com/accounts/login/"))
+    found = [{"title": "Virat Kohli", "href": "https://www.instagram.com/virat.kohli/", "host": "instagram.com"}]
+    web.tell_apart(found)
+    _, opened = opening(monkeypatch, "1", "open virat's instagram", found)
+    assert opened == ["https://www.instagram.com/virat.kohli/"]
 
 
 def test_a_consent_page_does_not_rename_a_result(monkeypatch):

@@ -297,7 +297,7 @@ def typed_address(args):
         return f"Error: nothing opened: {where} is not an address. Call web_search to find the page, then open_link with the result's number."
     if not parts.path.strip("/") and not parts.query or SEARCHES & set(urllib.parse.parse_qs(parts.query)):
         return None
-    known = " ".join([said, *(seen.get() or []), *(r.get("href", "") for r in web.results), web.last_read])
+    known = " ".join([said, *(seen.get() or []), *(r.get(key) or "" for r in web.results for key in ("href", "address")), web.last_read])
     # IDS ARE CASE-SENSITIVE, SO "YfHD" IS NOT "yfHD"; PLAIN WORDS MATCH IN ANY CASE.
     whole = set(re.split(r"[^A-Za-z0-9]+", known)) | set(re.split(r"[^a-z0-9]+", known.lower()))
     their = said.lower().replace(" ", "")
@@ -339,7 +339,7 @@ def open_link(where: Annotated[str, "a search result's number, a search result's
         number = int(wanted)
         if not 1 <= number <= len(web.results):
             return f"There is no search result {number} to open."
-        where = web.results[number - 1]["href"]
+        where = web.results[number - 1].get("address") or web.results[number - 1]["href"]
     elif REFERENCE.fullmatch(wanted):
         if not web.last_read:
             return f"Nothing opened: '{where}' names no page. Give the site, or the number of a search result."

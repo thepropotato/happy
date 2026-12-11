@@ -55,3 +55,15 @@ def test_the_first_letters_of_a_real_id_are_turned_away():
     assert check("https://www.youtube.com/watch?v=yfHD", "open the tamil lyric video on youtube", page)
     assert check("https://www.youtube.com/watch?v=yfHDJWWm0LE", "open the tamil lyric video on youtube", page) is None
     assert check("https://www.youtube.com/watch?v=YfHDJWWm0LE", "open the tamil lyric video on youtube", page)
+
+
+def test_where_a_google_result_leads_opens():
+    web.results = [{"href": "https://www.google.com/goto?url=CAESZg", "address": "https://www.youtube.com/watch?v=jfKfPfyJRdk"}]
+    original = tools.said_lately
+    tools.said_lately = lambda: "open that lofi video again"
+    tools.seen.set([])
+    try:
+        assert apps.typed_address({"where": "https://www.youtube.com/watch?v=jfKfPfyJRdk"}) is None
+    finally:
+        tools.said_lately = original
+        web.results = []

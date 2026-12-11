@@ -147,10 +147,24 @@ def tell_apart(found):
             continue
         # KEPT, SO READING A RESULT RIGHT AFTER THE SEARCH DOES NOT FETCH IT AGAIN.
         result["fetched"] = page
+        result["address"] = leads_to(result["href"], page) or result.get("address")
         title, listed = own_title(page.text), words_of(name)
         # A TITLE HOLDING ALL OF GOOGLE'S AND MORE, LIKE "DISC EDITION - 1TB", SAYS MORE, AS DOES ANY REAL ONE WHEN RESULTS SHARE A TITLE; "REDDIT" SAYS LESS.
         if title and (listed < words_of(title) or names.count(name) > 1 and listed & words_of(title)):
             result["title"] = title
+
+
+def leads_to(href, page):
+    """Where a Google result's link sends a browser, which opened as is shows "Verifying your request" before the page."""
+    if not href.startswith("https://www.google.com/goto"):
+        return None
+    # GOOGLE'S OWN REDIRECT, NOT WHERE THE FETCH ENDED: AMAZON BOUNCED A BOT FROM THE SONY STORE TO A SEARCH PAGE.
+    for hop in getattr(page, "history", None) or []:
+        if str(getattr(hop, "url", "")).startswith("https://www.google.com/"):
+            target = (getattr(hop, "headers", None) or {}).get("location") or ""
+            if target.startswith(("https://", "http://")) and not target.startswith("https://www.google.com/"):
+                return target
+    return None
 
 
 def words_of(text):
