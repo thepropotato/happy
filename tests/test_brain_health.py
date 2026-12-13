@@ -52,3 +52,13 @@ def test_anything_else_still_names_the_brain_and_keeps_the_reason():
     told = explain("something odd happened", "openai", OPENAI)
     assert told.state == "failed"
     assert told.text.startswith("OpenAI didn't answer: something odd happened")
+
+
+def test_a_model_left_over_from_ollama_is_not_handed_to_claude():
+    from happy.agent.health import claude_model
+
+    assert claude_model("gpt-oss:20b") == "sonnet"
+    assert claude_model("") == "sonnet"
+    assert claude_model("opus") == "opus"
+    assert claude_model("claude-opus-5-5") == "claude-opus-5-5"
+    assert claude_model("sonnet[1m]") == "sonnet[1m]"

@@ -56,7 +56,9 @@ class Claude(Backend):
 
     def __init__(self, cfg, extra_servers=None):
         self.cfg = cfg
-        self.model = cfg.get("brain.model") or "sonnet"
+        from happy.agent.health import claude_model
+
+        self.model = claude_model(cfg.get("brain.model"))
         self.name = f"Claude ({self.model})"
         self.extra_servers = extra_servers or {}
         self.client = None

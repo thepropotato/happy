@@ -401,8 +401,11 @@ class Settings:
         else:
             found, _, settings = self.brains[int(order.get("id", 0))]
             if found == "claude":
+                from happy.agent.health import claude_model
+
+                # THE KIND WAS SET FIRST, SO THE OLD TEST ALWAYS SAW "CLAUDE" AND KEPT OLLAMA'S gpt-oss:20b AS CLAUDE'S MODEL.
                 cfg.set("brain.kind", "claude")
-                cfg.set("brain.model", cfg.get("brain.model") if cfg.get("brain.kind") == "claude" and cfg.get("brain.model") else "sonnet")
+                cfg.set("brain.model", claude_model(cfg.get("brain.model")))
             else:
                 cfg.set("brain.kind", "openai")
                 cfg.set("brain.base_url", settings["base_url"])
@@ -428,7 +431,7 @@ class Settings:
         self.send()
         try:
             if kind == "claude":
-                verdict = health.check_claude(cfg.get("brain.model") or "sonnet")
+                verdict = health.check_claude(cfg.get("brain.model"))
             else:
                 from happy.config import secrets
 

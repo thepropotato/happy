@@ -122,6 +122,17 @@ def explain(message, kind="claude", url=""):
     return Verdict("failed", f"{who} didn't answer: {text[:160]}" if text else f"{who} didn't answer.")
 
 
+CLAUDE_ALIASES = {"sonnet", "opus", "haiku", "fable", "opusplan", "default"}
+
+
+def claude_model(model):
+    """The model to hand Claude Code: the one set if Claude knows it, else sonnet. A model left over from Ollama, like
+    gpt-oss:20b, stayed in the config after switching to Claude, and Claude Code refused every request for it."""
+    model = (model or "").strip()
+    name = model.lower().split("[")[0]
+    return model if name in CLAUDE_ALIASES or name.startswith("claude-") else "sonnet"
+
+
 def check_claude(model="sonnet"):
     """Installed, signed in, and actually answering: the last needs a one-word request, which is how credits show."""
     status = claude_status()
@@ -131,7 +142,7 @@ def check_claude(model="sonnet"):
     if not status["logged_in"]:
         return Verdict("signed_out", "Happy isn't signed in to Claude yet.", {"label": "Sign in to Claude", "do": "claude_login"})
     try:
-        done = subprocess.run([claude_cli(), "-p", PROBE, "--output-format", "json", "--model", model or "sonnet"],
+        done = subprocess.run([claude_cli(), "-p", PROBE, "--output-format", "json", "--model", claude_model(model)],
                               capture_output=True, text=True, timeout=90, stdin=subprocess.DEVNULL, **quiet())
         reply = json.loads(done.stdout.strip().splitlines()[-1])
     except subprocess.TimeoutExpired:
