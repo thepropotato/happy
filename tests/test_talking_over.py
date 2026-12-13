@@ -118,3 +118,11 @@ def test_the_model_hears_about_the_rest_once_and_not_after_a_while():
     assert '"The rest of it."' in one.leftover_note() and one.leftover_note() == ""
     one.leftover = (["The rest of it."], time.monotonic() - app.LEFTOVER_SECONDS - 1)
     assert one.leftover_note() == "" and one.picked_up("go on") == []
+
+
+def test_stop_said_over_him_is_never_taken_for_his_own_voice():
+    one = happy()
+    one.speaker.recent = ["Go to the shop, then stop at the bank."]
+    assert not one.is_echo("Stop.")
+    assert not one.is_echo("Wait.")
+    assert one.is_echo("go to the shop then stop")

@@ -233,7 +233,7 @@ def test_mid_reply_commands_do_not_cancel_the_answer(tmp_path, monkeypatch):
     assert happy.task is None and happy.speaker.lines
     happy.speaker.pause()
     pull(happy.speaker)
-    happy.cut_in("Happy, slow down.", by_name=True)
+    happy.cut_in("Happy, slow down.", leaky=True)
     assert happy.speaker.speed == 1.0 and not happy.speaker.paused()
     assert happy.task is None and happy.speaker.lines
     assert notices == said == ["Speaking at 1.25x.", "Speaking at 1x."]

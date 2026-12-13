@@ -118,7 +118,7 @@ def talking_over(audio, echo=lambda text: False, headphones=False, stt=None):
     """Feeds audio to a listener that believes Happy is speaking: on headphones, or with echo cancellation on."""
     paused, said = [], []
     ears = listener.Listener("Happy", on_barge=lambda: paused.append(True),
-                             on_cut_in=lambda text, by_name: said.append(listener.meaning(text, "Happy", by_name)), echo=echo)
+                             on_cut_in=lambda text, leaky: said.append(listener.meaning(text, "Happy", leaky)), echo=echo)
     ears.stt = stt or Transcriber()
     ears.mic = None if headphones else object()
     listener.on_headphones, real = (lambda: headphones), listener.on_headphones
@@ -147,10 +147,29 @@ def test_on_headphones_talking_over_happy_needs_no_name():
 
 
 @pytest.mark.skipif(not CLIPS.exists(), reason="no recorded clips")
-def test_through_echo_cancellation_words_without_his_name_only_pause_him():
-    # LEAKED ECHO TRANSCRIBES AS STRAY WORDS LIKE "I THINK", SO WORDS WITHOUT THE NAME MUST NOT START A TURN.
+def test_through_echo_cancellation_talking_back_needs_no_name():
+    # NEEDING HIS NAME LEFT HAPPY TALKING OVER ANYONE WHO JUST TALKED BACK, AS IF HE WERE NOT LISTENING AT ALL.
     paused, said = talking_over(load("neg1.wav"))
-    assert said and said[0][0] == "carry on", (paused, said)
+    assert paused and said and said[0][0] == "request", (paused, said)
+
+
+@pytest.mark.skipif(not CLIPS.exists(), reason="no recorded clips")
+def test_through_echo_cancellation_stray_fragments_do_not_start_a_turn():
+    # HIS VOICE LEAKING PAST THE ECHO CANCELLATION CAME BACK AS FRAGMENTS LIKE THESE.
+    for fragment in ("I think.", "Cold, cold, cold.", "Ah, click on."):
+        paused, said = talking_over(load("wake2.wav"), stt=lambda audio: fragment)
+        assert not paused and said == [("carry on", "")], (fragment, paused, said)
+
+
+def test_his_own_words_misheard_still_count_as_his():
+    # AS HEARD ON 2026-12-14, THROUGH THE MACBOOK'S SPEAKERS AND ITS ECHO CANCELLATION.
+    spoken = ["Shopify's help page says you need another payment method on file, like a card or PayPal, before you can delete the first.",
+              "If you want the old card gone, add a replacement first.",
+              "Then go to Settings, then Billing, then the billing profile, and delete the old one from its menu."]
+    assert listener.echoes("Replacement third.", spoken)
+    assert listener.echoes("Then go to settings then billing", spoken)
+    for theirs in ("What do you mean?", "Can you say that again?", "I thought you said", "No, I meant the other store", "What about PayPal?", "And I bet that one might speed up."):
+        assert not listener.echoes(theirs, spoken), theirs
 
 
 @pytest.mark.skipif(not CLIPS.exists(), reason="no recorded clips")
@@ -197,8 +216,8 @@ def test_what_words_said_over_happy_ask_of_him():
     assert listener.meaning("Hi.", "Happy") == ("request", "Hi.")
     assert listener.meaning("The.", "Happy") == ("request", "The.")
     assert listener.meaning("Hey Happy.", "Happy") == ("request", "Hey Happy.")
-    assert listener.meaning("What does crore mean?", "Happy", by_name=True) == ("carry on", "")
-    assert listener.meaning("Happy, what does crore mean?", "Happy", by_name=True) == ("request", "what does crore mean?")
+    assert listener.meaning("What does crore mean?", "Happy", leaky=True) == ("request", "What does crore mean?")
+    assert listener.meaning("Happy, what does crore mean?", "Happy", leaky=True) == ("request", "what does crore mean?")
 
 
 def test_a_short_word_after_the_name_is_answered():

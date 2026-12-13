@@ -556,15 +556,15 @@ class Happy:
             self.speaker.pause()
         self.face.state("listening")
 
-    def heard_over(self, text, by_name):
+    def heard_over(self, text, leaky):
         """Called from the listening thread with what was said over Happy."""
         if self.loop:
-            self.loop.call_soon_threadsafe(self.cut_in, text, by_name)
+            self.loop.call_soon_threadsafe(self.cut_in, text, leaky)
 
-    def cut_in(self, text, by_name=False):
+    def cut_in(self, text, leaky=False):
         from happy.speech.listener import meaning
 
-        wants, command = meaning(text, self.name, by_name)
+        wants, command = meaning(text, self.name, leaky)
         log.info("said over Happy (%s): %r", wants, text)
         if self.speed_command(command):
             return
@@ -643,11 +643,14 @@ class Happy:
 
     def is_echo(self, text):
         """Whether what was heard is Happy's own last words coming back through the microphone."""
+        from happy.speech.listener import echoes, meaning
+
         if not self.speaker:
             return False
-        heard = set(re.findall(r"[a-z']+", text.lower()))
-        said = set(re.findall(r"[a-z']+", " ".join(self.speaker.recent).lower()))
-        return bool(heard) and len(heard & said) / len(heard) >= 0.6
+        # "STOP" OR "WAIT" IS THEIRS EVEN WHEN A WORD OF HIS SOUNDS LIKE IT: A SHORT WORD IS CLOSE TO SOMETHING HE SAID BY CHANCE.
+        if meaning(text, self.name)[0] in ("stop", "wait"):
+            return False
+        return echoes(text, self.speaker.recent)
 
     def key_cancel(self):
         """The key was part of a shortcut, not a request to talk."""

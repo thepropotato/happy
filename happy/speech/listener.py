@@ -64,6 +64,11 @@ CARRY_ON = {"all right", "got it", "i see", "go on", "go ahead", "continue", "ca
             "i agree", "same", "me too", "sounds good", "good one", "oh nice", "oh okay"}
 # A NOD AND A FEW WORDS THAT ASK FOR NOTHING ("YEAH, THEY'RE TALKING") IS A REMARK, OFTEN TO SOMEONE ELSE IN THE ROOM.
 REMARK_WORDS = 4
+# THROUGH THE SPEAKERS, WORDS WITHOUT HIS NAME ARE THEIRS FROM THIS MANY DIFFERENT WORDS ON: HIS VOICE LEAKING PAST THE
+# ECHO CANCELLATION CAME BACK AS FRAGMENTS LIKE "I THINK" AND "COLD, COLD, COLD", WHILE "I THOUGHT YOU SAID" IS THEM.
+OVER_WORDS = 3
+# HOW CLOSE HEARD WORDS MUST COME TO SOME RUN OF HIS LAST SENTENCES TO BE HIS VOICE COMING BACK.
+ECHO_LIKENESS = 0.75
 
 
 def after_name(text, name):
@@ -78,9 +83,10 @@ def after_name(text, name):
     return text.split(first, 1)[1].lstrip(" ,.!?;:-").strip()
 
 
-def meaning(text, name, by_name=False):
+def meaning(text, name, leaky=False):
     """What words said over Happy ask of him: ("carry on" | "wait" | "stop", "") or ("request", what to do).
-    by_name is for a mic that still hears a little of him: a new request then has to start with his name."""
+    leaky is for a mic that still hears a little of him: a new request then starts with his name or has OVER_WORDS
+    different words in it. Needing the name always left Happy talking over anyone who just talked back."""
     command = after_name(text or "", name)
     if command == "":
         return "wait", ""
@@ -96,7 +102,7 @@ def meaning(text, name, by_name=False):
         return "stop", ""
     if after in WAITS:
         return "wait", ""
-    if by_name and not named:
+    if leaky and not named and len(set(after.split()) - NODS) < OVER_WORDS:
         return "carry on", ""
     nodded = len(after.split()) < len(words)
     if (nodded and not named and len(after.split()) <= REMARK_WORDS and "?" not in command
@@ -111,6 +117,24 @@ HANGING = {"uh", "um", "umm", "uhm", "er", "erm", "ah", "hmm", "and", "or", "but
            "my", "your", "his", "her", "their", "our", "this", "that", "these", "those", "some", "any", "is", "are",
            "was", "were", "be", "can", "could", "would", "should", "will", "i", "i'm", "it's",
            "which", "who", "what", "where", "when", "how", "also", "maybe", "just", "very", "really"}
+
+
+def echoes(text, spoken):
+    """Whether words heard while Happy talks are his own last sentences coming back. Misheard, they no longer match
+    word for word: "add a replacement first" came back as "Replacement third.", so it is the likeness of the heard
+    words to the closest run of his that counts."""
+    from difflib import SequenceMatcher
+
+    heard = re.findall(r"[a-z']+", (text or "").lower())
+    said = re.findall(r"[a-z']+", " ".join(spoken).lower())
+    if not heard or not said:
+        return False
+    # IN ORDER, NOT JUST SHARED WORDS: "WHAT DO YOU MEAN" SHARES "WHAT" AND "YOU" WITH NEARLY ANYTHING HE SAYS.
+    joined, best = " ".join(heard), 0.0
+    for size in {max(1, len(heard) - 1), len(heard), len(heard) + 1}:
+        for start in range(max(1, len(said) - size + 1)):
+            best = max(best, SequenceMatcher(None, joined, " ".join(said[start:start + size])).ratio())
+    return best >= ECHO_LIKENESS
 
 
 def hanging(text):
@@ -437,8 +461,8 @@ class Listener:
         text = self.stt(np.concatenate(self.capture))
         if not re.search(r"[a-zA-Z]", text) or self.mic is not None and not self.headphones and self.echo(text):
             return False
-        by_name = self.mic is not None and not self.headphones and not self.holding
-        return not by_name or meaning(text, self.name, True)[0] != "carry on"
+        leaky = self.mic is not None and not self.headphones and not self.holding
+        return not leaky or meaning(text, self.name, True)[0] != "carry on"
 
     def overhear(self, block, mode):
         """Follows speech in the room: the name wakes Happy the moment it is said, and while Happy is
