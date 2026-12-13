@@ -2147,7 +2147,9 @@ def sync_status(username):
     live = {"connected": s.connected, "authenticated": s.authenticated}
     counts = {"contacts": contacts_count, "chats": chats_count, "groups": groups_count, "messages": messages_count}
     if not s.authenticated and s.sync_status.get("phase") == "idle":
-        return jsonify({"syncing": False, "ready": False, "history_complete": False, "phase": "idle", "percent": 0, "message": None, **counts, **live})
+        # NOT CONNECTED YET, AS FOR A FEW SECONDS AFTER EVERY START: THE HISTORY ON DISK IS AS COMPLETE AS IT WAS. CALLED
+        # INCOMPLETE HERE, A READ DURING A RECONNECT WAS TOLD THE PHONE WAS STILL SENDING IT, 0% DONE.
+        return jsonify({"syncing": False, "ready": False, "history_complete": complete, "phase": "idle", "percent": percent, "message": None, **counts, **live})
     if not ready and complete:
         # A RECONNECT: THE HISTORY CAME LONG AGO, AND ONLY WHAT WAS SENT WHILE AWAY IS STILL ON ITS WAY.
         words = "Catching up on messages sent while Happy was away."
