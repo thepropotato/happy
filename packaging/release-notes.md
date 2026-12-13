@@ -1,3 +1,11 @@
+**New in 1.4.0**
+
+- Right after you link WhatsApp, Settings → WhatsApp shows how far your phone has got sending your message history. Until it finishes, Happy tells you his answers may be missing messages, instead of saying WhatsApp is synced.
+- Happy no longer opens Google searches you can see while he looks something up. Only the page you asked for opens.
+- Looking at a busy screen, like a YouTube page, no longer fails the whole request with "JSON message exceeded maximum buffer size".
+- Switching the model to Claude no longer keeps the name of a model from Ollama or LM Studio, which made Claude refuse every request.
+- On Windows, the smile keeps out from under the taskbar, shortcuts with a letter like Ctrl+W work, and a request said right after Happy's name is no longer lost.
+
 **New in 1.3.3**
 
 - A page Happy opens from Google's results now really goes straight to the page, without Google's "Verifying your request" screen first, and searches are quicker.
