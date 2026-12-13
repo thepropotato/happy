@@ -14,7 +14,7 @@ from mcp.server.fastmcp import Context, FastMCP
 from pydantic import BeforeValidator, Field
 
 from whatsapp_server import contacts as knowledge
-from whatsapp_server import nearing
+from whatsapp_server import history, nearing
 from whatsapp_server.answering import ok
 from whatsapp_server.client import WhatsAppClient
 
@@ -66,15 +66,37 @@ def _json(obj) -> str:
     splitting lists into N separate blocks."""
     return json.dumps(obj, ensure_ascii=False, default=str)
 
-async def check_sync_status(wa: WhatsAppClient) -> dict | None:
-    """Check if sync is in progress. Returns sync status dict if syncing, None otherwise."""
+async def check_sync_status(wa: WhatsAppClient, older_too: bool = False) -> dict | None:
+    """The sync status while this connection's first pass is still running, None once it is over. With older_too, also
+    while the phone is still sending older history, which on a new link goes on for minutes after the first pass."""
     try:
         sync_status = await wa.get("/sync-status", timeout=3.0)
-        if sync_status.get("syncing"):
+        if sync_status.get("syncing") and (older_too or not sync_status.get("ready")):
             return sync_status
     except Exception:
         pass
     return None
+
+
+def noted(fn):
+    """A tool that reads messages, whose answer says so while the phone is still sending history: told it was synced,
+    Happy gave a chat's last message from January when there were months of newer ones still to come."""
+    import functools
+
+    @functools.wraps(fn)
+    async def reading(*args, **kwargs):
+        answer = await fn(*args, **kwargs)
+        found = await check_sync_status(get_client(), older_too=True)
+        if not found or found.get("history_complete") is not False:
+            return answer
+        try:
+            data = json.loads(answer)
+        except (TypeError, ValueError):
+            return answer
+        note = history.warning(found.get("percent") or 0)
+        return _json({**data, "history_still_loading": note} if isinstance(data, dict) else {"results": data, "history_still_loading": note})
+
+    return reading
 
 async def should_sync_on_error(result: dict) -> bool:
     """Check if the error indicates sync is needed (contact not found, empty contacts, etc.)."""
@@ -124,8 +146,12 @@ async def get_sync_status() -> str:
 
     if not found.get("connected"):
         found["user_message"] = "WhatsApp is not connected, so new messages are not arriving."
+    elif found.get("history_complete") is False:
+        found["user_message"] = (f"Connected - new messages arrive live, but NOT fully synced: the phone is still sending the message "
+                                 f"history, {found.get('percent') or 0}% done ({found.get('message')}). Until it finishes, chats can be "
+                                 f"missing messages, even recent ones. Settings > WhatsApp shows how far it has got.")
     elif found.get("syncing"):
-        found["user_message"] = f"Connected - new messages arrive live. Still loading old history ({found.get('message') or 'syncing'})."
+        found["user_message"] = f"Connected - new messages arrive live. Catching up on messages sent while away ({found.get('message') or 'syncing'})."
     else:
         found["user_message"] = "Connected and fully synced - new messages arrive the moment they are sent."
 
@@ -140,6 +166,7 @@ async def get_qr_code() -> str:
 
 
 @mcp.tool()
+@noted
 async def search_contacts(query: str) -> str:
     """Search contacts by name or phone number. Also returns group memberships for each match.
 
@@ -181,6 +208,7 @@ async def remember_contact(said: str, means: str) -> str:
     return ok({"remembered": True, "said": said, "means": means})
 
 @mcp.tool()
+@noted
 async def get_chats(days: Optional[int] = None) -> str:
     """Get WhatsApp chats list with last-message previews. All returned timestamps are in UTC.
 
@@ -220,6 +248,7 @@ async def get_chats(days: Optional[int] = None) -> str:
     return _json(result)
 
 @mcp.tool()
+@noted
 async def get_messages(contact: list[str], limit: int = 10, order_newest: bool = True,  received_only: bool = False) -> str:
     """Get messages from one or more contacts or groups. Pass a list - use a one-item list for a single contact, e.g. ["john"]. Returns a list for single contact, or a dict keyed by name for multiple. All returned timestamps are in UTC (ISO 8601 "time" field and Unix "timestamp" field). Convert to the user's timezone before displaying.
 
@@ -257,7 +286,7 @@ async def get_messages(contact: list[str], limit: int = 10, order_newest: bool =
             return c, result
 
         if not result:
-            sync_status = await check_sync_status(wa)
+            sync_status = await check_sync_status(wa, older_too=True)
             if sync_status:
                 return c, [{"syncing": True, "contact": c, "message": f"Contact '{c}' not found yet - sync in progress."}]
         return c, result
@@ -303,6 +332,7 @@ def votes_only(chat):
 
 
 @mcp.tool()
+@noted
 async def get_unread_messages(include_archived: bool = True) -> str:
     """Check for unread WhatsApp messages across all chats including archived ones.
     Use this for: "any unread messages?", "any new messages?", "did anyone message me?",
@@ -409,6 +439,7 @@ async def get_unread_messages(include_archived: bool = True) -> str:
 
 
 @mcp.tool()
+@noted
 async def get_latest_received_message(include_groups: bool = False) -> str:
     """Get the single most recent message SOMEONE ELSE sent you on WhatsApp, with who sent it and when.
     Use this for: "what was the last message I received?", "who messaged me last?", "what's the latest message?",
@@ -440,6 +471,7 @@ async def get_latest_received_message(include_groups: bool = False) -> str:
 
 
 @mcp.tool()
+@noted
 async def query_messages(
     group: CoercedStr = "",
     contact: CoercedStr = "",

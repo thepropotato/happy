@@ -21,6 +21,10 @@ def whatsapp_state():
     who = state.get("name") or state.get("phone") or "your phone"
     if not state.get("connected"):
         return "linked but not connected", f"linked as {who}; reconnecting, so new messages are not coming in yet"
+    synced = whatsapp.sync()
+    if synced and not synced["complete"]:
+        return "connected, still syncing", (f"linked as {who}; new messages arrive live, but the phone is still sending the "
+                                            f"message history, {synced['percent']}% done, so chats can be missing messages until it finishes")
     return "connected", f"linked as {who}"
 
 

@@ -17,9 +17,37 @@ async def ask(name, **args):
     result = await hub.call("whatsapp", name, {k: v for k, v in args.items() if v not in (None, "", [])})
     text = result if isinstance(result, str) else result.note
     try:
-        return json.loads(text)
+        found = json.loads(text)
     except ValueError:
         return text
+    # THE SERVER'S WARNING WHILE HISTORY IS STILL COMING; noted SAYS IT ONCE FOR THE WHOLE TOOL INSTEAD.
+    if isinstance(found, dict) and found.pop("history_still_loading", None) is not None and set(found) == {"results"}:
+        return found["results"]
+    return found
+
+
+def loading():
+    """The warning to give while the phone is still sending its history, else ""."""
+    from happy.integrations import whatsapp
+    from whatsapp_server.history import warning
+
+    synced = whatsapp.sync()
+    return warning(synced["percent"]) if synced and not synced["complete"] else ""
+
+
+def noted(fn):
+    """A tool that reads messages, whose answer says so while the history is still coming: told it was synced, Happy
+    gave a chat's last message from January when months of newer ones had not arrived yet."""
+    import asyncio
+    import functools
+
+    @functools.wraps(fn)
+    async def reading(*args, **kwargs):
+        answer = await fn(*args, **kwargs)
+        note = await asyncio.to_thread(loading)
+        return f"{answer}\n\n{note}" if note and isinstance(answer, str) else answer
+
+    return reading
 
 
 def when(message):
@@ -66,6 +94,7 @@ def listing(messages, with_chat=True, them="Them"):
 
 
 @tool(say="Checking WhatsApp.", label="Checking WhatsApp", local_only=True, needs=connected)
+@noted
 async def whatsapp_unread():
     """Who has sent unread WhatsApp messages, and the latest from each."""
     data = await ask("get_unread_messages")
@@ -151,6 +180,7 @@ async def whole_day(chat, day):
 
 
 @tool(say="Opening that chat.", label="Reading the chat with {chat}", local_only=True, needs=connected)
+@noted
 async def whatsapp_read(
     chat: Annotated[str, "person or group name, a short partial name is fine; empty for the newest messages from anyone"] = "",
     count: Annotated[int, "how many recent messages"] = 10,
@@ -202,6 +232,7 @@ async def messages_in(chat, count, received_only=False):
 
 
 @tool(say="Counting up your chats.", label="WhatsApp stats", local_only=True, needs=connected)
+@noted
 async def whatsapp_stats():
     """Numbers and patterns across all of WhatsApp: how many chats and groups, unread, today's and this week's activity, busiest chats, the biggest groups, and who is waiting on a reply."""
     import asyncio
@@ -224,6 +255,7 @@ async def whatsapp_stats():
 
 
 @tool(say="Searching your chats.", label="Searching WhatsApp for {words}", local_only=True, needs=connected)
+@noted
 async def whatsapp_search(
     words: Annotated[str, "words that appear in the message; empty for any"] = "",
     chat: Annotated[str, "limit to one person or group"] = "",
@@ -321,6 +353,7 @@ async def gather(clues, person, sent_by_me):
 
 
 @tool(say="Looking through your chats for that.", label="Searching WhatsApp for {what}", needs=connected)
+@noted
 async def whatsapp_find(
     what: Annotated[str, "what to find, like 'my address', 'phone number', 'the wifi password' or 'flight details'"],
     people: Annotated[list[str], "people or groups it was sent to or from; empty searches every chat"] = None,
@@ -349,6 +382,7 @@ async def whatsapp_find(
 
 
 @tool(label="Looking up {name}", local_only=True, needs=connected)
+@noted
 async def whatsapp_contact(name: Annotated[str, "a name, or a relationship like dad or brother"]):
     """Look up a WhatsApp contact by name or nickname: their saved name, number, and the name on their WhatsApp profile ("profile")."""
     data = await ask("search_contacts", query=name)

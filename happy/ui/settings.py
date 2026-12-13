@@ -60,6 +60,7 @@ class Settings:
         self.whatsapp = {"state": "busy", "text": "Getting WhatsApp ready…"}
         self.services = remembered_services()
         self.qr_polling = False
+        self.sync_watching = False
         # WHILE A PHONE IS BEING PAIRED: ITS QR CODE, AND WHEN THE PAIRING STARTED.
         self.pairing = None
         self.checking = False
@@ -201,6 +202,7 @@ class Settings:
         except Exception as error:
             self.whatsapp = {"state": "failed", "text": f"WhatsApp could not be set up: {error}"}
         self.send()
+        self.later(self.refresh_whatsapp)
 
     def check_services(self):
         """Every MCP server within SERVICE_CHECK, shown at once; the claude.ai connectors follow within CONNECTOR_CHECK."""
@@ -517,9 +519,34 @@ class Settings:
         if self.whatsapp.get("state") not in ("linked", "unlinked"):
             return
         state = whatsapp.status()
-        if state is not None and linked(state) != self.whatsapp:
-            self.whatsapp = linked(state)
+        if state is None:
+            return
+        now = linked(state, whatsapp.sync() if state.get("connected") else None)
+        if now != self.whatsapp:
+            self.whatsapp = now
             self.send()
+        if "progress" in now:
+            self.later(self.watch_sync)
+
+    def watch_sync(self):
+        """Keeps the WhatsApp row's bar moving while the phone sends its history, which on a new link takes minutes."""
+        if self.sync_watching:
+            return
+        self.sync_watching = True
+        try:
+            while "progress" in self.whatsapp:
+                time.sleep(3)
+                from happy.integrations import whatsapp
+
+                state = whatsapp.status()
+                if state is None:
+                    continue
+                now = linked(state, whatsapp.sync() if state.get("connected") else None)
+                if now != self.whatsapp:
+                    self.whatsapp = now
+                    self.send()
+        finally:
+            self.sync_watching = False
 
     def unlink_whatsapp(self):
         from happy.integrations import whatsapp
@@ -604,6 +631,8 @@ class Settings:
                     self.whatsapp = linked(whatsapp.status() or {})
                     self.emit({"is": "qr", "linked": True})
                     self.send()
+                    # A NEW LINK IS WHEN THE PHONE SENDS ITS WHOLE HISTORY, SO THE BAR IS SHOWN FROM THE START.
+                    self.later(self.refresh_whatsapp)
                     # THE NEXT THING TO SEE AFTER LINKING: ANSWERS ON WHATSAPP ARE ONLY USEFUL IF THE PHONE HEARS ABOUT THEM.
                     self.later(self.pair_phone)
                     return
@@ -695,12 +724,16 @@ class Settings:
             subprocess.Popen(["open", PANES[what]])
 
 
-def linked(state):
-    """What the WhatsApp row says, from the bridge's status."""
+def linked(state, synced=None):
+    """What the WhatsApp row says, from the bridge's status and, while the phone is still sending its history, how far it has got."""
     if not state.get("linked"):
         return {"state": "unlinked", "text": "Optional. Link it like WhatsApp Web."}
     who = state.get("name") or state.get("phone") or "your phone"
-    return {"state": "linked", "text": f"Linked as {who}" if state.get("connected") else f"Linked as {who}, connecting…"}
+    shown = {"state": "linked", "text": f"Linked as {who}" if state.get("connected") else f"Linked as {who}, connecting…"}
+    if synced and not synced["complete"]:
+        shown.update(progress=synced["percent"] / 100,
+                     syncing=f"{synced['text']} Until it finishes, Happy can miss messages, even recent ones.")
+    return shown
 
 
 def remembered_services():

@@ -494,8 +494,20 @@ const Settings = (() => {
 
   function whatsapp(state, notify, voiceReplies, name) {
     const good = state.state === 'linked'
-    const block = section('whatsapp', 'WhatsApp', good ? 'linked' : state.state === 'unlinked' ? 'not linked' : state.state === 'busy' ? 'getting ready…' : 'not available', good ? 'good' : 'wait')
-    const line = row(block, good ? state.text : 'Not linked', good ? 'Read, search and send messages.' : escape(state.text))
+    const syncing = good && state.progress != null
+    const word = syncing ? `syncing ${Math.round(state.progress * 100)}%` : good ? 'linked' : state.state === 'unlinked' ? 'not linked' : state.state === 'busy' ? 'getting ready…' : 'not available'
+    const block = section('whatsapp', 'WhatsApp', word, good && !syncing ? 'good' : 'wait')
+    const line = row(block, good ? state.text : 'Not linked', syncing ? escape(state.syncing) : good ? 'Read, search and send messages.' : escape(state.text))
+
+    // ON A NEW LINK THE PHONE SENDS ITS HISTORY FOR MINUTES, AND UNTIL IT IS DONE HAPPY CAN MISS MESSAGES.
+    if (syncing) {
+      const bar = element('div', 'bar-progress')
+      const fill = element('span')
+
+      fill.style.width = `${Math.round(state.progress * 100)}%`
+      bar.append(fill)
+      line.querySelector('.label').append(bar)
+    }
 
     if (state.state === 'unlinked') line.append(button('Link', () => ask({ do: 'whatsapp_link' }), true))
 

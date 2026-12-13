@@ -26,7 +26,7 @@ logger = logging.getLogger("whatsapp-bridge")
 
 # NEONIZE IMPORTS python-magic, WHICH NEEDS THE libmagic LIBRARY THAT macOS AND WINDOWS DO NOT HAVE: WITHOUT IT THE
 # BRIDGE DIED HERE. ITS ONE USE, NAMING A FILE'S TYPE, IS DONE FROM THE FILE'S FIRST BYTES INSTEAD.
-from whatsapp_server import sniff
+from whatsapp_server import history, sniff
 
 if sniff.stand_in():
     logger.info("libmagic is not installed; file types are read from their first bytes instead")
@@ -160,7 +160,7 @@ KEPT = (
     "contacts", "chats", "groups", "messages", "media",
     "latest_received_message", "latest_sent_message",
     "downloaded_media", "lid_name_map", "lid_to_pn",
-    "read_upto",
+    "read_upto", "history",
 )
 
 
@@ -389,6 +389,9 @@ class Session:
         }
 
         self.contacts_enriched = 0.0
+        # HOW MUCH OF THE PHONE'S HISTORY HAS COME, AND WHEN THIS CONNECTION CAME UP, FOR /sync-status.
+        self.history = history.fresh()
+        self.connected_at = 0.0
         self.last_history_sync_at = 0
         self.do_sync_done = False
         self.persist_timer = None
@@ -736,6 +739,7 @@ def register_events(session):
         session.authenticated = True
         session.qr_data = None
         session.reconnect_count = 0
+        session.connected_at = time.time()
 
         old_phone = session.phone
         try:
@@ -747,7 +751,7 @@ def register_events(session):
             session.name = me.PushName or new_phone
 
             if old_phone and new_phone and old_phone != new_phone:
-                pass
+                session.history = history.fresh()
                 with session.lock:
                     session.contacts = []
                     session.chats = []
@@ -1309,9 +1313,8 @@ def handle_history_sync(session, evt):
 
     with session.lock:
         session.last_history_sync_at = time.time()
-        session.sync_status["syncing"] = True
-        session.sync_status["phase"] = "syncing"
-        session.sync_status["message"] = f"Receiving message history ({progress}%)..."
+        # NOT sync_status: A BUNDLE AFTER "DONE" SET IT BACK TO SYNCING, AND NOTHING EVER SET IT DONE AGAIN.
+        history.bundle(session.history, sync_type, progress)
 
         for pn in pushnames:
             pn_id = getattr(pn, 'id', "")
@@ -1764,6 +1767,8 @@ def remembered(session):
         if state.get(name) is not None:
             setattr(session, name, state[name])
 
+    session.history = history.remembered(state.get("history"), any(session.messages.values()))
+
     session.failed_downloads = set(state.get("failed_downloads") or [])
 
     # THE PLUMBING THAT WAS STORED AS EMPTY LINES BEFORE IT WAS RECOGNISED IS STILL IN
@@ -2132,27 +2137,24 @@ def sync_status(username):
     chats_count = len(s.chats)
     groups_count = len(s.groups)
     messages_count = sum(len(v) for v in s.messages.values()) + sum(len(v) for v in s.media.values())
-    still_syncing = not s.do_sync_done
+    # READY: THIS CONNECTION'S FIRST PASS (GROUPS, CONTACTS, THE FIRST BUNDLES) IS OVER. COMPLETE: THE PHONE HAS SENT
+    # ITS WHOLE HISTORY, WHICH ON A NEW LINK TAKES MINUTES LONGER. "syncing" IS TRUE UNTIL BOTH ARE.
+    ready = s.do_sync_done
+    complete, percent, words = history.progress(s.history, s.connected_at if s.connected else None)
 
     # LIVE IS THE HALF THAT ANSWERS "ARE MESSAGES SYNCED": A SOCKET THAT IS UP
     # GETS EVERY NEW MESSAGE THE INSTANT IT IS SENT, WITH NO CATCHING UP TO DO.
     live = {"connected": s.connected, "authenticated": s.authenticated}
-
-    if still_syncing:
-        if chats_count > 0 or groups_count > 0:
-            phase = "chats"
-            message = f"Syncing chats and groups... ({chats_count} chats, {groups_count} groups)"
-        elif contacts_count > 0:
-            phase = "contacts"
-            message = f"Loading contacts... ({contacts_count} contacts)"
-        else:
-            phase = "contacts"
-            message = "Waiting for WhatsApp data..."
-        return jsonify({"syncing": True, "phase": phase, "contacts": contacts_count, "chats": chats_count, "groups": groups_count, "messages": messages_count, "message": message, **live})
-    elif s.sync_status.get("phase") == "idle":
-        return jsonify({"syncing": False, "phase": "idle", "contacts": contacts_count, "chats": chats_count, "groups": groups_count, "messages": messages_count, "message": None, **live})
-    else:
-        return jsonify({"syncing": False, "phase": "done", "contacts": contacts_count, "chats": chats_count, "groups": groups_count, "messages": messages_count, "message": "Sync complete", "completedAt": s.sync_status.get("completedAt"), **live})
+    counts = {"contacts": contacts_count, "chats": chats_count, "groups": groups_count, "messages": messages_count}
+    if not s.authenticated and s.sync_status.get("phase") == "idle":
+        return jsonify({"syncing": False, "ready": False, "history_complete": False, "phase": "idle", "percent": 0, "message": None, **counts, **live})
+    if not ready and complete:
+        # A RECONNECT: THE HISTORY CAME LONG AGO, AND ONLY WHAT WAS SENT WHILE AWAY IS STILL ON ITS WAY.
+        words = "Catching up on messages sent while Happy was away."
+    phase = "done" if ready and complete else "history" if ready else "chats"
+    return jsonify({"syncing": phase != "done", "ready": ready, "history_complete": complete, "phase": phase,
+                    "percent": percent, "message": words if phase != "done" else "Sync complete",
+                    "completedAt": s.sync_status.get("completedAt") if phase == "done" else None, **counts, **live})
 
 
 @app.get("/<username>/qr")
@@ -2337,6 +2339,7 @@ def unlink(username):
         s.connect_thread = None
         s.qr_data = None; s.phone = None; s.name = None
         s.contacts = []; s.chats = []; s.groups = []; s.messages = {}; s.media = {}
+        s.history = history.fresh()
         if client:
             try:
                 client.logout()

@@ -18,3 +18,11 @@ def nothing_shared(tmp_path, monkeypatch):
     monkeypatch.setattr(usage, "LAST", tmp_path / "usage-last.json")
     monkeypatch.setattr(usage, "ID", tmp_path / "usage-id")
     monkeypatch.setattr(usage, "send", lambda body, timeout=5: None)
+
+
+@pytest.fixture(autouse=True)
+def no_running_bridge(monkeypatch):
+    """No test asks the person's own WhatsApp bridge how far its sync has got."""
+    from happy.integrations import whatsapp
+
+    monkeypatch.setattr(whatsapp, "sync", lambda: None)
