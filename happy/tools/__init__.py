@@ -17,6 +17,18 @@ class Image:
     png: bytes
     note: str = ""
 
+    @property
+    def mime(self):
+        """What the bytes are, whatever the field is called: a screenshot is a JPEG now, and a picture file can be either."""
+        data = self.png
+        if data.startswith(b"\xff\xd8"):
+            return "image/jpeg"
+        if data.startswith(b"GIF8"):
+            return "image/gif"
+        if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+            return "image/webp"
+        return "image/png"
+
 
 @dataclass
 class Tool:

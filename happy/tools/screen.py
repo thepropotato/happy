@@ -14,14 +14,16 @@ from happy.tools import Image, tool
 
 
 def shrink(png, longest=1440):
-    """Scales a Retina screenshot down so it costs fewer tokens to look at."""
+    """Scales a Retina screenshot down so it costs fewer tokens to look at, as a JPEG: a YouTube page of thumbnails as a
+    PNG passed 1 MB once encoded, and Claude Code's connection drops any message over that, so the whole request failed."""
     if sys.platform != "darwin":
         return png
     with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "shot.png"
+        path, out = Path(tmp) / "shot", Path(tmp) / "shot.jpg"
         path.write_bytes(png)
-        subprocess.run(["sips", "-Z", str(longest), str(path)], capture_output=True)
-        return path.read_bytes()
+        subprocess.run(["sips", "-Z", str(longest), "-s", "format", "jpeg", "-s", "formatOptions", "75", str(path), "--out", str(out)],
+                       capture_output=True)
+        return out.read_bytes() if out.exists() and out.stat().st_size else png
 
 
 def describe():

@@ -80,7 +80,7 @@ class Claude(Backend):
             result = await tools.call(registered.name, args)
             if isinstance(result, Image):
                 self.emit(Acted(registered.name, result.note))
-                content = [{"type": "image", "data": base64.b64encode(result.png).decode(), "mimeType": "image/png"}]
+                content = [{"type": "image", "data": base64.b64encode(result.png).decode(), "mimeType": result.mime}]
                 if result.note:
                     content.append({"type": "text", "text": result.note})
                 return {"content": content}
@@ -114,6 +114,8 @@ class Claude(Backend):
             cwd=os.path.expanduser("~"),
             cli_path=shutil.which("claude"),
             resume=self.resuming,
+            # THE SDK'S OWN LIMIT IS 1 MB A MESSAGE; ONE SCREENSHOT PASSED IT AND THE WHOLE REQUEST FAILED.
+            max_buffer_size=32 * 1024 * 1024,
         )
 
     @staticmethod
