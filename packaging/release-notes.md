@@ -1,3 +1,8 @@
+**New in 1.4.1**
+
+- You can talk over Happy through your computer's speakers, without saying his name. Say "stop" or "wait", or just say what you want instead, and he stops and listens. Before, only headphones or starting with his name worked.
+- While WhatsApp is connecting, Happy no longer says your messages are still syncing.
+
 **New in 1.4.0**
 
 - Right after you link WhatsApp, Settings → WhatsApp shows how far your phone has got sending your message history. Until it finishes, Happy tells you his answers may be missing messages, instead of saying WhatsApp is synced.
