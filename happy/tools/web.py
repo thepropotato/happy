@@ -17,7 +17,8 @@ from happy.tools import tool
 from happy.tools.browser import text_of
 
 # EACH ENGINE MISSES SOME QUERIES AND DDGS'S "AUTO" ASKS A RANDOM FEW, SO THEY ARE ASKED ONE AT A TIME UNTIL ONE ANSWERS.
-ENGINES = ("bing", "yahoo", "duckduckgo", "brave", "mojeek")
+# BING IS SWITCHED OFF INSIDE DDGS, AND ASKING FOR IT QUIETLY ASKED "AUTO" INSTEAD.
+ENGINES = ("yahoo", "duckduckgo", "brave", "mojeek")
 CHROMES = {
     "darwin": ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"],
     "win32": [r"C:\Program Files\Google\Chrome\Application\chrome.exe", r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"],
@@ -99,7 +100,9 @@ def search(query):
     overview, found = google(query)
     for engine in ENGINES if not found else ():
         try:
-            found = [r for r in DDGS(timeout=8).text(query, max_results=8, backend=engine) if r.get("href")]
+            # BRAVE GAVE /go/v1/... LINKS THAT ONLY ITS OWN SCRIPT CAN FOLLOW; OPENED, EACH BECAME A GOOGLE SEARCH ON SCREEN.
+            found = [r for r in DDGS(timeout=8).text(query, max_results=8, backend=engine)
+                     if (r.get("href") or "").startswith(("https://", "http://"))]
         except DDGSException:
             continue
         if found:

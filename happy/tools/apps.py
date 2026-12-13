@@ -340,6 +340,9 @@ def open_link(where: Annotated[str, "a search result's number, a search result's
         if not 1 <= number <= len(web.results):
             return f"There is no search result {number} to open."
         where = web.address_of(web.results[number - 1])
+        if not where.startswith(("https://", "http://")):
+            # A RESULT WITHOUT A REAL ADDRESS OPENED AS A GOOGLE SEARCH FOR ITS OWN LINK, IN FRONT OF THEM.
+            return f"Nothing opened: result {number} has no address to open. Open another result."
     elif REFERENCE.fullmatch(wanted):
         if not web.last_read:
             return f"Nothing opened: '{where}' names no page. Give the site, or the number of a search result."
