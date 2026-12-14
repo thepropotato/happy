@@ -1,3 +1,7 @@
+**New in 1.4.2**
+
+- WhatsApp reconnects by itself after a dropped connection breaks it. Before, Happy could stop answering your WhatsApp messages until you quit and reopened him.
+
 **New in 1.4.1**
 
 - You can talk over Happy through your computer's speakers, without saying his name. Say "stop" or "wait", or just say what you want instead, and he stops and listens. Before, only headphones or starting with his name worked.
