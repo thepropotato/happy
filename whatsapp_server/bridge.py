@@ -1813,6 +1813,17 @@ def restart():
     """Replaces this process with a fresh bridge, started the way this one was."""
     # RUN AS "python -m whatsapp_server.bridge", argv[0] IS THE FILE, AND RUNNING THAT AS A SCRIPT LOSES THE PACKAGE.
     again = ["-m", __spec__.name] if __spec__ else [sys.argv[0]]
+    # WERKZEUG MARKS ITS LISTENING SOCKET INHERITABLE. KEPT ACROSS THE EXEC, THE NEW BRIDGE'S PROBE REACHED ITS OWN PORT,
+    # TOOK IT FOR ANOTHER BRIDGE AND QUIT, AND WHATSAPP STAYED OFF UNTIL HAPPY WAS STARTED AGAIN.
+    listening = os.environ.pop("WERKZEUG_SERVER_FD", "")
+    if listening.isdigit():
+        try:
+            if sys.platform == "win32":
+                os.set_handle_inheritable(int(listening), False)
+            else:
+                os.set_inheritable(int(listening), False)
+        except OSError:
+            pass
     os.execv(sys.executable, [sys.executable] + again + sys.argv[1:])
 
 
