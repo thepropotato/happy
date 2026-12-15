@@ -169,6 +169,15 @@ const Settings = (() => {
     privacy(word)
     updates(word.updates, word.uninstall)
 
+    // A THUMB, AND NOTHING TYPED, SO NO WORDS OF ANYONE'S LEAVE WITH IT. IT STANDS OUTSIDE THE SECTIONS, WHERE IT IS SEEN.
+    if (!word.first) {
+      const feeling = row(group, 'How’s Happy?', word.felt ? 'Thanks, that helps.' : 'One tap tells the developer how Happy is going for you.')
+
+      if (!word.felt) {
+        feeling.append(button('👍', () => ask({ do: 'feedback', rating: 'up' })), button('👎', () => ask({ do: 'feedback', rating: 'down' })))
+      }
+    }
+
     // HAPPY IS FREE; ONE QUIET LINE AT THE FOOT SAYS HOW TO SAY THANKS, AND NOTHING EVER ASKS.
     const thanks = element('div', 'support')
     const link = element('button', 'support-link', 'Support Happy on GitHub Sponsors')
@@ -695,12 +704,6 @@ const Settings = (() => {
       sent.append(opener, body)
       // AFTER THE SWITCH, SO IT WRAPS ONTO ITS OWN LINE AND RUNS THE WHOLE WIDTH OF THE ROW.
       sharing.append(sent)
-    }
-
-    // A THUMB, AND NOTHING TYPED, SO NO WORDS OF ANYONE'S LEAVE WITH IT.
-    const feeling = row(block, 'How’s Happy?', word.felt ? 'Thanks, that helps.' : 'One tap tells the developer how Happy is going for you.')
-    if (!word.felt) {
-      feeling.append(button('👍', () => ask({ do: 'feedback', rating: 'up' })), button('👎', () => ask({ do: 'feedback', rating: 'down' })))
     }
 
     if (missing > 1) {

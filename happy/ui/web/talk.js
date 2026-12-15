@@ -599,6 +599,36 @@ const Talk = (() => {
       land(element('div', 'spent', clock(word.total) || ''))
     },
 
+    // ASKED ONCE, UNDER AN ANSWER. A TAP SAYS THANKS IN ITS PLACE; THE CROSS TAKES IT AWAY FOR GOOD.
+    rate(ask) {
+      const card = element('div', 'rate')
+      const choice = (text, label, onclick) => {
+        const made = element('button', 'rate-choice', text)
+
+        made.type = 'button'
+        made.title = label
+        made.setAttribute('aria-label', label)
+        made.onclick = onclick
+
+        return made
+      }
+      const tell = (rating) => {
+        ask({ do: 'feedback', rating })
+        card.replaceChildren(element('span', '', 'Thanks, that helps.'))
+      }
+
+      card.append(
+        element('span', '', 'How’s Happy going for you?'),
+        choice('👍', 'Good', () => tell('up')),
+        choice('👎', 'Not good', () => tell('down')),
+        choice('✕', 'Don’t ask', () => {
+          ask({ do: 'feedback_no' })
+          card.remove()
+        }),
+      )
+      land(card)
+    },
+
     aside(text, sort) {
       bare()
       land(element('div', sort === 'trouble' ? 'aside trouble' : 'aside', text))

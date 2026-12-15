@@ -137,7 +137,7 @@ LAYOUT = [
                   GROUP BY distinct_id)"""), 12, 3),
 
     heading("## How it's received"),
-    chart("How's Happy? 👍 / 👎", "Ratings from Settings › Privacy in the last 90 days, sent even when sharing is off.",
+    chart("How's Happy? 👍 / 👎", "Ratings from the settings or under an answer, in the last 90 days, sent even when sharing is off.",
           trend([events("feedback")], breakdown="rating", display="ActionsBarValue", days=90), 4),
     chart("Settings people change", "Which settings are changed most, in the last 90 days.",
           trend([events("setting_changed")], breakdown="setting", display="ActionsBarValue", days=90), 4),

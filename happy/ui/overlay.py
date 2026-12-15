@@ -23,6 +23,8 @@ from happy.config import SMILE_SIZES, Config
 log = logging.getLogger("happy.ui")
 # HOW OFTEN THE PERMISSIONS ARE LOOKED AT, SO A SWITCH TURNED IN SYSTEM SETTINGS SHOWS IN HAPPY AT ONCE.
 PERMISSIONS_EVERY = 2.0
+# HOW MANY ANSWERS SOMEONE HAS HAD BEFORE HAPPY ASKS, ONCE, HOW HE IS DOING.
+RATE_AFTER = 10
 WEB = Path(__file__).parent / "web"
 ASSETS = Path(__file__).parent / "assets"
 SMILE_SIZE = (96, 56)
@@ -367,6 +369,9 @@ class Face(QObject):
     posted = Signal(object)
     retuned = Signal(str)
     leave = Signal()
+
+    # WHETHER HAPPY HAS ASKED HOW HE IS DOING SINCE HE STARTED.
+    rating_asked = False
 
     def __init__(self, app, cfg):
         super().__init__()
@@ -892,6 +897,22 @@ class Face(QObject):
 
     def done(self):
         self.emit({"is": "done"})
+        self.ask_rating()
+
+    def ask_rating(self):
+        """Asks once how Happy is going, under an answer, after enough of them to say: one tap, or the cross, and never again."""
+        from happy import history
+
+        if self.rating_asked:
+            return
+        try:
+            if Config().get("rated"):
+                self.rating_asked = True
+            elif history.answered() >= RATE_AFTER:
+                self.rating_asked = True
+                self.send_panel({"is": "rate"})
+        except Exception:
+            log.exception("could not ask how Happy is doing")
 
     def mouth(self, level):
         self.level(level)

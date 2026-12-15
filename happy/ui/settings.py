@@ -304,7 +304,12 @@ class Settings:
             # ASKED FOR BY THE PERSON THEMSELVES, SO IT GOES EVEN WITH SHARING OFF.
             usage.event(cfg, "feedback", asked=True, rating=order["rating"], installed_days=usage.installed_days())
             self.felt = True
+            cfg.set("rated", True)
+            cfg.save()
             self.send()
+        elif kind == "feedback_no":
+            cfg.set("rated", True)
+            cfg.save()
         elif kind == "set":
             key, value = order.get("key"), order.get("value")
             if key == "name":

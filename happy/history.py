@@ -83,6 +83,12 @@ def took(model, limit=20):
     return [row["seconds"] for row in rows]
 
 
+def answered():
+    """How many requests Happy has answered on this computer."""
+    with lock, connect() as db:
+        return db.execute("SELECT count(*) FROM turns WHERE reply != '' AND request != '' AND NOT failed").fetchone()[0]
+
+
 def since(seconds):
     """Turns from the last few minutes, oldest first, to carry a conversation across a restart."""
     with lock, connect() as db:

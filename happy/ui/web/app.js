@@ -205,6 +205,7 @@ function hear(word) {
       refresh()
     },
     stats: () => Talk.spent(word),
+    rate: () => Talk.rate((order) => window.happy.ask(order)),
     trouble: () => {
       if (WORKING[resting]) troubled = true
       Talk.aside(word.text, 'trouble')
