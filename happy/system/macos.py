@@ -201,7 +201,14 @@ def open_app(path_or_name):
 
 
 def quit_app(name):
-    osascript(f'tell application "{name}" to quit')
+    # ASKED DIRECTLY, LIKE CMD+Q, AND NOT BY APPLESCRIPT: THAT PUT UP "ALLOW HAPPY TO CONTROL …?" FOR EVERY APP EVER QUIT.
+    from AppKit import NSWorkspace
+
+    apps = [a for a in NSWorkspace.sharedWorkspace().runningApplications() if a.localizedName() == name]
+    if not apps:
+        raise Failed(f"{name} is not open")
+    for app in apps:
+        app.terminate()
 
 
 def open_path(path, app=None, reveal=False):
