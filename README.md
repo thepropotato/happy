@@ -40,6 +40,47 @@ git clone https://github.com/thepropotato/happy.git && cd happy
 
 `setup.sh` installs [uv](https://docs.astral.sh/uv/) and Claude Code if needed, puts a `happy` command in `~/.local/bin`, and starts Happy with its settings open. Setup downloads the speech models (about 500 MB) and the voice before Happy opens, so everything Happy can work out is already filled in: the model it found, WhatsApp, your MCP servers, and macOS permissions. You press **Start Happy**, and only scan a QR code if you want WhatsApp. No developer account or app signing is involved.
 
+## Uninstall
+
+First, two things that are easier or only possible while Happy is still installed:
+
+- **WhatsApp**, if you linked it: press **Unlink** in the settings. If Happy is already gone, remove it on your phone under **Linked devices**. Happy's own group stays in WhatsApp until you delete it there.
+- **Usage already shared**: to have it deleted, copy the ID in `~/.happy/usage-id` and follow the [privacy policy](website/privacy.html).
+
+**Mac**: open Happy's settings, then **Updates → Uninstall…**, turn on **Also delete my data**, and press **Uninstall and delete my data**. This moves the app to the Trash and deletes `~/.happy`, the login item and the `happy` command. With the switch off, your settings, keys, history, memory and linked WhatsApp stay in `~/.happy` for next time.
+
+**Windows**: open **Settings → Apps → Installed apps → Happy → Uninstall**, and answer **Yes** when it asks about deleting your data.
+
+### Remove every trace
+
+The uninstaller leaves what other apps may also use. These commands remove the rest, and also do the whole job if Happy won't open or you ran it from source. They delete your Happy data for good.
+
+Mac: quit Happy from the menu bar (or run `happy stop`), give it a few seconds to close, then run these. They reset its macOS permissions, then delete the app, its data, the login item, the `happy` command and the voice.
+
+```sh
+tccutil reset All com.thepropotato.happy
+rm -rf /Applications/Happy.app ~/.happy ~/Library/Caches/Happy
+rm -f ~/Library/LaunchAgents/com.happy.agent.plist ~/.local/bin/happy
+rm -rf ~/.cache/huggingface/hub/models--kyutai--pocket-tts-without-voice-cloning
+```
+
+Windows (PowerShell), after uninstalling from the apps list or, if you ran it from source, after `happy stop`:
+
+```powershell
+$startup = [Environment]::GetFolderPath("Startup")
+Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "$HOME\.happy", "$HOME\.local\bin\happy.cmd", "$startup\Happy.vbs"
+Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "$HOME\.cache\huggingface\hub\models--kyutai--pocket-tts-without-voice-cloning"
+```
+
+If you ran Happy from source, delete the cloned folder too. If `tccutil` says it can't find Happy, the app is already gone or was never installed, and you can carry on.
+
+Remove these only if nothing else on your computer uses them:
+
+- **The rest of the voice download**: newer versions of the Hugging Face library keep the large files in a shared `~/.cache/huggingface/hub/blobs`. If no other app uses Hugging Face models, delete `~/.cache/huggingface`.
+- **agent-browser**: `~/.local/bin/agent-browser` (`agent-browser.exe` on Windows) and `~/.agent-browser`. If you turned on remote debugging in Chrome for Happy, turn it off at `chrome://inspect/#remote-debugging`.
+- **MCP servers you added through Happy**: they're in Claude Code's user list. `claude mcp list` shows them, and `claude mcp remove <name> -s user` removes one.
+- **uv and Claude Code**, which setup installs if they're missing: see how to uninstall [uv](https://docs.astral.sh/uv/getting-started/installation/#uninstallation) and [Claude Code](https://code.claude.com/docs/en/setup#uninstall-claude-code).
+
 ## Brains
 
 Happy uses whatever you already have. `happy setup` lists what it finds, best first:
