@@ -31,8 +31,7 @@ SPOKEN = {"whatsapp": "Checking WhatsApp.", "gmail": "Checking your mail.", "cal
 
 GUIDE = """
 
-The 'happy' tools work this computer. Other connected services are yours to use too.
-To find a piece of information somewhere in WhatsApp (an address, a number, a link, details someone sent), use whatsapp_find first: the WhatsApp server's own searches only see the latest 50 messages."""
+The 'happy' tools work this computer. Other connected services are yours to use too."""
 
 
 def describe(name):

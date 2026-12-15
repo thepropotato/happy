@@ -37,6 +37,12 @@ def matching(session, asked, chat_of, fallback):
     entry = lambda jid, name, number, saved, group=False: {
         "jid": jid, "name": name, "number": number, "saved": saved, "talked": group or has_written_to(session, jid), "group": group}
     found = []
+    if asked.strip().lower() in ("me", "myself", "self", "my chat", "my own chat", "message yourself", "note to self"):
+        try:
+            jid = fallback(session, asked)
+        except ValueError:
+            return []
+        return [entry(jid, "Me", jid.split("@")[0], True)]
     if not asked[:1].isdigit() and not asked.startswith("+") and "@" not in asked:
         for contact in session.contacts:
             order = rank(asked, contact.get("name", ""), contact.get("profile", ""))

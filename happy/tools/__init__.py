@@ -63,10 +63,32 @@ REGISTRY: dict[str, Tool] = {}
 reporter: contextvars.ContextVar[Callable[[str], None] | None] = contextvars.ContextVar("reporter", default=None)
 # THE TURN'S OWN EVENT SINK, SO A TOOL THAT WORKS THROUGH ANOTHER AGENT SHOWS EACH OF ITS STEPS AS A ROW.
 shown: contextvars.ContextVar[Callable | None] = contextvars.ContextVar("shown", default=None)
-# WHAT THE PERSON SAID THIS TURN, FOR A TOOL THAT MUST NOT GO BEYOND IT; None WHEN THE BACKEND CANNOT SAY.
-asked: contextvars.ContextVar[str | None] = contextvars.ContextVar("asked", default=None)
+
+
+class ThisTurn:
+    """A value for the turn under way, readable from any task: a brain may run its tools on a task of its own,
+    where a context variable set before the turn never arrives, and every check reading it went quietly off."""
+
+    def __init__(self):
+        self.value = None
+
+    def get(self):
+        return self.value
+
+    def set(self, value):
+        """Hands back what it held, for reset, as a context variable does."""
+        before, self.value = self.value, value
+        return before
+
+    def reset(self, before):
+        self.value = before
+
+
+# WHAT THE PERSON SAID THIS TURN, FOR A TOOL THAT MUST NOT GO BEYOND IT; None OUTSIDE A TURN.
+# SET BY THE APP BEFORE ANY BRAIN RUNS, SO EVERY BRAIN'S TOOLS ARE HELD TO THE SAME WORDS.
+asked = ThisTurn()
 # WHAT EVERY TOOL HANDED BACK THIS TURN, SO A NAME A TOOL SHOWED COUNTS AS KNOWN.
-seen: contextvars.ContextVar[list | None] = contextvars.ContextVar("seen", default=None)
+seen = ThisTurn()
 GENERIC = {"the", "a", "an", "my", "this", "that", "file", "folder", "document", "doc", "of", "in", "on", "for", "and",
            "pdf", "txt", "docx", "xlsx", "pptx", "png", "jpg", "jpeg", "md", "csv", "zip", "json"}
 

@@ -1981,11 +1981,20 @@ def spoken_to(session, found):
     return chat_jid_of(session, max(found, key=held)["id"])
 
 
+SELF_WORDS = ("me", "myself", "self", "my chat", "my own chat", "message yourself", "note to self")
+
+
 def resolve_recipient(session, input_str):
     if not input_str:
         raise ValueError("Recipient is required")
     if "@" in input_str:
         return input_str
+    # "ME" IS THE USER'S OWN "MESSAGE YOURSELF" CHAT. LEFT TO THE NAME SEARCH BELOW IT MATCHED
+    # THE FIRST CONTACT WHOSE NAME HOLDS THE LETTERS "me" ("Ass Umer") AND SENT THERE INSTEAD.
+    if input_str.strip().lower() in SELF_WORDS:
+        if not session.phone:
+            raise ValueError("Your own number is not known yet, so there is no chat to send yourself.")
+        return f"{session.phone}@s.whatsapp.net"
     if re.match(r'^\+?\d[\d\s\-(). ]+$', input_str):
         return resolve_jid(session, input_str)
     q = input_str.strip().lower()

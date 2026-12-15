@@ -124,7 +124,7 @@ class Happy:
         self.face.state("idle")
         threading.Thread(target=self.keep_time, name="reminders", daemon=True).start()
         self.login_item()
-        if "whatsapp" in self.extra_servers and self.cfg.get("whatsapp.own_chat", True) is not False:
+        if hub.get("whatsapp") is not None and self.cfg.get("whatsapp.own_chat", True) is not False:
             threading.Thread(target=self.keep_chat, name="own chat", daemon=True).start()
         key = (self.cfg.get("push_to_talk") or "").replace("_", " ")
         # SHARING IS SAID ONCE, WHEN HAPPY IS FIRST READY, AND NOTHING IS SENT BEFORE IT HAS BEEN.
@@ -175,8 +175,9 @@ class Happy:
         spec = whatsapp.spec()
         if spec:
             if whatsapp.start_bridge():
+                # REACHED ONLY THROUGH HAPPY'S OWN WHATSAPP TOOLS, THE SAME FOR EVERY BRAIN: HANDED TO ONE BRAIN RAW, ITS
+                # SEND TOOK "me" AS A NAME AND SENT FOUR POSTERS TO THE FIRST CONTACT WITH "me" IN IT.
                 hub.add("whatsapp", spec, "happy")
-                self.extra_servers["whatsapp"] = spec
             else:
                 log.warning("the WhatsApp bridge did not start; see ~/.happy/whatsapp-bridge.log")
         for name, (server, source) in discovered.everything().items():
@@ -461,7 +462,7 @@ class Happy:
 
     def keep_counting(self):
         """Says Happy started, then once a day that it is still in use, and when WhatsApp stays down too long."""
-        set_up = "whatsapp" in self.extra_servers
+        set_up = hub.get("whatsapp") is not None
         state = whatsapp.status() if set_up else None
         try:
             # ONLY HOW MANY SERVICES THE PERSON ADDED, NEVER WHICH.
@@ -1031,6 +1032,8 @@ class Happy:
         self.prompted = prompt
         guard = asyncio.create_task(self.keep_talking(started))
         tools.shown.set(emit)
+        tools.asked.set(text)
+        tools.seen.set([])
         try:
             final = await self.backend.turn(text, emit)
         except Exception as error:

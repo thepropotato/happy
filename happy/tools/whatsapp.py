@@ -93,7 +93,7 @@ def listing(messages, with_chat=True, them="Them"):
     return "\n".join(line(m, with_chat, them) for m in messages)
 
 
-@tool(say="Checking WhatsApp.", label="Checking WhatsApp", local_only=True, needs=connected)
+@tool(say="Checking WhatsApp.", label="Checking WhatsApp", needs=connected)
 @noted
 async def whatsapp_unread():
     """Who has sent unread WhatsApp messages, and the latest from each."""
@@ -179,7 +179,7 @@ async def whole_day(chat, day):
     return "\n".join(notes) + "\n\n" + "\n".join(kept)
 
 
-@tool(say="Opening that chat.", label="Reading the chat with {chat}", local_only=True, needs=connected)
+@tool(say="Opening that chat.", label="Reading the chat with {chat}", needs=connected)
 @noted
 async def whatsapp_read(
     chat: Annotated[str, "person or group name, a short partial name is fine; empty for the newest messages from anyone"] = "",
@@ -231,7 +231,7 @@ async def messages_in(chat, count, received_only=False):
     return data
 
 
-@tool(say="Counting up your chats.", label="WhatsApp stats", local_only=True, needs=connected)
+@tool(say="Counting up your chats.", label="WhatsApp stats", needs=connected)
 @noted
 async def whatsapp_stats():
     """Numbers and patterns across all of WhatsApp: how many chats and groups, unread, today's and this week's activity, busiest chats, the biggest groups, and who is waiting on a reply."""
@@ -254,7 +254,7 @@ async def whatsapp_stats():
             f"Counted from {data['messages_synced']} messages synced since {data['synced_since']}.")
 
 
-@tool(say="Searching your chats.", label="Searching WhatsApp for {words}", local_only=True, needs=connected)
+@tool(say="Searching your chats.", label="Searching WhatsApp for {words}", needs=connected)
 @noted
 async def whatsapp_search(
     words: Annotated[str, "words that appear in the message; empty for any"] = "",
@@ -381,7 +381,7 @@ async def whatsapp_find(
     return f"Best matches out of {len(pools)} likely messages:\n" + "\n".join(line(m) for m in best)
 
 
-@tool(label="Looking up {name}", local_only=True, needs=connected)
+@tool(label="Looking up {name}", needs=connected)
 @noted
 async def whatsapp_contact(name: Annotated[str, "a name, or a relationship like dad or brother"]):
     """Look up a WhatsApp contact by name or nickname: their saved name, number, and the name on their WhatsApp profile ("profile")."""
@@ -389,7 +389,7 @@ async def whatsapp_contact(name: Annotated[str, "a name, or a relationship like 
     return data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)[:2000]
 
 
-@tool(say="Getting their picture.", label="Showing {name}'s profile picture", local_only=True, needs=connected)
+@tool(say="Getting their picture.", label="Showing {name}'s profile picture", needs=connected)
 async def whatsapp_picture(name: Annotated[str, "the person, by name or number"]):
     """Show someone's WhatsApp profile picture (DP) on screen."""
     import asyncio
@@ -498,7 +498,7 @@ def first_contact(person):
             f"Send it only if they say yes.")
 
 
-@tool(say="Sending it.", label="Sending to {to} on WhatsApp", local_only=True, needs=connected, check=wordless)
+@tool(say="Sending it.", label="Sending to {to} on WhatsApp", needs=connected, check=wordless)
 async def whatsapp_send(
     to: Annotated[str, "the person or group, by name; 'me' for the person you are talking with, which goes to their chat with you"],
     message: Annotated[str, "the whole message written out: their words, any link, and what they asked you to ask or tell; with a file, a caption or empty"] = "",
@@ -582,7 +582,7 @@ def post(path, body):
         return f"Error: could not reach WhatsApp: {error}"
 
 
-@tool(label="Remembering {said}", local_only=True, needs=connected)
+@tool(label="Remembering {said}", needs=connected)
 async def whatsapp_remember(
     said: Annotated[str, "what they call the person, like dad"],
     means: Annotated[str, "the contact's name in WhatsApp"],
