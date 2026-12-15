@@ -32,6 +32,7 @@ dependencies = [
     "segno>=1.6",
     "cryptography>=44",
     "soundfile>=0.13",
+    "pyobjc-framework-vision>=11 ; sys_platform == 'darwin'",
 ]
 
 [project.scripts]

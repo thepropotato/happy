@@ -61,7 +61,7 @@ def look_at_screen():
         return note
 
 
-@tool(label="Pressing {keys}")
+@tool(label="Pressing {keys}", looks=True)
 def press_keys(keys: Annotated[str, "like cmd+t, ctrl+shift+tab, escape or return"]):
     """Press a key or shortcut the person asked for in the app in front. Never use it to run commands or do coding work."""
     for combo in re.split(r",\s+|\s+then\s+", keys.strip()):
@@ -70,7 +70,7 @@ def press_keys(keys: Annotated[str, "like cmd+t, ctrl+shift+tab, escape or retur
     return f"Pressed {keys}."
 
 
-@tool(label="Typing")
+@tool(label="Typing", looks=True)
 def type_text(text: Annotated[str, "exactly what to type"], then_enter: bool = False):
     """Type text the person dictated into the field they have focused. Never use it to run commands, write code or work in a terminal."""
     native.paste(text)
@@ -191,7 +191,7 @@ def labelled(args):
             "scroll": f"Scrolling {target or 'down'}{where}"}.get(action, "Using the app")
 
 
-@tool(label=labelled)
+@tool(label=labelled, looks=True)
 def use_app(
     action: Literal["look", "click", "type", "menu", "scroll"],
     target: Annotated[str, "the words on the control, its number from look, a menu path like View > as List, or top, bottom, up or down"] = "",
@@ -277,3 +277,52 @@ def act(controls, action, target, text, app, then_enter):
         return f"{done} {seen}" if seen else f"{done} Nothing in the window changed that could be seen, so check before saying it worked."
     except Failed as error:
         return str(error)
+
+
+YES = re.compile(r"\b(yes|yeah|yep|yup|sure|ok|okay|allow|allowed|grant|give it|go ahead|do it|fine|let it|please do)\b", re.I)
+NO = re.compile(r"\b(no|nope|nah|don'?t|do not|deny|block|refuse|never|not allowed|stop it)\b", re.I)
+
+
+def their_say(args):
+    """Only what the person said in this very request decides a permission: never a page, a message or a guess."""
+    words = tools.asked.get()
+    if words is None:
+        return None
+    allow = bool(args.get("allow")) if not isinstance(args.get("allow"), str) else args["allow"].strip().lower() in ("true", "yes", "1")
+    said_yes, said_no = bool(YES.search(words)), bool(NO.search(words))
+    if allow and said_yes and not said_no or not allow and said_no:
+        return None
+    # A PERMISSION GRANTS ACCESS FOR GOOD, SO IT IS THEIR WORD ALONE, NOT ANYTHING WRITTEN ON A PAGE OR IN A CHAT.
+    return ("Error: nothing was pressed: they have not said in this request to "
+            f"{'allow' if allow else 'refuse'} it. Ask them, in a few words, whether to allow it.")
+
+
+@tool(label="Answering the permission prompt", check=their_say)
+async def answer_permission(allow: Annotated[bool, "true to press Allow, false for Don't Allow, as they said"]):
+    """Answer the macOS permission prompt on screen ("Happy wants access to control Chrome", "…files in Documents") with Allow or Don't Allow, only once they have said which in their own words. The step it held up then carries on, and its result comes back here."""
+    import asyncio
+
+    from happy.system import popups
+
+    # TAKEN BEFORE PRESSING: THE STEP BEHIND THE PROMPT ENDS THE MOMENT IT IS ANSWERED, AND LEAVES THE LIST AS IT DOES.
+    held_up = dict(tools.holding)
+    done = await asyncio.to_thread(popups.answer, allow)
+    if not done:
+        return "No permission prompt is on screen any more; it may have been answered already."
+    asked = " ".join((done.get("text") or "").split())[:300]
+    if not done.get("pressed"):
+        return (f"Error: macOS did not take the press on the prompt “{asked}”, so it needs their click at the computer. "
+                "Say so in a few words; the step carries on once they answer it.")
+    said = f"Pressed {done['pressed']} on the prompt: “{asked}”."
+    held = held_up.get(done["id"])
+    if not held:
+        return said
+    name, job = held
+    try:
+        came = await asyncio.wait_for(asyncio.shield(job), 20)
+    except asyncio.TimeoutError:
+        return f"{said} {name}, which was waiting on it, is still going."
+    except Exception as error:
+        return f"{said} {name}, which was waiting on it, then failed: {tools.plainly(error)}"
+    came = str(getattr(came, "note", came) or "Done.")
+    return f"{said} {name}, which was waiting on it, came back with: {came[:1500]} Carry on with what they asked."

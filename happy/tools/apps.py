@@ -53,7 +53,7 @@ def find_app(name):
     return None, None
 
 
-@tool(label="Opening {name}")
+@tool(label="Opening {name}", looks=True)
 def open_app(name: Annotated[str, "the app's name as said, like chrome or vs code"]):
     """Open an app, or bring it to the front if it is already open."""
     found, path = find_app(name)
@@ -63,7 +63,7 @@ def open_app(name: Annotated[str, "the app's name as said, like chrome or vs cod
     return f"Opened {found}."
 
 
-@tool(label="Quitting {name}")
+@tool(label="Quitting {name}", looks=True)
 def quit_app(name: Annotated[str, "the app's name"]):
     """Quit an app."""
     found, _ = find_app(name)
@@ -147,7 +147,7 @@ def code_editor(app):
     return "app", path
 
 
-@tool(label="Opening {what}", check=named_file)
+@tool(label="Opening {what}", check=named_file, looks=True)
 def open_file(
     what: Annotated[str, "a path, or the name of a file or folder, like 'happy project' or 'resume pdf'"],
     app: Annotated[str, "app to open it in, like 'vs code', 'finder' or 'preview'; empty for the default"] = "",
@@ -325,7 +325,7 @@ def as_url(text):
     return "https://www.google.com/search?q=" + urllib.parse.quote_plus(text)
 
 
-@tool(label="Opening {where}", check=typed_address)
+@tool(label="Opening {where}", check=typed_address, looks=True)
 def open_link(where: Annotated[str, "a search result's number, a search result's number, a full URL, a site like youtube.com, or words to search for"]):
     """Open a website or a search page in the browser, only when they ask to open, visit or show it. A search result opens by its number. To find something out, use web_search. Never to check mail or messages."""
     said = asked.get()

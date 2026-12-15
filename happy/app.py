@@ -38,6 +38,8 @@ VOICE_NOTE_WORDS = 220
 CORRECTION_CUE = re.compile(r"^(?:no|nope|nah|sorry,? (?:i mean|i meant|no|not)|wait|actually|i mean|i meant|not that|not him|not her|correction|rather|instead|oops)\b", re.I)
 FACTUAL = {"set_brightness", "set_volume", "set_keyboard_light", "media", "set_speech_speed"}
 STILL_EVERY = 8.0
+# A REQUEST HELD UP BY A macOS PROMPT CARRIES ON BY ITSELF WHEN IT IS ANSWERED WITHIN THIS LONG, AND NOT LATER.
+CARRY_ON_WITHIN = 15 * 60
 # "WAIT" OVER HAPPY HOLDS HIM THIS LONG BEFORE HE GIVES UP ON THE REST.
 HOLD_SECONDS = 15.0
 # WHAT A PERSON TALKED OVER CAN BE PICKED UP AGAIN FOR THIS LONG.
@@ -91,6 +93,12 @@ class Happy:
         self.streamed = ""
         self.leftover = ([], 0.0)
         self.hold_timer = None
+        # WHERE THE LATEST REQUEST CAME FROM AND WHAT IT SAID, SO ONE HELD UP BY A macOS PROMPT CAN CARRY ON ONCE IT IS ANSWERED.
+        self.origin = None
+        self.requests = 0
+        self.steps = []
+        # THE WINDOWS ON SCREEN WHEN THE TURN BEGAN, SO A PROMPT THAT CAME UP DURING IT IS TOLD APART FROM AN OLD ONE.
+        self.screen_before = set()
 
     def run(self):
         asyncio.run(self.main())
@@ -98,6 +106,7 @@ class Happy:
     async def main(self):
         self.loop = asyncio.get_running_loop()
         self.quit = asyncio.Event()
+        tools.on_hold = self.held
         usage.watch_problems(lambda: self.cfg)
         self.turns = 0
         self.waiting = "Getting ready"
@@ -763,10 +772,10 @@ class Happy:
             if self.backend:
                 asyncio.ensure_future(self.backend.interrupt())
 
-    def begin(self, text, how, shown=None):
+    def begin(self, text, how, shown=None, as_is=False):
         if self.speaker and self.speaker.speaking and self.speed_command(text):
             return
-        shown, text, how = shown or text, *self.corrected(text, how)
+        shown, text, how = shown or text, *((text, how) if as_is else self.corrected(text, how))
         self.interrupt()
         previous = self.task
         self.task = asyncio.create_task(self.turn(text, how, previous, shown))
@@ -816,13 +825,16 @@ class Happy:
             except (asyncio.TimeoutError, asyncio.CancelledError, Exception):
                 pass
         log.info("request (%s): %s", how, shown)
+        self.requests += 1
+        self.origin = {"text": text, "how": how, "shown": shown, "asked": self.asked if how == "whatsapp" else None,
+                       "n": self.requests, "at": time.monotonic()}
         self.record = None
         # WHOEVER ASKED FROM THE PHONE IS NOT IN THE ROOM, SO THE ANSWER IS WRITTEN BACK, NOT SPOKEN.
         self.quiet = how == "whatsapp"
         self.face.user(shown)
         # WHAT THEY ACTUALLY WROTE, WITHOUT THE NOTE A PHONE REQUEST CARRIES FOR THE MODEL.
         bare = shown if how == "whatsapp" else text
-        rest = [] if how in ("whatsapp", "routine") else self.picked_up(bare)
+        rest = [] if how in ("whatsapp", "routine", "resumed") else self.picked_up(bare)
         if rest:
             # ASKED TO GO ON, HE SAYS WHAT WAS TALKED OVER WORD FOR WORD; NOTHING ABOUT IT NEEDS THINKING.
             self.reply = " ".join(rest)
@@ -833,12 +845,12 @@ class Happy:
             await asyncio.to_thread(history.finish, self.record, self.reply, [], 0.0)
             await self.settle()
             return
-        routine = routines.asked_for(bare) if how != "routine" else None
+        routine = routines.asked_for(bare) if how not in ("routine", "resumed") else None
         if routine:
             # A ROUTINE NAMED PLAINLY GOES STRAIGHT TO ITS STEPS, BEFORE ANY MODEL GETS TO GUESS AT IT.
             text = routines.request(routine) + (PHONE if how == "whatsapp" else "")
             how = "whatsapp" if how == "whatsapp" else "routine"
-        found = None if routine or how == "routine" else quick.match(bare)
+        found = None if routine or how in ("routine", "resumed") else quick.match(bare)
         if found and found[0] == "stop" and how == "whatsapp":
             found = ("reply", {"text": "Okay."})
         if found and found[0] == "stop":
@@ -864,7 +876,7 @@ class Happy:
             self.quiet = False
             await self.settle(listen=how != "whatsapp")
             return
-        plan = None if found or routine or how in ("routine", "correction") else await asyncio.to_thread(learned.match, bare)
+        plan = None if found or routine or how in ("routine", "correction", "resumed") else await asyncio.to_thread(learned.match, bare)
         self.face.state("thinking")
         started = time.monotonic()
         self.active_at = started
@@ -909,7 +921,7 @@ class Happy:
                     plan = None
                 if not plan:
                     await self.think(text + note, started)
-                    if how not in ("routine", "correction") and await asyncio.to_thread(learned.learn, bare, self.steps):
+                    if how not in ("routine", "correction", "resumed") and await asyncio.to_thread(learned.learn, bare, self.steps):
                         log.info("learned the steps for %r", bare)
         except asyncio.CancelledError:
             failed = True
@@ -1005,7 +1017,8 @@ class Happy:
                 self.face.state("working")
                 if event.say and not self.answered and time.monotonic() - self.spoken_at > 4:
                     self.narrate(event.say)
-                self.steps.append({"tool": event.tool, "label": event.label, "args": event.args, "call": call})
+                self.steps.append({"tool": event.tool, "label": event.label, "args": event.args, "call": call,
+                                   "since": time.monotonic()})
                 log.info("tool %s %s", event.tool, event.args)
             elif isinstance(event, Acted):
                 self.last_result = event
@@ -1102,8 +1115,18 @@ class Happy:
 
     async def keep_talking(self, started):
         """Fills a long silence only with what the running tool is actually doing, never a stock phrase."""
+        from happy.system import popups
+
+        self.screen_before = await asyncio.to_thread(popups.snapshot)
+        ticks = 0
         while True:
             await asyncio.sleep(0.4)
+            ticks += 1
+            if ticks % 5 == 0 and self.stalled():
+                # A STEP THE BRAIN RUNS ITSELF, LIKE CLAUDE READING A FILE, NEVER PASSES HAPPY'S OWN CHECK, SO IT IS WATCHED HERE.
+                asking = await asyncio.to_thread(popups.prompt, self.screen_before, tools.waiting)
+                if asking:
+                    self.tell_prompt(asking)
             if self.speaker and not self.speaker.idle():
                 continue
             if time.monotonic() - max(self.spoken_at, started) <= STILL_EVERY:
@@ -1114,6 +1137,61 @@ class Happy:
                 first = f"{doing[0].upper()}{doing[1:]}."
                 said = first.lower() in self.narrated or self.saying.lower() in self.narrated
                 self.narrate(f"Still {doing[0].lower()}{doing[1:]}." if said else first)
+
+    def stalled(self):
+        """A step has been running a few seconds without an answer."""
+        running = [step for step in self.steps if "ok" not in step and step["tool"] not in tools.REGISTRY]
+        return bool(running) and time.monotonic() - running[-1].get("since", time.monotonic()) > 3
+
+    def tell_prompt(self, asking):
+        """Says, once, that a step waits on a macOS prompt and asks what to answer, out loud or on their phone."""
+        from happy.system import popups
+
+        text = " ".join((asking.get("text") or "").split()).split(". ")[0].strip("“”\"")
+        line = (f"macOS is asking: {text}. Should I allow it?" if asking.get("app") in popups.ANSWERABLE else
+                f"macOS is asking: {text}. That one needs you at the computer; I'll carry on once it's answered.")
+        key = f"prompt:{asking.get('id')}"
+        if key in self.narrated:
+            return
+        self.narrated.add(key)
+        log.info("waiting on a prompt: %s", asking.get("text", "")[:200])
+        self.face.announce(line)
+        if self.quiet and self.chat:
+            threading.Thread(target=self.chat.answer, args=(line,), name="prompt note", daemon=True).start()
+        else:
+            self.say(line)
+
+    def held(self, name, described, job):
+        """A step was left waiting on a macOS prompt: once it finishes, the request it belonged to carries on."""
+        origin = self.origin
+        if origin is None:
+            return
+        log.info("%s waits on %s", name, described)
+        job.add_done_callback(lambda done: self.unblocked(origin, name, described, done))
+
+    def unblocked(self, origin, name, described, job):
+        if origin["n"] != self.requests or time.monotonic() - origin["at"] > CARRY_ON_WITHIN:
+            # SOMETHING ELSE WAS ASKED SINCE, OR IT WAS TOO LONG AGO: CARRYING ON NOW WOULD BE A SURPRISE.
+            log.info("%s came back after its prompt, too late to carry on with %r", name, origin["shown"][:80])
+            return
+        if self.busy():
+            self.loop.call_later(2, self.unblocked, origin, name, described, job)
+            return
+        if job.cancelled():
+            return
+        try:
+            came = job.result()
+            came = str(getattr(came, "note", came) or "Done.")
+        except Exception as error:
+            came = f"Error: {tools.plainly(error)}"
+        log.info("carrying on after the prompt: %s", came[:200])
+        note = (f"\n\n(This request was held up by {described}. It has been answered now, and "
+                f"{name} came back with: {came[:1500]} Carry on from there without redoing what was already done. "
+                "If it was refused, say so in a few words and what would make it work.)")
+        if origin["how"] == "whatsapp":
+            self.asked = origin["asked"]
+        self.begin(origin["text"] + note, "whatsapp" if origin["how"] == "whatsapp" else "resumed",
+                   shown=f"Carrying on: {origin['shown']}", as_is=True)
 
     def narrate(self, line):
         """Says what Happy is doing once per turn; the same words again are noise, not news."""

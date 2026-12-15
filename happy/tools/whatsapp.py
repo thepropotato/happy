@@ -498,7 +498,7 @@ def first_contact(person):
             f"Send it only if they say yes.")
 
 
-@tool(say="Sending it.", label="Sending to {to} on WhatsApp", needs=connected, check=wordless)
+@tool(say="Sending it.", label="Sending to {to} on WhatsApp", needs=connected, check=wordless, wait=240)
 async def whatsapp_send(
     to: Annotated[str, "the person or group, by name; 'me' for the person you are talking with, which goes to their chat with you"],
     message: Annotated[str, "the whole message written out: their words, any link, and what they asked you to ask or tell; with a file, a caption or empty"] = "",

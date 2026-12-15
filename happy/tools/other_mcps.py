@@ -65,7 +65,7 @@ async def find_service_tool(need: Annotated[str, "what you want to do, in a few 
                      for _, server, t in best)
 
 
-@tool(label="Using {name}", local_only=True, needs=any_inherited)
+@tool(label="Using {name}", local_only=True, needs=any_inherited, wait=180)
 async def use_service_tool(
     name: Annotated[str, "the server.tool name from find_service_tool"],
     arguments: Annotated[dict, "the tool's arguments as a JSON object"] = None,
@@ -146,7 +146,7 @@ def result_text(content):
     return str(content or "")
 
 
-@tool(say="Working on it.", label="Through Claude: {request}", local_only=True, needs=through_claude)
+@tool(say="Working on it.", label="Through Claude: {request}", local_only=True, needs=through_claude, wait=600)
 async def account_connector(
     service: Annotated[str, "the connector as named: Gmail, Google Drive and so on"],
     request: Annotated[str, "the whole job in plain words, with every name, address and wording they gave"],

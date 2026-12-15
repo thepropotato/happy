@@ -129,7 +129,7 @@ def keys_only(action):
     return f"Pressed {combos[action]}."
 
 
-@tool(label="Tabs: {action} {match}")
+@tool(label="Tabs: {action} {match}", looks=True)
 def browser_tabs(
     action: Literal["list", "close", "switch", "new", "reload", "back", "forward", "reopen"],
     match: Annotated[str, "words from the tab's title or address; empty means the tab in front"] = "",

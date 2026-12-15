@@ -121,7 +121,7 @@ def fetch(url, stem=None):
     return path, kind, got
 
 
-@tool(say="Downloading it.", label="Downloading {where}")
+@tool(say="Downloading it.", label="Downloading {where}", wait=300)
 def download(where: Annotated[str, "a result number from find_images or web_search, a link they gave, or 'this' for the page open in front"]):
     """Save whatever a link holds into Downloads (a picture, PDF, song, zip, installer, anything) and show it in Finder."""
     try:

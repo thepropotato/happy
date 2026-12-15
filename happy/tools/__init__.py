@@ -6,10 +6,19 @@ import inspect
 import os
 import json
 import re
+import time
 import types
 import typing
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Callable, Literal, get_args, get_origin
+
+
+# HOW LONG A TOOL IS WAITED ON BEFORE HAPPY STOPS WAITING AND SAYS SO; ONE THAT HUNG ONCE HELD HIM FOR 16 MINUTES.
+WAIT = 90.0
+# HOW OFTEN A RUNNING TOOL IS CHECKED FOR A macOS PROMPT IT MAY BE STUCK BEHIND.
+EVERY = 2.0
+# A MOMENT FOR A DIALOG TO COME UP AFTER A STEP THAT WORKS THE SCREEN.
+SETTLE = 0.6
 
 
 @dataclass
@@ -41,6 +50,8 @@ class Tool:
     local_only: bool = False
     needs: Callable | None = None
     check: Callable | None = None
+    looks: bool = False
+    wait: float = WAIT
     params: dict = field(default_factory=dict)
 
     def ready(self):
@@ -174,15 +185,16 @@ def schema_of(fn):
     return {"type": "object", "properties": props, "required": required}
 
 
-def tool(say="", label="", local_only=False, needs=None, check=None):
-    """Registers a function as a tool; its docstring is what the model reads."""
+def tool(say="", label="", local_only=False, needs=None, check=None, looks=False, wait=WAIT):
+    """Registers a function as a tool; its docstring is what the model reads. looks: it works the screen or another
+    app, so what pops up after it is checked and told. wait: how long it may take before Happy stops waiting for it."""
 
     def wrap(fn):
         doc = inspect.cleandoc(fn.__doc__ or fn.__name__)
         schema = schema_of(fn)
         REGISTRY[fn.__name__] = Tool(
             name=fn.__name__, fn=fn, description=doc, schema=schema, say=say, label=label,
-            local_only=local_only, needs=needs, check=check, params=schema["properties"],
+            local_only=local_only, needs=needs, check=check, looks=looks, wait=wait, params=schema["properties"],
         )
         return fn
 
@@ -267,17 +279,84 @@ async def call(name, args):
         clean = prepare(tool_, args)
     except ValueError as error:
         return f"Error: bad arguments for {name} ({error}). Call it again with fixed arguments."
+    from happy.system import popups
+
+    before = await asyncio.to_thread(popups.snapshot)
+    job = asyncio.ensure_future(tool_.fn(**clean) if inspect.iscoroutinefunction(tool_.fn) else asyncio.to_thread(tool_.fn, **clean))
+    started = time.monotonic()
+    while not job.done():
+        try:
+            await asyncio.wait({job}, timeout=EVERY)
+        except asyncio.CancelledError:
+            # TALKED OVER OR TOLD TO STOP: THE STEP STOPS TOO, AS IT DID WHEN IT WAS AWAITED DIRECTLY.
+            job.cancel()
+            raise
+        if job.done():
+            break
+        # A STEP macOS STOPPED TO ASK ABOUT WAITS FOR A CLICK THAT MAY NEVER COME; HAPPY SAYS SO INSTEAD OF FREEZING.
+        asking = await asyncio.to_thread(popups.prompt, before, waiting)
+        if asking:
+            return stuck(name, asking, job)
+        if time.monotonic() - started > tool_.wait:
+            job.add_done_callback(lambda done: done.cancelled() or done.exception())
+            note = await look_after(before)
+            return (f"Error: {name} was still going after {tool_.wait:.0f} seconds, so it was left running and not waited "
+                    f"for. Say it is taking too long; don't say it worked.{note}")
     try:
-        if inspect.iscoroutinefunction(tool_.fn):
-            result = await tool_.fn(**clean)
-        else:
-            result = await asyncio.to_thread(tool_.fn, **clean)
+        result = job.result()
     except Exception as error:
-        return f"Error: {name} failed: {plainly(error)}"
+        result = f"Error: {name} failed: {plainly(error)}"
+    if tool_.looks:
+        await asyncio.sleep(SETTLE)
+        note = await look_after(before)
+        if note:
+            if isinstance(result, Image):
+                result.note = (result.note or "") + note
+            else:
+                result = ("Done." if result is None else str(result)) + note
     shown = seen.get()
     if shown is not None:
         shown.append(str(getattr(result, "note", result)))
     return "Done." if result is None else result
+
+
+# PROMPTS THAT HAVE A STEP WAITING BEHIND THEM, SO A LATER STEP STUCK ON THE SAME ONE IS TOLD AT ONCE.
+waiting: set = set()
+# THE STEP EACH OF THOSE PROMPTS HOLDS UP, BY THE PROMPT'S WINDOW, SO ANSWERING IT CAN HAND BACK WHAT THE STEP FOUND.
+holding: dict = {}
+# SET BY THE APP: CALLED WITH THE TOOL, THE PROMPT AND THE STILL-RUNNING STEP, SO IT CAN CARRY ON ONCE THE PROMPT IS ANSWERED.
+on_hold: Callable | None = None
+
+
+def stuck(name, asking, job):
+    """A step held up by a macOS prompt: it is left running, and the model is told what the person has to answer."""
+    from happy.system import popups
+
+    waiting.add(asking["id"])
+    holding[asking["id"]] = (name, job)
+    job.add_done_callback(lambda done: waiting.discard(asking["id"]))
+    job.add_done_callback(lambda done: holding.pop(asking["id"], None))
+    job.add_done_callback(lambda done: done.cancelled() or done.exception())
+    if on_hold:
+        try:
+            on_hold(name, popups.described(asking, bare=True), job)
+        except Exception:
+            pass
+    if asking.get("app") in popups.ANSWERABLE:
+        return (f"Error: {name} is waiting on {popups.described(asking)}. Ask them in a few words, naming what it is for. "
+                "The step carries on once it is answered. Don't try other ways meanwhile.")
+    return (f"Error: {name} is waiting on {popups.described(asking)}. Tell them in a few words what it asks; you carry "
+            "on by yourself once they answer it. Don't try other ways meanwhile.")
+
+
+async def look_after(before):
+    """What came up on screen since before, as a note for the model, or ""."""
+    from happy.system import popups
+
+    found = await asyncio.to_thread(popups.appeared, before)
+    if not found:
+        return ""
+    return "\n\nOn screen now: " + "; ".join(popups.described(each) for each in found) + "."
 
 
 def available(local=True):

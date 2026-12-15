@@ -118,7 +118,7 @@ def video_in_page(action):
     return "Playing the video." if state == "playing" else "The video would not start; the page may need a click on it first."
 
 
-@tool(label="Media: {action}")
+@tool(label="Media: {action}", looks=True)
 def media(action: Literal["pause", "play", "toggle", "next", "previous"]):
     """Pause, play, skip or go back in whatever video or music is playing, in any app or browser tab."""
     if action in ("next", "previous"):

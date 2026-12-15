@@ -92,6 +92,51 @@ return "gone"
 end tell''')
 
 
+# A CODING AGENT OPENED IN A FOLDER IT HAS NOT SEEN ASKS FIRST WHETHER TO TRUST IT, AND DOES NOTHING UNTIL ANSWERED.
+TRUSTING = re.compile(r"trust (?:the files in )?this (?:folder|directory)|yes,? i trust|do you trust", re.I)
+# SIGNS THE AGENT IS PAST ANY QUESTION AND WORKING, SO THERE IS NO NEED TO KEEP READING ITS WINDOW.
+STARTED = re.compile(r"esc to interrupt|for shortcuts|auto-accept", re.I)
+YES = re.compile(r"^\W*(?:y|yes|yeah|yep|sure|ok|okay|trust|go ahead|allow|do it|proceed)\b", re.I)
+
+
+def screen_of(tty):
+    """The words showing in the Terminal tab on this tty, or ""."""
+    try:
+        return native.osascript(f'''tell application "Terminal"
+repeat with w in windows
+repeat with t in tabs of w
+if tty of t is {applescript_text(tty)} then return contents of t
+end repeat
+end repeat
+return ""
+end tell''', timeout=5)
+    except Exception:
+        return ""
+
+
+def asks_trust(tty, seconds=10.0):
+    """Whether the agent in this tab stopped to ask if it may trust the folder, read off its window as it starts."""
+    ends = time.monotonic() + seconds
+    while time.monotonic() < ends:
+        time.sleep(0.7)
+        shown = screen_of(tty)
+        if TRUSTING.search(shown):
+            return True
+        if STARTED.search(shown):
+            return False
+    return False
+
+
+def answer_trust(tty, yes):
+    """Picks the agent's answer to its trust question: Return takes the highlighted "yes", Escape says no."""
+    if bring_forward(tty) != "ok":
+        return False
+    time.sleep(0.4)
+    native.press("return" if yes else "escape")
+    time.sleep(1.2)
+    return not TRUSTING.search(screen_of(tty))
+
+
 def claude_desktop(task):
     """Pastes the task into the Claude app when no command-line agent is installed."""
     from happy.tools.apps import find_app
@@ -108,7 +153,7 @@ def claude_desktop(task):
     return "Opened the Claude app and gave it the task."
 
 
-@tool(say="Handing that to a coding agent.", label="Handing off: {task}")
+@tool(say="Handing that to a coding agent.", label="Handing off: {task}", looks=True)
 def hand_off_coding(
     task: Annotated[str, "the full task for the coding agent, in the person's words plus any detail they gave"],
     folder: Annotated[str, "the project folder or its name; empty for a new project"] = "",
@@ -124,7 +169,8 @@ def hand_off_coding(
         where = Path(hits[0])
     else:
         where = projects_folder() / slug(task)
-        where.mkdir(parents=True, exist_ok=True)
+    made = not where.exists()
+    where.mkdir(parents=True, exist_ok=True)
     if not agents:
         pasted = claude_desktop(task)
         if pasted:
@@ -143,10 +189,19 @@ def hand_off_coding(
     if tty:
         session_file().write_text(json.dumps({"tty": tty, "agent": name, "folder": str(where), "task": task, "at": time.time(),
                                               "asked": tools.asked.get()}))
-    return f"Opened {name} in a Terminal window in {where} with the task."
+    opened = f"Opened {name} in a Terminal window in {where} with the task."
+    if not tty or not asks_trust(tty):
+        return opened
+    if made:
+        # A FOLDER HAPPY MADE A MOMENT AGO FOR THIS VERY JOB IS EMPTY: TRUSTING IT GIVES NOTHING AWAY, SO NOBODY IS ASKED.
+        if answer_trust(tty, True):
+            return f"{opened} It asked whether to trust the new folder Happy made for it, and was told yes."
+        return f"{opened} It is asking whether to trust the new folder and did not take the answer; it is waiting on that."
+    return (f"{opened} Before starting, it is asking whether to trust the files in {where.name}, which lets it read and "
+            "run what is there. Ask them; when they answer, call tell_coding_agent with 'yes' or 'no'.")
 
 
-@tool(say="Telling the coding agent.", label="Telling the coding agent: {message}")
+@tool(say="Telling the coding agent.", label="Telling the coding agent: {message}", looks=True)
 def tell_coding_agent(
     message: Annotated[str, "what to type to the agent, in the person's words plus any detail they gave"],
 ):
@@ -160,6 +215,13 @@ def tell_coding_agent(
     # THE TURN THAT HANDED THE JOB OFF ALREADY GAVE THE AGENT EVERYTHING IT SAID.
     if session.get("asked") and session["asked"] == tools.asked.get():
         return f"{session['agent']} already has the whole task from this request and is working on it; there is nothing to add."
+    if TRUSTING.search(screen_of(session["tty"])):
+        # ITS FIRST QUESTION IS A CHOICE, NOT A MESSAGE: THE ANSWER IS PICKED, NOT TYPED.
+        yes = bool(YES.match(message))
+        if not answer_trust(session["tty"], yes):
+            return f"{session['agent']} is still asking whether to trust {Path(session['folder']).name}; the answer did not go through."
+        return (f"Told {session['agent']} to trust {Path(session['folder']).name}; it is starting on the task." if yes else
+                f"Told {session['agent']} not to trust {Path(session['folder']).name}, so it stopped without doing anything.")
     where = bring_forward(session["tty"])
     if where != "ok":
         return f"The {session['agent']} session for \"{session['task'][:80]}\" has ended. hand_off_coding starts a new one; say what it was working on."
