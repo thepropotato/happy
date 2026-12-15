@@ -1,10 +1,14 @@
+/* THE PHONE PAGE IS ALWAYS DARK, LIKE THE APP. */
+:root { --ground: #0E120E; --ink: #EDF1EA; --soft: #A9B6A5; --faint: #8A9786; --sage: #8FB58A; color-scheme: dark; }
+.notify .btn-main { background: var(--sage); color: var(--ground); }
+
 /* ONE COLUMN IN THE MIDDLE OF THE PHONE: THE LIVING SMILE, WHAT TO DO, AND WHAT IT WILL LOOK LIKE. */
 .notify { max-width: 420px; min-height: 100vh; min-height: 100svh; margin: 0 auto; box-sizing: border-box; padding: max(28px, env(safe-area-inset-top)) 24px max(28px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 18px; text-align: center; }
 
 .notify .face { width: 220px; max-width: 70%; aspect-ratio: 2 / 1; margin-bottom: -8px; }
 
-.notify h1 { font-family: var(--serif); font-size: clamp(38px, 11vw, 48px); line-height: 1.05; letter-spacing: -0.01em; }
-.notify h1 em { color: var(--sage); }
+.notify h1 { font-size: clamp(36px, 10vw, 46px); line-height: 1.05; }
+.notify h1 em { font-style: normal; color: var(--sage); }
 .notify .lede { font-size: 17px; line-height: 1.5; margin: -4px 0 0; max-width: 30em; }
 
 .steps { text-align: left; list-style: none; padding: 0; margin: 4px auto 0; counter-reset: how; display: grid; gap: 14px; }
