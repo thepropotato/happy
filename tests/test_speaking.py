@@ -127,7 +127,7 @@ def test_a_finished_sentence_is_not_handed_back(spoken):
 
 def test_nothing_unspeakable_is_queued(spoken):
     speaker, _, _ = spoken
-    assert speaker.say("https://example.com/a/b") == "a link to Example"
+    assert speaker.say("https://example.com/a/b") == "the link on screen"
     speaker.stop()
     assert speaker.say("**") == ""
 
@@ -200,6 +200,52 @@ def test_quote_marks_and_stretched_letters_are_not_handed_to_the_voice():
     assert speakable("It says, “Okiee okie.”") == "It says, Okiee okie."
     assert speakable('She said "Bruuu, sooo good"') == "She said Bru, so good"
     assert speakable("World War III, don't") == "World War III, don't"
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("Read https://example.com/a", "Read the link on screen"),
+    ("Read https://a.com, https://b.org and https://c.net", "Read the links on screen"),
+    ("Visit google.com and docs.python.org", "Visit Google and Python"),
+    ("See [Google](https://google.com)", "See Google"),
+    ("Answer.\n\nSources:\n- https://a.com\n- https://b.org", "Answer."),
+    ("Answer.\nReferences:\n- google.com", "Answer."),
+    ("Answer.\nLinks:\n- https://a.com", "Answer."),
+    ("Answer.\nRead more:\n- https://a.com", "Answer."),
+    ("Here: https://example.com", ""),
+    ("[1] [2] [1,2] ^1", ""),
+    ("2026-12-08", "eight December twenty twenty six"),
+    ("Use 3-5 or 10-20 items", "Use three to five or ten to twenty items"),
+    ("$5.", "five dollars."),
+    ("₹7, thanks", "seven rupees, thanks"),
+    ("€8.", "eight euros."),
+    ("£9, thanks", "nine pounds, thanks"),
+    ("~10 min", "about ten minutes"),
+    ("+91 98765 43210", "plus nine one, nine eight seven six five, four three two one zero"),
+    ("98765-43210", "nine eight seven six five, four three two one zero"),
+    ("32°F", "thirty two degrees Fahrenheit"),
+    ("5 km, 2 kg, 3 cm, 4 mm, 1 m, 2 g", "five kilometers, two kilograms, three centimeters, four millimeters, one meter, two grams"),
+    ("200 ml, 1 l, 4 GB, 5 MB", "two hundred milliliters, one liter, four gigabytes, five megabytes"),
+    ("1 min, 2 hr, 3 hrs, 4 sec", "one minute, two hours, three hours, four seconds"),
+    ("1.5x", "one point five times"),
+    ("24/7 and and/or", "twenty four seven and and or"),
+    ("1/2, 1/4, 3/4", "half, a quarter, three quarters"),
+    ("@name and @all", "name and everyone"),
+    ("Before\n---\nAfter", "Before After"),
+    ("| A | B |\n|---|---|\n| x | y |", "(the table is on screen)"),
+    ("`git pull`", "git pull"),
+    ("`git pull --rebase`", "the command on screen"),
+    ("`one two three four five`", "the command on screen"),
+    ("happy/speech/speaker.py and config.toml", "speaker P Y and config TOML"),
+    ("v1.1.6", "version one point one point six"),
+    ("a1b2c3d", "a commit"),
+    ("a1b2c3d4e5f6789012345678901234567890abcd", "a commit"),
+    ("abcDEFg12345678901234", "the key on screen"),
+    ("sk-test1234 ghp_test1234 xox-test1234", "the key on screen the key on screen the key on screen"),
+])
+def test_speakable_makes_reply_natural_without_reading_markup(text, expected):
+    from happy.speech.spoken_text import speakable
+
+    assert speakable(text) == expected
 
 
 def test_a_long_run_without_a_break_is_said_in_pieces_the_voice_can_manage():
