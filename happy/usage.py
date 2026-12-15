@@ -46,7 +46,7 @@ TOPICS = {
     "files": ("find_files", "find_images", "list_folder", "open_file", "read_file", "write_file", "move_to_trash",
               "restore_from_trash", "Read", "Write", "Edit", "Glob", "Grep"),
     "system": ("battery", "power", "wifi", "set_brightness", "set_keyboard_light", "connections"),
-    "info": ("weather", "clock", "location"),
+    "info": ("weather", "clock", "location", "distance"),
     "reminders": ("reminder", "routine"),
     "coding": ("hand_off_coding", "tell_coding_agent", "ask_claude", "job_status", "Bash"),
     "memory": ("remember", "forget", "personality", "set_speech_speed"),

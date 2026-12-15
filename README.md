@@ -17,6 +17,7 @@ https://github.com/user-attachments/assets/1dd26595-ba60-4191-a712-92f5a7c52670
 - "Build me a snake game." Happy opens a coding agent in a Terminal window with the task typed in, so you watch it work.
 - "Remind me to call the dentist at four." "Remind me to drink water every hour." "Remind me again in ten minutes."
 - "What's the weather?" "Will it rain this afternoon?" "How much battery is left?" "Turn the Wi-Fi off."
+- "Which petrol pump is closest?" "How far is the airport?" "Find that pancake recipe and send me the text."
 - "What does my resume say about my last job?" "Delete old notes." "Bring it back."
 - "Download a picture of Tyrion Lannister." "Download this" (a link you give, or the page in front).
 - "Save that as a routine called morning brief." Then "morning brief", or "run my morning brief every weekday at 7".
@@ -108,6 +109,7 @@ Everyday commands (brightness, volume, the keyboard light, play and pause, tabs,
 
 - **Memory**: when you explain who you mean ("my brother is John Doe in my contacts"), Happy keeps it in `~/.happy/memory.md` without being asked, so tomorrow "my brother" is already known. "Remember …" and "forget …" work for anything else.
 - **Reminders** are worked out from your words in code ("at four" is the next four o'clock, "tomorrow at 4" is the afternoon) and said back in full so a wrong guess is heard. They repeat by the hour, the day, weekdays or named days. One missed while Happy was off is said when it starts again. Happy starts at login (a switch under Talking in the settings) so reminders survive a restart.
+- **Distances** come from Google Maps, measured from your computer's own position. They need Google Chrome installed.
 - **Routines** are a name for a few requests. Saying the name replays them as one request, and a reminder can run one at a set time.
 
 ## Connections
