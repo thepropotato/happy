@@ -127,7 +127,8 @@ def fetch(release, progress=lambda done, whole: None):
 
 
 def quiet():
-    return {"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS} if sys.platform == "win32" else {}
+    # NEVER DETACHED_PROCESS: IT OVERRIDES CREATE_NO_WINDOW AND LEAVES POWERSHELL WITHOUT THE CONSOLE IT NEEDS TO RUN.
+    return {"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform == "win32" else {}
 
 
 def install_mac(dmg, bundle):
@@ -159,7 +160,14 @@ def install_windows(setup, folder):
         return "'" + str(path).replace("'", "''") + "'"
 
     launcher = folder / "launch.ps1"
-    script = (f"Start-Sleep 3; Start-Process {quoted(setup)} -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait; "
+    # HAPPY'S FILES ARE IN USE UNTIL HE HAS GONE, SO HE IS WAITED FOR, AND STOPPED IF HE HANGS WHILE QUITTING. update.log
+    # KEEPS WHAT THE INSTALLER SAID, SINCE NOBODY SEES IT RUN.
+    note = quoted(paths.HOME / "update.log")
+    script = (f"Wait-Process -Id {os.getpid()} -Timeout 60 -ErrorAction SilentlyContinue; "
+              f"Stop-Process -Id {os.getpid()} -Force -ErrorAction SilentlyContinue; "
+              f"try {{ $ran = Start-Process {quoted(setup)} -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru; "
+              f"\"$(Get-Date) the installer ended with $($ran.ExitCode)\" | Out-File -Append {note} }} "
+              f"catch {{ \"$(Get-Date) the installer did not run: $_\" | Out-File -Append {note} }}; "
               f"& powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File {quoted(launcher)}")
     subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command", script],
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **quiet())
@@ -198,6 +206,8 @@ class Keeper:
     installs it once Happy has been quiet a while, so an update never lands in the middle of a conversation."""
 
     FIRST = 60
+    # AN UPDATE THAT KEEPS FAILING TO INSTALL STOPS QUITTING HAPPY TO TRY AGAIN, UNLESS THE PERSON ASKS FOR IT.
+    TRIES = 2
     EVERY = 6 * 3600
     QUIET = 5 * 60
 
@@ -214,6 +224,10 @@ class Keeper:
         if done.get("to") and done.get("to") == current():
             self.state.update(state="updated", text=f"Updated from {done.get('from')} to {current()}.")
             remember({})
+        elif done.get("to") and newer(done["to"], current()):
+            log.warning("the last update did not install")
+            self.state.update(state="failed", text=f"Happy {done['to']} didn't install last time.")
+        self.asked = False
 
     def start(self):
         import threading
@@ -221,6 +235,7 @@ class Keeper:
         threading.Thread(target=self.run, name="updates", daemon=True).start()
 
     def check_now(self):
+        self.asked = True
         self.wake.set()
 
     def tell(self, state, text=""):
@@ -236,6 +251,7 @@ class Keeper:
             except Exception as error:
                 log.warning("could not update: %s", error)
                 self.tell("failed", f"Couldn't check for updates: {error}")
+            self.asked = False
             self.wake.wait(self.EVERY)
 
     def cycle(self):
@@ -250,6 +266,10 @@ class Keeper:
             return self.tell("available", f"Happy {version} is out. This copy runs from source, so update it with git pull.")
         if Config().get("auto_update") is False:
             return self.tell("available", f"Happy {version} is out. Turn on automatic updates, or download it from the website.")
+        last = recalled()
+        tries = last.get("tries", 1) if last.get("to") == version else 0
+        if tries >= self.TRIES and not self.asked:
+            return self.tell("failed", f"Happy {version} couldn't install itself. Download it from the website, or check again to retry.")
         shown = [0]
 
         def progress(done, whole):
@@ -266,7 +286,7 @@ class Keeper:
             self.wake.wait(30)
         self.wake.clear()
         self.tell("installing", f"Installing Happy {version}. Happy restarts in a moment…")
-        remember({"from": current(), "to": version})
+        remember({"from": current(), "to": version, "tries": tries + 1})
         if install(downloaded):
             self.quit()
         else:

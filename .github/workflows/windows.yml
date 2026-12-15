@@ -57,6 +57,23 @@ jobs:
           & "$data\app\.venv\Scripts\python.exe" -c "import happy.cli, happy.app; print('Happy imports on Windows')"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: An update runs its installer and opens Happy again after he has quit
+        shell: powershell
+        run: |
+          $test = Join-Path $env:RUNNER_TEMP "update test"
+          New-Item -ItemType Directory -Force -Path $test | Out-Null
+          Set-Content -Path "$test\setup.cmd" -Value "@echo ran> `"$test\installed.txt`"" -Encoding ASCII
+          Set-Content -Path "$test\launch.ps1" -Value "Set-Content -Path '$test\opened.txt' -Value ran"
+          Set-Content -Path "$test\update.py" -Value "import pathlib, sys; from happy import updates; here = pathlib.Path(sys.argv[1]); updates.install_windows(here / 'setup.cmd', here)"
+          $app = Join-Path $env:USERPROFILE ".happy\app"
+          $env:PYTHONPATH = $app
+          # PYTHONW, AS HAPPY RUNS, SO THERE IS NO CONSOLE TO INHERIT.
+          Start-Process "$app\.venv\Scripts\pythonw.exe" -ArgumentList "`"$test\update.py`"", "`"$test`"" -Wait
+          foreach ($second in 1..90) { if (Test-Path "$test\opened.txt") { break }; Start-Sleep 1 }
+          Get-Content (Join-Path $env:USERPROFILE ".happy\update.log") -ErrorAction SilentlyContinue
+          if (-not (Test-Path "$test\installed.txt")) { throw "The update never ran its installer" }
+          if (-not (Test-Path "$test\opened.txt")) { throw "Happy was not opened again after the update" }
+
       - uses: actions/upload-artifact@v4
         with:
           name: happy-windows

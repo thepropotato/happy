@@ -114,3 +114,47 @@ def test_login_starts_happy_through_his_app_even_when_not_told_where_it_is(monke
     # /Applications IS LOOKED IN FIRST, SO ON A MAC WITH HAPPY INSTALLED THAT IS THE ONE FOUND.
     assert command[0] == "/bin/sh" and "open -a" in command[2] and "rm -f" in command[2]
     assert command[4].endswith("Happy.app") and Path(command[4]).is_dir()
+
+
+def keeper_after(monkeypatch, tmp_path, state, installs):
+    monkeypatch.setattr(updates.paths, "HOME", tmp_path)
+    monkeypatch.setattr(updates, "current", lambda: "1.0.0")
+    monkeypatch.setattr(updates, "latest", lambda: {"version": "1.1.0"})
+    monkeypatch.setattr(updates, "installed_at", lambda: tmp_path)
+    monkeypatch.setattr(updates, "fetch", lambda release, progress: tmp_path / "file")
+    monkeypatch.setattr(updates, "install", lambda file: installs.append(file) or True)
+    monkeypatch.setattr("happy.config.Config", lambda: {"auto_update": True})
+    updates.remember(state)
+    return updates.Keeper(quiet_for=lambda: 10_000, quit=lambda: None)
+
+
+def test_an_update_that_did_not_take_says_so_and_is_tried_once_more(monkeypatch, tmp_path, caplog):
+    installs = []
+    keeper = keeper_after(monkeypatch, tmp_path, {"from": "1.0.0", "to": "1.1.0", "tries": 1}, installs)
+    assert keeper.state["state"] == "failed" and "1.1.0" in keeper.state["text"] and caplog.records
+    keeper.cycle()
+    assert len(installs) == 1 and updates.recalled()["tries"] == 2
+
+
+def test_an_update_that_keeps_failing_stops_quitting_happy_until_asked(monkeypatch, tmp_path):
+    installs = []
+    keeper = keeper_after(monkeypatch, tmp_path, {"from": "1.0.0", "to": "1.1.0", "tries": 2}, installs)
+    keeper.cycle()
+    assert not installs and keeper.state["state"] == "failed" and "website" in keeper.state["text"]
+    keeper.check_now()
+    keeper.cycle()
+    assert len(installs) == 1
+
+
+def test_the_windows_installer_is_started_with_a_hidden_console_never_detached(monkeypatch, tmp_path):
+    for name, value in {"CREATE_NO_WINDOW": 0x08000000, "CREATE_NEW_PROCESS_GROUP": 0x200, "DETACHED_PROCESS": 8}.items():
+        monkeypatch.setattr(updates.subprocess, name, value, raising=False)
+    monkeypatch.setattr(updates.sys, "platform", "win32")
+    started = []
+    monkeypatch.setattr(updates.subprocess, "Popen", lambda command, **how: started.append((command, how)))
+    updates.install_windows(tmp_path / "O'Brien" / "setup.exe", tmp_path)
+    (command, how), = started
+    assert how["creationflags"] & 0x08000000 and not how["creationflags"] & 8
+    script = command[-1]
+    assert f"Wait-Process -Id {updates.os.getpid()}" in script and "O''Brien" in script
+    assert script.index("Wait-Process") < script.index("Start-Process") < script.index("launch.ps1")
