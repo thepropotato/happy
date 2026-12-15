@@ -58,6 +58,8 @@ class Settings:
         self.brains = []
         self.check = None
         self.looked = False
+        # WHETHER EACH MODEL ON THIS COMPUTER WILL KEEP UP, BY ITS PLACE AMONG THE BRAINS.
+        self.fits = {}
         self.auto = ""
         self.updates = None
         self.leave = lambda: None
@@ -137,7 +139,7 @@ class Settings:
     def model_state(self, cfg):
         from happy.agent import health
 
-        options = [{"id": str(i), "label": label} for i, (_, label, _) in enumerate(self.brains)]
+        options = [{"id": str(i), "label": label, "fit": self.fits.get(i)} for i, (_, label, _) in enumerate(self.brains)]
         chosen = ""
         kind, model, url = cfg.get("brain.kind"), cfg.get("brain.model"), cfg.get("brain.base_url")
         for i, (found, _, settings) in enumerate(self.brains):
@@ -194,6 +196,12 @@ class Settings:
             self.auto = ""
         self.looked = True
         self.send()
+        from happy.agent import fit
+
+        self.fits = {i: fit.look(settings["base_url"], settings["model"]) for i, (_, _, settings) in enumerate(self.brains)
+                     if settings.get("local")}
+        if self.fits:
+            self.send()
 
     def prepare_whatsapp(self):
         from happy.integrations import whatsapp

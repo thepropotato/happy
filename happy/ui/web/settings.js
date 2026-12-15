@@ -302,7 +302,7 @@ const Settings = (() => {
     choose.append(placeholder)
 
     for (const each of state.options) {
-      const option = element('option', '', each.label)
+      const option = element('option', '', each.fit ? `${each.label} (${each.fit.short})` : each.label)
 
       option.value = each.id
       option.selected = each.id === state.chosen
@@ -339,6 +339,11 @@ const Settings = (() => {
       adding.style.flexDirection = 'column'
       adding.append(url, name, key, button('Use it', () => ask({ do: 'model', id: 'key', base_url: url.value, model: name.value, api_key: key.value }), true))
       block.append(adding)
+    }
+
+    // AN ESTIMATE FROM THIS COMPUTER'S MEMORY AND GRAPHICS, OR HOW LONG THE MODEL'S ANSWERS REALLY TOOK.
+    if (current?.fit) {
+      row(block, 'On this computer', `<span class="${current.fit.level}">${escape(current.fit.short[0].toUpperCase() + current.fit.short.slice(1))}.</span> ${escape(current.fit.why)}`)
     }
 
     if (!check || !state.chosen) return

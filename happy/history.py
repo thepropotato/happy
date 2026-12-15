@@ -75,6 +75,14 @@ def recent(limit=200, search=""):
     return [{**dict(row), "steps": json.loads(row["steps"] or "[]")} for row in rows]
 
 
+def took(model, limit=20):
+    """Seconds each of a model's latest answers took."""
+    with lock, connect() as db:
+        rows = db.execute("SELECT seconds FROM turns WHERE model = ? AND seconds IS NOT NULL AND NOT failed ORDER BY at DESC LIMIT ?",
+                          (model, limit)).fetchall()
+    return [row["seconds"] for row in rows]
+
+
 def since(seconds):
     """Turns from the last few minutes, oldest first, to carry a conversation across a restart."""
     with lock, connect() as db:
