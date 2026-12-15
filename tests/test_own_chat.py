@@ -98,6 +98,7 @@ def bridge(monkeypatch):
     monkeypatch.setattr(own_chat.httpx, "get", get)
     monkeypatch.setattr(own_chat.httpx, "post", post)
     monkeypatch.setattr(whatsapp, "listening", lambda: True)
+    monkeypatch.setattr(whatsapp, "status", lambda: {"linked": True, "connected": True})
     monkeypatch.setattr("happy.ui.picture.smile_jpeg", lambda colour: b"jpeg")
     return state
 
@@ -121,6 +122,18 @@ def test_happys_own_answer_is_never_read_back_as_a_request(bridge):
     chat.find()
     assert chat.send("Battery is at 80%.")
     assert chat.requests() == []
+
+
+def test_no_group_is_made_or_complained_about_until_a_phone_is_linked(bridge, monkeypatch, caplog):
+    bridge["groups"] = []
+    chat = chat_for(Settings())
+    for state in (None, {"linked": False, "connected": False}):
+        monkeypatch.setattr(whatsapp, "status", lambda state=state: state)
+        assert chat.find() is None
+    assert not bridge["made"] and not caplog.records
+    # LINKED NOW: IT IS MADE AT ONCE, NOT TEN MINUTES LATER.
+    monkeypatch.setattr(whatsapp, "status", lambda: {"linked": True, "connected": True})
+    assert chat.find() == "2@g.us"
 
 
 def test_the_group_is_made_once_when_there_is_none(bridge):

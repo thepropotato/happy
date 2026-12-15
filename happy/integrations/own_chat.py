@@ -168,7 +168,8 @@ class Chat:
                 self.keep("own_chat_id", self.id)
         if self.id:
             self.sync(known.get(self.id, {}).get("name", ""))
-        elif time.monotonic() - self.tried > AGAIN_SECONDS:
+        elif time.monotonic() - self.tried > AGAIN_SECONDS and (whatsapp.status() or {}).get("connected"):
+            # THE BRIDGE RUNS BEFORE ANY PHONE IS LINKED, AND UNTIL ONE IS THERE IS NO ACCOUNT TO MAKE A GROUP ON.
             self.tried = time.monotonic()
             made = httpx.post(f"{whatsapp.BASE}/create-group", json={"name": self.name}, headers=whatsapp.headers(), timeout=20).json()
             if made.get("id"):
