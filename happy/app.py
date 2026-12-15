@@ -29,10 +29,10 @@ PROMPT_KEPT = 10 * 60
 WATCH_EVERY = 60
 DOWN_COUNTS = 2 * 60
 DOWN_LONG = 10 * 60
-PHONE = ("\n\n(Sent from their phone in your WhatsApp chat: they are away from the computer and read your answer there. "
-         "Give the answer itself in plain text, and open things on screen only when they ask to. "
-         "They get only what you write after your last step, so put the whole answer there. "
-         "'Here' and 'me' mean this chat: to send them a file, call whatsapp_send with to 'me' and the file's full path.)")
+PHONE = ("\n\n(Sent from their phone in your WhatsApp chat, where 'here' and 'me' mean this chat. What you write after your last step "
+         "is sent there as your answer: the whole answer, in plain text. "
+         "Only a file needs whatsapp_send, with to 'me' and its full path. "
+         "They are away from the computer, so open things on screen only when they ask to; when only its screen will do, offer to do it there.)")
 # A VOICE NOTE'S WORDS COME FROM A TRANSCRIPTION, AND WITH VOICE REPLIES ON THE ANSWER IS HEARD, NOT READ.
 HEARD = "\n\n(They sent this as a voice note; these are the words heard in it, so allow for a misheard word.)"
 SPOKEN_BACK = " (Your answer is also sent back to them as a voice note: keep it short and easy to follow by ear.)"
