@@ -1,391 +1,400 @@
-// The page's one Happy: the app's own mouth and light, walked through everyday requests.
+// Happy using the computer at the top of the page, then a day in one scene, with him beside it.
 (() => {
-  // A LINK HERE SHOWS THE "SUPPORT THE DEVELOPER" LINE IN THE FOOTER; EMPTY HIDES IT.
-  const SUPPORT = 'https://github.com/sponsors/thepropotato'
-
+  // ONE FOR EACH WINDOW, IN THE SAME ORDER; look IS WHAT IT DOES TO THE WHOLE DESKTOP.
   const JOBS = [
-    { label: 'Brightness', ask: 'set the brightness to 40.', steps: [['set_brightness', 'screen to 40%']], reply: 'Brightness set to 40%.',
-      old: ['Open Settings', 'Go to Display', 'Find brightness', 'Grab the slider', 'Drag it to 40%', 'Close Settings'] },
-    { label: 'Message', ask: 'tell Mom I’ll be late.', steps: [['whatsapp_send', 'to Mom on WhatsApp']], reply: 'Your message to Mom has been sent.',
-      old: ['Find your phone', 'Unlock it', 'Open WhatsApp', 'Find Mom', 'Type the message', 'Send it'] },
-    { label: 'PDF summary', ask: 'summarise the PDF in Chrome.', steps: [['read_tab', 'the PDF open in Chrome'], ['write_file', 'summary.txt on the Desktop']], reply: 'Saved the summary to your Desktop and opened it.',
-      old: ['Read the whole PDF', 'Pick out what matters', 'Open a text editor', 'Write the summary', 'Save the file', 'Give it a name'] },
-    { label: 'Price check', ask: 'find me the cheapest PS5.', steps: [['web_search', 'PS5 price on Amazon'], ['read_result', 'the Amazon listing'], ['web_search', 'PS5 price on Flipkart'], ['read_result', 'the Flipkart listing']], reply: 'Flipkart has it for ₹44,990, about ₹20,000 less than Amazon.',
-      old: ['Open Amazon', 'Search for a PS5', 'Note the price', 'Open Flipkart', 'Search again', 'Compare the two'] },
-    { label: 'Privacy', ask: 'open my privacy settings.', steps: [['open_app', 'Settings'], ['use_app', 'type privacy into Search']], reply: 'Privacy settings are open.',
-      old: ['Open Settings', 'Scroll the sidebar', 'Look for Privacy', 'Open Privacy & Security', 'Find the setting', 'Change it'] },
+    { ask: 'tell Mom I’ll be late.', answer: 'Your message to Mom has been sent.' },
+    { ask: 'open my resume.', answer: 'Your resume is open.' },
+    { ask: 'pause the music and dim the screen.', answer: 'Paused, and brightness is at 40%.', look: 'is-dim' },
+    { ask: 'turn on dark mode.', answer: 'Dark mode is on.', look: 'is-night' },
   ]
-  // MILLISECONDS PER CHARACTER: THE REQUEST AS IF SAID, THE REPLY A LITTLE QUICKER.
-  const TYPE = 42
-  const REPLY = 24
-  const WORDS = { idle: 'Ready when you are', listening: 'Listening', hearing: 'Got it', thinking: 'On it', speaking: 'Here you go', pleased: 'Done' }
+  const TYPE = 40 // MILLISECONDS PER CHARACTER, ABOUT AS FAST AS IT WOULD BE SAID.
+  const READ = 2800 // HOW LONG A RESULT STAYS BEFORE THE NEXT REQUEST.
 
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
   const $ = (pick) => document.querySelector(pick)
   const $$ = (pick) => [...document.querySelectorAll(pick)]
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const desk = $('[data-desk]')
+  const asked = $('[data-asked]')
+  const answered = $('[data-answered]')
+  const windows = $$('[data-win]')
+  const picks = $$('[data-pick]')
+  const rename = $('[data-rename]')
+  const name = () => rename.value.trim() || 'Happy'
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 
-  const typed = $('[data-typed]')
-  const bubble = $('[data-said-bubble]')
-  const clicks = $('[data-clicks]')
-  const steps = $('[data-steps]')
-  const reply = $('[data-reply]')
-  const spoken = $('[data-reply-spoken]')
-  const count = $('[data-count]')
-  const spared = $('[data-spared]')
-  const tabs = $('[data-tabs]')
-  const pause = $('[data-pause]')
-  const dot = $('[data-dot]')
-  const stageStep = $('[data-stage-step]')
-
-  const room = $('[data-room]')
-  JOBS.forEach((job) => room.prepend(Object.assign(document.createElement('span'), { className: 'ask-room', textContent: job.ask })))
-
-  if (SUPPORT) {
-    $('[data-support-link]').href = SUPPORT
-    $('[data-support]').hidden = false
-  }
-
-  // A WINDOWS VISITOR SEES THE WINDOWS DOWNLOAD FIRST, IN THE MAIN STYLE.
-  const windows = /win/i.test(navigator.userAgentData?.platform || navigator.platform || navigator.userAgent)
-  if (windows) {
+  // A WINDOWS VISITOR IS OFFERED THE WINDOWS DOWNLOAD FIRST.
+  if (/win/i.test(navigator.userAgentData?.platform || navigator.platform)) {
     $$('[data-downloads]').forEach((group) => {
-      const mac = group.querySelector('[data-os="mac"]')
-      const win = group.querySelector('[data-os="windows"]')
-      const [first, second] = [mac.className, win.className]
-      mac.className = second
-      win.className = first
+      const [mac, win] = group.children
+      mac.className = 'other'
+      win.className = 'btn'
       group.prepend(win)
     })
   }
 
-  Aurora.start($('.aurora'))
-  Smile.start(...$$('canvas.face'))
+  const clock = $('[data-clock]')
+  const tick = () => { clock.textContent = new Date().toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) }
+  tick()
+  setInterval(tick, 10000)
 
-  let timers = []
-  let auto = !still
-  let current = 0
-
-  function later(ms, fn) {
-    timers.push(setTimeout(fn, ms))
-  }
-
-  function feel(mood) {
-    Smile.mood(mood === 'pleased' ? 'idle' : mood)
-    if (mood === 'pleased') Smile.react('pleased')
-    Aurora.mood(mood === 'pleased' ? 'idle' : mood)
-    $$('[data-word]').forEach((each) => { each.textContent = WORDS[mood] || '' })
-    dot.style.background = (MOODS[mood] || MOODS.idle).room[0]
-  }
-
-  // A LOUDNESS CURVE FOR THE REPLY, SO THE MOUTH MOVES THE WAY IT DOES ON A REAL VOICE.
-  function voice(seconds) {
+  // A LOUDNESS CURVE, SO THE MOUTH MOVES THE WAY IT DOES ON A REAL VOICE.
+  function speak(text) {
+    const seconds = text.length * 0.045 + 0.4
     const values = []
-    for (let i = 0; i < seconds * 25; i++) values.push(0.03 + 0.1 * Math.abs(Math.sin(i * 0.9) * Math.sin(i * 0.37 + 1)) + 0.02 * Math.random())
+    for (let i = 0; i < seconds * 25; i++) values.push(0.03 + 0.1 * Math.abs(Math.sin(i * 0.9) * Math.sin(i * 0.37 + 1)))
+    Smile.mood('speaking')
     Smile.envelope(values, seconds)
+    return seconds * 1000
   }
 
-  function row(step, busy) {
-    const item = document.createElement('li')
-    if (busy) item.className = 'busy'
-    item.innerHTML = '<span class="mark"></span><span class="tool"></span><span class="why"></span>'
-    item.querySelector('.mark').textContent = busy ? '…' : '✓'
-    item.querySelector('.tool').textContent = step[0]
-    item.querySelector('.why').textContent = step[1]
-    return item
-  }
+  // EVERY PERFORMANCE TAKES A NUMBER; A NEWER ONE ENDS THE OLDER AT ITS NEXT STEP.
+  let run = 0
 
-  function say(job, upTo) {
-    const words = job.ask.slice(0, upTo)
-    bubble.textContent = upTo ? `“Hey Happy, ${words}${upTo >= job.ask.length ? '”' : ''}` : ''
-  }
-
-  function show(index) {
-    const job = JOBS[index]
-    current = index
-    $$('[data-tabs] button').forEach((button, at) => button.setAttribute('aria-pressed', String(at === index)))
-    clicks.className = 'clicks'
-    clicks.replaceChildren(...job.old.map((text) => Object.assign(document.createElement('li'), { textContent: text })))
-    steps.replaceChildren()
-    reply.textContent = ''
-    spoken.textContent = ''
-    say(job, 0)
-    spared.classList.remove('shown')
-    count.textContent = `0 of ${job.old.length} done`
-  }
-
-  function finished(index) {
-    const job = JOBS[index]
-    show(index)
-    clicks.querySelectorAll('li').forEach((item) => item.classList.add('done'))
-    clicks.classList.add('folded')
-    spared.classList.add('shown')
-    count.textContent = 'none needed'
-    spared.textContent = 'Six steps you get to skip.'
-    say(job, job.ask.length)
-    steps.replaceChildren(...job.steps.map((step) => row(step, false)))
-    reply.textContent = spoken.textContent = job.reply
-    feel('pleased')
-  }
-
-  // hero: WHETHER THE HEADLINE AND THE FACE'S STEP CHIP FOLLOW ALONG, WHICH THEY DO ONLY ON THE TOUR.
-  function run(index, hero) {
-    timers.forEach(clearTimeout)
-    timers = []
-    if (still) return finished(index)
-
-    const job = JOBS[index]
-    show(index)
-    if (hero) {
-      typed.textContent = ''
-      stageStep.textContent = ''
-    }
-    feel('idle')
-
-    // HAPPY STARTS AT ONCE; THE OLD WAY TICKS ALONG BESIDE HIM AND IS STILL MID-WAY WHEN HE FINISHES.
-    let at = 200
-    const done = 200 + 150 + job.ask.length * TYPE + 150 + 250 + 120 + job.steps.length * 380 + Math.max(job.reply.length * REPLY, (job.reply.length * 0.03 + 0.4) * 1000) + 150
-    const reached = 3 + (index % 2)
-    const tick = (done - 200) / reached
-    job.old.slice(0, reached).forEach((_, k) => later(at + (k + 1) * tick - 60, () => {
-      clicks.children[k].classList.add('done')
-      count.textContent = `${k + 1} of ${job.old.length} done`
-    }))
-    later(at, () => feel('listening'))
-    later(done, () => {
-      clicks.classList.add('folded')
-      spared.textContent = `Happy's done. You're on step ${reached + 1}.`
-      spared.classList.add('shown')
-      count.textContent = `${reached} of ${job.old.length} done`
+  function set(index) {
+    windows.forEach((each, at) => {
+      each.classList.toggle('on', at === index)
+      each.classList.remove('done')
     })
-    at += 150
-    for (let n = 1; n <= job.ask.length; n++) {
-      later(at + n * TYPE, () => {
-        say(job, n)
-        if (hero) typed.textContent = job.ask.slice(0, n)
+    picks.forEach((each, at) => each.setAttribute('aria-pressed', String(at === index)))
+    desk.classList.remove('is-night', 'is-dim')
+  }
+
+  function carryOut(index) {
+    windows[index].classList.add('done')
+    if (JOBS[index].look) desk.classList.add(JOBS[index].look)
+    answered.textContent = JOBS[index].answer
+    answered.classList.remove('waiting')
+  }
+
+  async function perform(index) {
+    const mine = ++run
+    const line = `“Hey ${name()}, ${JOBS[index].ask}”`
+    set(index)
+    if (still) {
+      asked.textContent = line
+      carryOut(index)
+      return false
+    }
+
+    answered.classList.add('waiting')
+    asked.textContent = ''
+    Smile.mood('listening')
+    await wait(450)
+    for (let n = 1; n <= line.length; n++) {
+      if (mine !== run) return false
+      asked.textContent = line.slice(0, n)
+      Smile.level(0.05 + 0.1 * Math.abs(Math.sin(n * 0.8)))
+      await wait(TYPE)
+    }
+    if (mine !== run) return false
+    Smile.mood('thinking')
+    await wait(650)
+    if (mine !== run) return false
+
+    carryOut(index)
+    await wait(speak(JOBS[index].answer))
+    if (mine !== run) return false
+    Smile.mood('idle')
+    Smile.react('pleased')
+    await wait(READ)
+    return mine === run
+  }
+
+  // ONE ROUND ON ARRIVAL, ENDING BACK IN DAYLIGHT. SCROLLING AWAY OR PICKING ONE ENDS IT.
+  async function round() {
+    for (let index = 0; index < JOBS.length; index++) if (!(await perform(index))) return
+    set(0)
+    asked.textContent = `“Hey ${name()}, ${JOBS[0].ask}”`
+    carryOut(0)
+  }
+
+  // SAYS A LINE THAT IS ALREADY WRITTEN ON THE PAGE, THEN SETTLES.
+  async function say(text, mine) {
+    if (still) return
+    await wait(speak(text))
+    if (mine !== run) return
+    Smile.mood('idle')
+    Smile.react('pleased')
+  }
+
+  document.documentElement.classList.add('lively')
+  Smile.start(...$$('.face'))
+  Smile.mood('idle')
+  picks.forEach((each, index) => each.addEventListener('click', () => perform(index)))
+
+  // LEAVING THE DESKTOP LEAVES IT TIDY, WITH ITS FIRST REQUEST DONE. ELSEWHERE HE SAYS HIS LINE ONCE.
+  let stop = desk
+  function arrive(section) {
+    if (section === stop) return
+    const mine = ++run
+    if (stop === desk) {
+      set(0)
+      asked.textContent = `“Hey ${name()}, ${JOBS[0].ask}”`
+      carryOut(0)
+    }
+    stop = section
+    Smile.mood('idle')
+    const line = section.querySelector('[data-line]')
+    if (line && !section.dataset.met) say(line.textContent, mine)
+    section.dataset.met = '1'
+  }
+  const middle = new IntersectionObserver((entries) => entries.forEach((entry) => { if (entry.isIntersecting) arrive(entry.target) }), { rootMargin: '-50% 0px -50% 0px' })
+  $$('[data-stop]').forEach((each) => middle.observe(each))
+  round()
+
+  // HE LEANS TOWARDS THE POINTER.
+  if (!still && matchMedia('(hover: hover)').matches) {
+    addEventListener('pointermove', (event) => $$('.face').forEach((each) => {
+      const box = each.getBoundingClientRect()
+      if (box.bottom < 0 || box.top > innerHeight) return
+      const x = Math.max(-1, Math.min(1, (event.clientX - box.left - box.width / 2) / 500))
+      const y = Math.max(-1, Math.min(1, (event.clientY - box.top - box.height / 2) / 400))
+      each.style.translate = `${x * box.width * 0.035}px ${y * box.width * 0.025}px`
+      each.style.rotate = `${x * 4}deg`
+    }), { passive: true })
+  }
+
+  // THE DAY: FOUR MOMENTS IN ONE SCENE. shape IS THE OUTLINE OF WHAT HANDS ARE BUSY WITH, IN THE DRAWING'S 400.
+  // via IS WHAT EACH COLOUR PASSES THROUGH ON THE WAY TO THE NEXT MOMENT, SO NO CHANGE GOES GREY IN THE MIDDLE.
+  const DAY = [
+    { clock: 7 * 60 + 40, top: '#FCEBD2', low: '#E3EEE2', words: '#14211A', stars: 0, fill: '#FFF8EA',
+      via: { top: '#DDEBEA', low: '#EAF2E0', fill: '#F8D9A0' },
+      shape: 'M88 128H312V272a74 74 0 0 1-74 74H162a74 74 0 0 1-74-74Z' },
+    { clock: 12 * 60 + 45, top: '#AFD6E6', low: '#EAF1DC', words: '#14211A', stars: 0, fill: '#E9A552',
+      via: { top: '#DCE9D2', low: '#F6E6BC', fill: '#DE8A58' },
+      shape: 'M60 206C60 108 124 56 200 56S340 108 340 206V298a48 48 0 0 1-48 48H108a48 48 0 0 1-48-48Z' },
+    { clock: 17 * 60 + 30, top: '#FBE3A6', low: '#F5C893', words: '#14211A', stars: 0, fill: '#B5533A',
+      via: { top: '#8E5F94', low: '#C9718A', fill: '#E8967E' },
+      shape: 'M92 190H308L284 330Q281 346 264 346H136Q119 346 116 330Z' },
+    { clock: 21 * 60 + 10, top: '#1E2C50', low: '#0B1622', words: '#F1F6F0', stars: 1, fill: '#FFF6E8',
+      shape: 'M92 152H308L282 346H118Z' },
+  ]
+  const day = $('[data-day]')
+  const stage = $('[data-stage]')
+  const thing = $('[data-thing]')
+  const body = $('[data-body]')
+  const backs = $$('[data-back]')
+  const details = $$('[data-detail]')
+  const time = $('[data-time]')
+  const moments = $$('[data-moments] li')
+
+  // EACH OUTLINE IS READ AS ITS REACH FROM ONE MIDDLE AT EVERY ANGLE, SO ANY TWO CAN BE BLENDED WITHOUT TWISTING.
+  const MIDDLE = [200, 222]
+  const TURNS = 360
+  function reach(shape) {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+    path.setAttribute('d', shape)
+    const total = path.getTotalLength()
+    const points = []
+    for (let i = 0; i < 1800; i++) {
+      const { x, y } = path.getPointAtLength((total * i) / 1800)
+      points.push([Math.atan2(y - MIDDLE[1], x - MIDDLE[0]), Math.hypot(x - MIDDLE[0], y - MIDDLE[1])])
+    }
+    points.sort((one, two) => one[0] - two[0])
+    const reached = []
+    let k = 0
+    for (let i = 0; i < TURNS; i++) {
+      const angle = (i / TURNS) * 2 * Math.PI - Math.PI
+      while (k < points.length - 1 && points[k][0] < angle) k++
+      reached.push(points[k][1])
+    }
+    return reached
+  }
+  DAY.forEach((each) => { each.reach = reach(each.shape) })
+
+  const blend = (a, b, t) => a + (b - a) * t
+  const parts = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16))
+  const colour = (a, b, t) => `rgb(${parts(a).map((each, at) => Math.round(blend(each, parts(b)[at], t))).join(' ')})`
+  const through = (a, mid, b, t) => (t < 0.5 ? colour(a, mid, t * 2) : colour(mid, b, t * 2 - 1))
+  const ease = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2)
+
+  let showing = 0
+  let greeted = false
+
+  function moment(index) {
+    if (index !== showing) {
+      showing = index
+      moments.forEach((each, at) => {
+        each.classList.toggle('on', at === index)
+        each.classList.toggle('past', at < index)
       })
     }
-    at += job.ask.length * TYPE + 150
-    later(at, () => feel('hearing'))
-    at += 250
-    later(at, () => feel('thinking'))
-    job.steps.forEach((step, k) => later(at + 120 + k * 380, () => {
-      steps.replaceChildren(...job.steps.slice(0, k + 1).map((each, j) => row(each, j === k)))
-      if (hero) stageStep.textContent = `${step[0]}  …`
+    if (still) return
+    const mine = ++run
+    Smile.mood('listening')
+    Smile.level(0.09)
+    setTimeout(() => { if (mine === run) say(moments[index].querySelector('.he').textContent, mine) }, 1250)
+  }
+
+  // at IS WHERE THE DAY HAS GOT TO: 0 IS THE FIRST MOMENT, 1 THE SECOND, AND BETWEEN THEM ONE IS TURNING INTO THE OTHER.
+  function draw(at) {
+    const from = Math.min(DAY.length - 1, Math.floor(at))
+    const to = Math.min(DAY.length - 1, from + 1)
+    const t = at - from
+    const a = DAY[from]
+    const b = DAY[to]
+    const via = a.via || a
+
+    stage.style.setProperty('--top', through(a.top, via.top, b.top, t))
+    stage.style.setProperty('--low', through(a.low, via.low, b.low, t))
+    // THE SKY IS DARK ENOUGH FOR WHITE WORDS WELL BEFORE HALFWAY.
+    stage.style.setProperty('--words', t < 0.2 ? a.words : b.words)
+    $('.stars').style.opacity = blend(a.stars, b.stars, t)
+
+    const minutes = Math.round(blend(a.clock, b.clock, t) / 5) * 5
+    time.textContent = `${Math.floor(minutes / 60) % 12 || 12}:${String(minutes % 60).padStart(2, '0')} ${minutes < 720 ? 'am' : 'pm'}`
+
+    let line = ''
+    for (let i = 0; i < TURNS; i++) {
+      const angle = (i / TURNS) * 2 * Math.PI - Math.PI
+      const far = blend(a.reach[i], b.reach[i], t)
+      line += `${i ? 'L' : 'M'}${(MIDDLE[0] + Math.cos(angle) * far).toFixed(1)} ${(MIDDLE[1] + Math.sin(angle) * far).toFixed(1)}`
+    }
+    body.setAttribute('d', `${line}Z`)
+    body.setAttribute('fill', through(a.fill, via.fill, b.fill, t))
+
+    // WHAT BELONGS TO ONE THING SHRINKS INTO THE BODY BEFORE THE NEXT THING'S GROWS OUT OF IT.
+    const worn = (at) => (at === from ? (from === to ? 1 : Math.max(0, 1 - t / 0.45)) : at === to ? Math.max(0, (t - 0.55) / 0.45) : 0)
+    ;[details, backs].forEach((layer) => layer.forEach((each, at) => {
+      each.setAttribute('opacity', Math.min(1, worn(at) * 1.6))
+      each.style.transform = `scale(${0.6 + 0.4 * worn(at)})`
     }))
-    at += 120 + job.steps.length * 380
-    const talk = job.reply.length * 0.03 + 0.4
-    later(at, () => {
-      steps.replaceChildren(...job.steps.map((each) => row(each, false)))
-      if (hero) stageStep.textContent = `${job.steps[job.steps.length - 1][0]}  ✓`
-      spoken.textContent = job.reply
-      feel('speaking')
-      voice(talk)
-    })
-    for (let n = 1; n <= job.reply.length; n++) later(at + n * REPLY, () => { reply.textContent = job.reply.slice(0, n) })
-    at += Math.max(job.reply.length * REPLY, talk * 1000) + 150
-    later(at, () => feel('pleased'))
-    at += 700
-    later(at, () => {
-      if (hero) stageStep.textContent = ''
-      Smile.mood('idle')
-      Aurora.mood('idle')
-    })
-    later(at + 700, () => { if (auto) next() })
+
+    // A SQUASH AND A TWIST ON THE WAY THROUGH, SO IT TURNS RATHER THAN FADES.
+    const pull = Math.sin(t * Math.PI)
+    thing.style.transform = `rotate(${pull * (from % 2 ? 7 : -7)}deg) scale(${1 + pull * 0.07}, ${1 - pull * 0.1})`
+
   }
 
-  // THE TOUR WAITS WHILE NOBODY CAN SEE IT: THE TAB IS HIDDEN, OR BOTH THE HERO AND THE DEMO ARE SCROLLED AWAY.
-  const seen = new Set()
-  let waiting = false
-  function watching() {
-    return !document.hidden && seen.size > 0
-  }
-  function next() {
-    if (!auto) return
-    if (watching()) return run((current + 1) % JOBS.length, true)
-    waiting = true
-  }
-  function resume() {
-    if (waiting && auto && watching()) {
-      waiting = false
-      run((current + 1) % JOBS.length, true)
+  // SCROLLING ONLY CHOOSES THE MOMENT. THE CHANGE THEN PLAYS ITSELF TO THE END, SO IT NEVER STOPS HALFWAY.
+  const CHANGE = 1000
+  let at = 0
+  let trip = 0
+
+  function travel(to) {
+    const mine = ++trip
+    const from = at
+    const lasts = CHANGE * Math.sqrt(Math.abs(to - from))
+    if (still || !lasts) {
+      at = to
+      return draw(at)
     }
-  }
-  document.addEventListener('visibilitychange', resume)
-  new IntersectionObserver((entries) => {
-    entries.forEach((entry) => (entry.isIntersecting ? seen.add(entry.target) : seen.delete(entry.target)))
-    resume()
-  }).observe($('.hero'))
-  ;[$('.demo')].forEach((each) => new IntersectionObserver((entries) => {
-    entries.forEach((entry) => (entry.isIntersecting ? seen.add(entry.target) : seen.delete(entry.target)))
-    resume()
-  }).observe(each))
-
-  function setAuto(on) {
-    auto = on
-    pause.textContent = on ? 'Pause' : 'Play'
-    pause.setAttribute('aria-pressed', String(!on))
-    pause.setAttribute('aria-label', on ? 'Pause the tour' : 'Play the tour')
+    const began = performance.now()
+    const step = (now) => {
+      if (mine !== trip) return
+      const done = Math.max(0, Math.min(1, (now - began) / lasts))
+      at = from + (to - from) * ease(done)
+      draw(at)
+      if (done < 1) requestAnimationFrame(step)
+    }
+    requestAnimationFrame(step)
   }
 
-  JOBS.forEach((job, index) => {
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.textContent = job.label
-    button.addEventListener('click', () => {
-      setAuto(false)
-      run(index, false)
+  function look() {
+    const box = day.getBoundingClientRect()
+    if (box.bottom < 0 || box.top > innerHeight) {
+      greeted = false
+      return
+    }
+    const along = Math.max(0, Math.min(0.999, -box.top / (box.height - innerHeight)))
+    const index = Math.floor(along * DAY.length)
+    const pinned = box.top <= innerHeight * 0.35 && box.bottom >= innerHeight * 0.65
+    if (index !== showing) travel(index)
+    if (index === showing && (greeted || !pinned)) return
+    if (stop === desk) arrive(day)
+    stop = day
+    greeted = true
+    moment(index)
+  }
+
+  let due = false
+  const glance = () => {
+    if (due) return
+    due = true
+    requestAnimationFrame(() => {
+      due = false
+      look()
     })
-    tabs.append(button)
+  }
+  addEventListener('scroll', glance, { passive: true })
+  addEventListener('resize', glance)
+  draw(0)
+  look()
+
+  // POKE HIM AND HE HAS SOMETHING TO SAY ABOUT IT.
+  const POKED = ['That tickles.', 'You know you can just talk to me.', 'Hands? How old-fashioned.', 'I’m telling Mom.', 'All right, one more.', 'That was it. That was the one more.']
+  let pokes = 0
+  $('[data-poke]').addEventListener('click', () => {
+    const aside = $('.meet [data-line]')
+    aside.textContent = POKED[pokes++ % POKED.length]
+    if (!still) $('[data-poke]').animate({ scale: ['1 1', '1.12 0.78', '0.94 1.1', '1 1'] }, { duration: 480, easing: 'ease-out' })
+    say(aside.textContent, ++run)
   })
 
-  pause.addEventListener('click', () => {
-    if (auto) return setAuto(false)
-    setAuto(true)
-    run((current + 1) % JOBS.length, true)
-  })
-  if (still) pause.hidden = true
-
-  // HE LOOKS TOWARD THE POINTER, A LITTLE.
-  const stage = $('[data-stage]')
-  const face = $('.face-hero')
-  const hero = $('.hero')
-  if (!still) {
-    hero.addEventListener('pointermove', (event) => {
-      const box = stage.getBoundingClientRect()
-      const x = Math.max(-1, Math.min(1, (event.clientX - (box.left + box.width / 2)) / (box.width * 0.9)))
-      const y = Math.max(-1, Math.min(1, (event.clientY - (box.top + box.height / 2)) / (box.height * 0.9)))
-      face.style.transform = `translate(${x * 14}px, ${y * 8}px) rotate(${x * 2.5}deg)`
-    })
-    hero.addEventListener('pointerleave', () => { face.style.transform = '' })
-  }
-
-  // THE MODELS: WHAT EACH ONE NEEDS, COSTS, AND WHERE YOUR WORDS GO.
-  const BRAINS = [
-    { need: 'Claude Code, signed in with a Pro or Max plan.', cost: 'Nothing extra. It uses the plan you already have.',
-      where: 'To Anthropic, through your own Claude Code.', note: 'Your claude.ai connectors, like Gmail and Drive, come along.' },
-    { need: 'A key from OpenAI, OpenRouter, Groq, Gemini, or any service that speaks the OpenAI format.', cost: 'Whatever that provider charges for what you use.',
-      where: 'To the provider you chose, and nowhere else.', note: 'Paste the URL and key the provider documents. Happy trims the rest.' },
-    { need: 'Ollama or LM Studio, running a model that can call tools.', cost: 'Nothing.',
-      where: 'Nowhere. Your requests stay on your computer.', note: 'Happy picks the biggest local model that fits, and gives it small tools that do the heavy lifting in code.' },
+  // THE SAME ANSWER IN FOUR MANNERS, THE WAY THE APP KEEPS ONE IT IS GIVEN.
+  const MANNERS = [
+    'Yes, from about four. Take an umbrella.',
+    'Aye. At the fourth hour the heavens shall weep. Bear thine umbrella, brave one.',
+    'I’m afraid so, from about four. Might I suggest the umbrella?',
+    'Rain at four, and you’re going out in that? Take the umbrella. And a scarf.',
   ]
-  const brainButtons = $$('[data-brain]')
-  const brainPanel = $('[data-brain-panel]')
-  function brain(index) {
-    const pick = BRAINS[index]
-    brainButtons.forEach((button, at) => {
-      button.setAttribute('aria-selected', String(at === index))
-      button.tabIndex = at === index ? 0 : -1
-    })
-    brainPanel.setAttribute('aria-labelledby', brainButtons[index].id)
-    $('[data-brain-need]').textContent = pick.need
-    $('[data-brain-cost]').textContent = pick.cost
-    $('[data-brain-where]').textContent = pick.where
-    $('[data-brain-note]').textContent = pick.note
-  }
-  brainButtons.forEach((button, index) => {
-    button.addEventListener('click', () => brain(index))
-    button.addEventListener('keydown', (event) => {
-      const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key]
-      if (!step) return
+  let turn = 0
+  const voices = $$('[data-voice]')
+  const sample = $('[data-sample]')
+  voices.forEach((each, index) => each.addEventListener('click', async () => {
+    const mine = ++run
+    const latest = ++turn
+    voices.forEach((other) => other.setAttribute('aria-pressed', String(other === each)))
+    sample.classList.add('waiting')
+    Smile.mood('thinking')
+    await wait(still ? 0 : 260)
+    if (latest !== turn) return
+    sample.textContent = MANNERS[index]
+    sample.classList.remove('waiting')
+    if (mine === run) say(MANNERS[index], mine)
+  }))
+
+  // AN ANSWER UNROLLS AND ROLLS BACK UP, AND CAN BE TURNED ROUND HALFWAY.
+  $$('.faq details').forEach((item) => {
+    const summary = item.querySelector('summary')
+    const answer = item.querySelector('p')
+    let moving = null
+
+    summary.addEventListener('click', (event) => {
       event.preventDefault()
-      const to = (index + step + BRAINS.length) % BRAINS.length
-      brain(to)
-      brainButtons[to].focus()
-    })
-  })
-  brain(0)
-
-  // A NAME TRIED HERE SHOWS UP WHEREVER THE PAGE SAYS "HAPPY" TO HIM, THE HEADLINE INCLUDED.
-  const nameInput = $('[data-name-input]')
-  nameInput.addEventListener('input', () => {
-    const name = nameInput.value.trim().replace(/\s+/g, ' ') || 'Happy'
-    $$('[data-name]').forEach((each) => { each.textContent = name })
-  })
-
-  // THE COPY ICON TURNS INTO A TICK FOR A MOMENT; WHERE THE CLIPBOARD IS REFUSED, THE COMMANDS ARE SELECTED INSTEAD.
-  const copy = $('[data-copy]')
-  copy.addEventListener('click', async () => {
-    const code = $('[data-code]')
-    try {
-      await navigator.clipboard.writeText(code.textContent)
-      copy.classList.add('copied')
-      copy.setAttribute('aria-label', 'Copied')
-    } catch {
-      getSelection().selectAllChildren(code)
-      copy.setAttribute('aria-label', 'Selected, press copy')
-    }
-    setTimeout(() => {
-      copy.classList.remove('copied')
-      copy.setAttribute('aria-label', 'Copy the commands')
-    }, 1600)
-  })
-
-  // AN ANSWER GROWS OPEN AND SHRINKS SHUT, AND THE PLUS TURNS THE MOMENT IT IS CLICKED.
-  $$('.faq-list details').forEach((item) => {
-    const answer = item.querySelector('.answer')
-    item.querySelector('summary').addEventListener('click', (event) => {
-      event.preventDefault()
-      if (item.dataset.moving) return
-      const opening = !item.open
-      item.classList.toggle('showing', opening)
+      const opening = !item.classList.contains('opened')
+      const from = item.offsetHeight
+      const seen = item.open ? getComputedStyle(answer).opacity : 0
+      item.classList.toggle('opened', opening)
+      moving?.forEach((each) => each.cancel())
+      moving = null
+      if (opening) item.open = true
       if (still) {
         item.open = opening
         return
       }
-      item.dataset.moving = '1'
-      if (opening) item.open = true
-      const full = answer.scrollHeight
-      const motion = answer.animate(
-        { height: opening ? ['0px', `${full}px`] : [`${full}px`, '0px'], opacity: opening ? [0, 1] : [1, 0] },
-        { duration: 340, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' },
-      )
-      motion.onfinish = () => {
-        if (!opening) item.open = false
-        delete item.dataset.moving
+
+      const shut = summary.offsetHeight + 1
+      const to = opening ? shut + answer.offsetHeight : shut
+      const pace = { duration: opening ? 420 : 320, easing: 'cubic-bezier(0.3, 0, 0.1, 1)', fill: 'both' }
+      const height = item.animate({ height: [`${from}px`, `${to}px`] }, pace)
+      const fade = answer.animate({ opacity: [seen, opening ? 1 : 0], translate: opening ? ['0 -8px', '0 0'] : ['0 0', '0 -8px'] }, pace)
+      moving = [height, fade]
+      // STARTED NOW, FROM A HEIGHT ALREADY SET, OR THE WHOLE ANSWER SHOWS FOR A FRAME BEFORE THE FIRST ONE.
+      item.style.height = `${from}px`
+      moving.forEach((each) => { each.startTime = document.timeline.currentTime })
+      height.onfinish = () => {
+        item.open = opening
+        item.style.height = ''
+        height.cancel()
+        fade.cancel()
+        moving = null
       }
     })
+    // THE BROWSER CAN OPEN ONE ITSELF, WHEN A SEARCH ON THE PAGE FINDS WORDS INSIDE IT.
+    item.addEventListener('toggle', () => { if (!moving) item.classList.toggle('opened', item.open) })
   })
 
-  // STARS AND THE PEOPLE WHO BUILT HAPPY, READ FROM GITHUB AS THE PAGE LOADS; BOTH STAY HIDDEN IF GITHUB DOES NOT ANSWER.
-  const REPO = 'thepropotato/happy'
-  const short = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, '')}k` : String(n))
-  const github = (path) => fetch(`https://api.github.com/repos/${REPO}${path}`, { headers: { Accept: 'application/vnd.github+json' } })
-    .then((answer) => (answer.ok ? answer.json() : null))
-    .catch(() => null)
-
-  Promise.all([github(''), github('/contributors?per_page=100')]).then(([repo, list]) => {
-    const stars = repo && typeof repo.stargazers_count === 'number' ? repo.stargazers_count : null
-    if (stars !== null) {
-      const count = $('[data-stars]')
-      count.textContent = short(stars)
-      count.hidden = false
-      $('.star-link').setAttribute('aria-label', `Happy on GitHub, ${stars} star${stars === 1 ? '' : 's'}`)
-    }
-    const builders = (Array.isArray(list) ? list : []).filter((person) => person && person.type !== 'Bot' && person.login)
-    if (!builders.length) return
-    const SHOWN = 12
-    const row = $('[data-faces]')
-    builders.slice(0, SHOWN).forEach((person) => {
-      const link = Object.assign(document.createElement('a'), { href: person.html_url, target: '_blank', rel: 'noopener' })
-      const commits = person.contributions
-      link.setAttribute('aria-label', `${person.login}, ${commits} commit${commits === 1 ? '' : 's'}`)
-      link.title = person.login
-      link.append(Object.assign(document.createElement('img'), { src: `${person.avatar_url}&s=80`, alt: '', width: 40, height: 40 }))
-      row.append(link)
-    })
-    if (builders.length > SHOWN) {
-      row.append(Object.assign(document.createElement('a'), {
-        className: 'more', href: `https://github.com/${REPO}/graphs/contributors`, target: '_blank', rel: 'noopener', textContent: `+${builders.length - SHOWN}`,
-      }))
-    }
-    const line = $('[data-people-line]')
-    line.innerHTML = `Built by <b></b>${stars !== null ? ' \u00b7 <b></b> on GitHub' : ''}`
-    const parts = line.querySelectorAll('b')
-    parts[0].textContent = `${builders.length} ${builders.length === 1 ? 'person' : 'people'}`
-    if (parts[1]) parts[1].textContent = `${short(stars)} star${stars === 1 ? '' : 's'}`
-    $('[data-people]').hidden = false
-  })
-
-  run(0, true)
+  // A NEW NAME IS USED EVERYWHERE HE IS SPOKEN TO.
+  rename.addEventListener('input', () => $$('[data-name]').forEach((each) => { each.textContent = name() }))
 })()
-

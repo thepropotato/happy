@@ -3,298 +3,309 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https://avatars.githubusercontent.com; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<title>Happy</title>
-<meta name="description" content="Happy is a voice for your computer. Say what you want, and it does it on your Mac or PC, out loud and on screen. Free and open source.">
-<meta property="og:title" content="Happy">
-<meta property="og:description" content="Stop clicking. Start asking. A free, open-source voice for your Mac or PC.">
-<meta name="theme-color" content="#0E120E">
+<title>Happy: Free, Open-Source Voice Assistant for Mac and Windows</title>
+<link rel="canonical" href="https://happy.byvenu.com/">
+<meta name="description" content="Happy is a free, open-source AI voice assistant for Mac and Windows. Say “Hey Happy” and it controls your apps, files, browser, WhatsApp and email by voice.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Happy">
+<meta property="og:url" content="https://happy.byvenu.com/">
+<meta property="og:title" content="Happy: Free, Open-Source Voice Assistant for Mac and Windows">
+<meta property="og:description" content="Boss your computer around. Happy is a free, open-source voice assistant for Mac and Windows.">
+<meta property="og:image" content="https://happy.byvenu.com/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Happy, a free, open-source voice assistant for Mac and Windows">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#CFE4EA">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="notify/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Hanken+Grotesk:wght@400;500;600&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&amp;display=swap">
 <link rel="stylesheet" href="site.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://happy.byvenu.com/#website",
+      "url": "https://happy.byvenu.com/",
+      "name": "Happy",
+      "alternateName": ["Happy Voice Assistant", "Hey Happy"]
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://happy.byvenu.com/#app",
+      "name": "Happy",
+      "alternateName": "Happy Voice Assistant",
+      "description": "A free, open-source AI voice assistant that does things on your Mac or Windows computer when you ask out loud.",
+      "url": "https://happy.byvenu.com/",
+      "image": "https://happy.byvenu.com/share.png",
+      "applicationCategory": "UtilitiesApplication",
+      "operatingSystem": "macOS 13 or later, Windows 10, Windows 11",
+      "downloadUrl": "https://github.com/thepropotato/happy/releases/latest",
+      "license": "https://github.com/thepropotato/happy/blob/main/LICENSE",
+      "sameAs": "https://github.com/thepropotato/happy",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+    }
+  ]
+}
+</script>
 </head>
 <body>
 <!--page-->
-<div class="band">
-  <div class="wrap">
-    <nav class="nav">
-      <a class="brand" href="#top" aria-label="Happy, home"><canvas class="face face-nav" aria-hidden="true"></canvas><span>Happy</span></a>
-      <div class="links">
-        <a class="nav-extra" href="#more">Features</a>
-        <a class="nav-extra" href="#connects">Integrations</a>
-        <a class="nav-extra" href="#brains">Privacy</a>
-        <a class="nav-extra" href="#open">Open source</a>
-        <a class="nav-extra" href="#faq">FAQ</a>
-        <a class="star-link" href="https://github.com/thepropotato/happy" aria-label="Happy on GitHub">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"></path></svg>
-          <span class="star-word">GitHub</span><span class="star-count" data-stars hidden></span>
-        </a>
-        <a class="pill-link" href="#download">Download</a>
-      </div>
+<div class="desk" id="top" data-desk data-stop>
+  <div class="night" aria-hidden="true"></div>
+  <svg class="hills" viewBox="0 0 1440 460" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="farA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B5D3A9"/><stop offset="1" stop-color="#8FB58A"/></linearGradient>
+        <linearGradient id="midA" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#93BE88"/><stop offset="1" stop-color="#5F8F5A"/></linearGradient>
+        <linearGradient id="nearA" x1="0" y1="0" x2="0.2" y2="1"><stop offset="0" stop-color="#6FA267"/><stop offset="1" stop-color="#3C6B3D"/></linearGradient>
+      </defs>
+      <path fill="url(#farA)" d="M0 210C220 130 420 170 640 130S1120 10 1440 90V460H0Z"/>
+      <path fill="url(#midA)" d="M0 250C260 290 460 250 720 200S1200 130 1440 220V460H0Z"/>
+      <path fill="url(#nearA)" d="M0 350C240 270 520 290 800 330S1260 370 1440 300V460H0Z"/>
+    </svg>
+  <div class="dim" aria-hidden="true"></div>
+
+  <header class="bar">
+    <a class="brand" href="#top"><img src="favicon.svg" alt="" width="24" height="24">Happy</a>
+    <nav>
+      <a href="#meet">Meet Happy</a>
+      <a href="#faq">Questions</a>
+      <a href="https://github.com/thepropotato/happy">GitHub</a>
     </nav>
+    <span class="clock" data-clock aria-hidden="true"></span>
+  </header>
 
-    <header class="hero" id="top">
-      <div class="hero-text">
-        <p class="badge"><span class="badge-dot" data-dot></span>Stop clicking. Start asking.</p>
-        <h1 class="headline" aria-label="Hey Happy, set the brightness to 40.">
-          <span class="headline-call">Hey <span data-name>Happy</span>,</span>
-          <span class="headline-ask" aria-hidden="true" data-room>
-            <span class="ask-typed"><span data-typed>set the brightness to 40.</span><span class="caret"></span></span>
-          </span>
-        </h1>
-        <p class="lede">Say what you want out loud. Happy does it on your computer, tells you how it went, and shows every step. Free and open source, for Mac and Windows.</p>
-        <div class="ctas" data-downloads>
-          <a class="btn btn-main" data-os="mac" href="https://github.com/thepropotato/happy/releases/latest/download/Happy.dmg"><svg class="os-mark os-apple" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"></path></svg>Download for Mac</a>
-          <a class="btn btn-quiet" data-os="windows" href="https://github.com/thepropotato/happy/releases/latest/download/Happy-Setup.exe"><svg class="os-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2h9.4v9.4H2zM12.6 2H22v9.4h-9.4zM2 12.6h9.4V22H2zM12.6 12.6H22V22h-9.4z"></path></svg>Download for Windows</a>
-        </div>
-        <p class="after">Setup is one window: it finds your model, gets the speech models ready, and you press Start. For macOS 13 or later and Windows 10 or 11. It isn't signed yet, so the first time choose Open Anyway on a Mac, or More info › Run anyway on Windows.</p>
-      </div>
-      <div class="stage" data-stage>
-        <canvas class="aurora" aria-hidden="true"></canvas>
-        <div class="stage-face">
-          <canvas class="face face-hero" role="img" aria-label="Happy's face"></canvas>
-          <p class="stage-word" data-word>Ready when you are</p>
-        </div>
-        <p class="stage-step" data-stage-step aria-hidden="true"></p>
-      </div>
-    </header>
+  <main class="hero">
+    <div class="pitch">
+      <h1>Boss your <span>computer around.</span></h1>
+      <p class="lede">Happy is a free, open-source voice assistant for Mac and Windows. Say what you want, and watch it get done.</p>
+      <p class="get" data-downloads>
+        <a class="btn" data-os="mac" href="https://github.com/thepropotato/happy/releases/latest/download/Happy.dmg">Download for Mac</a>
+        <a class="other" data-os="windows" href="https://github.com/thepropotato/happy/releases/latest/download/Happy-Setup.exe">Download for Windows</a>
+      </p>
+    </div>
 
-    <ul class="proof" aria-label="At a glance">
-      <li><b>Free</b> and open source</li>
-      <li>Speech-to-text runs <b>on your computer</b></li>
-      <li>Claude, <b>any API key</b>, or a <b>local model</b></li>
-      <li><b>Mac</b> and <b>Windows</b></li>
-    </ul>
-  </div>
+    <div class="scene">
+      <div class="screens" aria-hidden="true">
+        <div class="win chat on" data-win>
+          <div class="win-top"><i></i><i></i><i></i><span>Mom</span></div>
+          <div class="win-body">
+            <p class="in">Are you home for dinner?</p>
+            <p class="in">I made your favourite</p>
+            <p class="out after">I’ll be late.</p>
+          </div>
+        </div>
+        <div class="win files" data-win>
+          <div class="win-top"><i></i><i></i><i></i><span>Documents</span></div>
+          <ul class="win-body">
+            <li><em class="folder"></em>Invoices</li><li><em class="folder"></em>Photos</li><li><em></em>Budget</li>
+            <li><em></em>Notes</li><li class="hit"><em></em>Resume</li><li><em></em>Lease</li>
+          </ul>
+          <div class="paper after"><b></b><s></s><s></s><s></s><b></b><s></s><s></s></div>
+        </div>
+        <div class="win music" data-win>
+          <div class="win-top"><i></i><i></i><i></i><span>Now playing</span></div>
+          <div class="win-body">
+            <div class="disc"></div>
+            <div class="track"><strong>Sunday Morning</strong><small>The Slow Hours</small><div class="beats"><u></u><u></u><u></u><u></u><u></u><u></u><u></u><u></u><u></u><u></u></div></div>
+            <div class="slider"><span>Brightness</span><div><u></u></div></div>
+          </div>
+        </div>
+        <div class="win looks" data-win>
+          <div class="win-top"><i></i><i></i><i></i><span>Appearance</span></div>
+          <div class="win-body"><div class="look light"><div></div>Light</div><div class="look dark"><div></div>Dark</div></div>
+        </div>
+      </div>
+      <div class="panel" aria-hidden="true">
+        <canvas class="face"></canvas>
+        <div><p class="asked" data-asked>“Hey Happy, tell Mom I’ll be late.”</p><p class="answered" data-answered>Your message to Mom has been sent.</p></div>
+      </div>
+      <div class="picks" role="group" aria-label="Show Happy doing something">
+        <button type="button" data-pick>Send a message</button><button type="button" data-pick>Find a file</button><button type="button" data-pick>Dim the screen</button><button type="button" data-pick>Go dark</button>
+      </div>
+    </div>
+  </main>
 </div>
 
-<section class="band band-raised" id="asking">
+<section class="meet" id="meet" data-stop>
   <div class="wrap">
-    <div class="section-head">
-      <h2>Six steps, or <em>one sentence.</em></h2>
-      <p>Pick something you do every day. Happy finishes while the old way is still going.</p>
-    </div>
+    <button type="button" class="poke" data-poke aria-label="Poke Happy"><canvas class="face"></canvas></button>
+    <p class="aside" data-line aria-live="polite">Go on, poke me.</p>
+    <h2>Hi, I’m <span data-name>Happy</span>. I’m all mouth, but I’m a very good listener.</h2>
+    <p class="can">I work your apps, answer your WhatsApp, read your email, find your files, search the web, set your reminders, and hand the coding to Claude Code or Codex. I can’t make tea. I’ve asked.</p>
 
-    <div class="controls">
-      <div class="switch" role="group" aria-label="Pick a job" data-tabs></div>
-      <button type="button" class="pause" data-pause aria-pressed="false">Pause</button>
-    </div>
-
-    <div class="demo">
-      <div class="demo-long">
-        <div class="demo-label"><span>The old way</span><span class="demo-count" data-count>0 of 6 done</span></div>
-        <ol class="clicks" data-clicks></ol>
-        <p class="spared" data-spared>Six steps you get to skip.</p>
+    <div class="manner">
+      <div>
+        <h3>Don’t like my manner? Change it.</h3>
+        <p>Tell me how to talk, and I’ll stick to it.</p>
+        <div class="voices" role="group" aria-label="How Happy talks">
+          <button type="button" data-voice aria-pressed="true">As myself</button><button type="button" data-voice aria-pressed="false">Like a knight</button><button type="button" data-voice aria-pressed="false">Like a butler</button><button type="button" data-voice aria-pressed="false">Like a worried aunt</button>
+        </div>
+        <label class="rename">Call me <input type="text" maxlength="14" placeholder="Happy" autocomplete="off" spellcheck="false" data-rename></label>
       </div>
-      <div class="demo-happy">
-        <div class="demo-label demo-label-happy"><canvas class="face face-panel" aria-hidden="true"></canvas><span class="panel-name">Happy</span><span class="panel-word" data-word>Ready when you are</span></div>
-        <div class="demo-talk">
-          <p class="said" data-said-bubble aria-hidden="true"></p>
-          <ul class="steps" data-steps></ul>
-          <p class="reply" data-reply aria-hidden="true"></p>
-          <p class="sr-only" data-reply-spoken aria-live="polite"></p>
+      <div class="sample">
+        <p>“Hey <span data-name>Happy</span>, will it rain today?”</p>
+        <blockquote data-sample aria-live="polite">Yes, from about four. Take an umbrella.</blockquote>
+      </div>
+    </div>
+  </div>
+  <svg class="edge" viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true"><path d="M0 70C260 0 520 10 780 60S1240 120 1440 40V121H0Z"/></svg>
+</section>
+
+<section class="day" data-day>
+  <div class="stage" data-stage>
+    <div class="stars" aria-hidden="true"></div>
+    <div class="wrap">
+      <div class="told">
+        <p class="time" data-time aria-hidden="true">7:40 am</p>
+        <div class="talk">
+          <ol data-moments>
+          <li class="on">
+            <h2><span class="hands">Hands </span><span class="busy">around a coffee.</span></h2>
+            <p class="you">“Hey <span data-name>Happy</span>, what did I miss?”</p>
+            <p class="he">Two messages from Mom, and your bank statement. Nothing’s on fire.</p>
+          </li>
+          <li>
+            <h2><span class="hands">Hands </span><span class="busy">full of lunch.</span></h2>
+            <p class="you">“Hey <span data-name>Happy</span>, summarise this PDF and send it to Priya.”</p>
+            <p class="he">Sent. It was forty pages. It’s five lines now.</p>
+          </li>
+          <li>
+            <h2><span class="hands">Hands </span><span class="busy">deep in soil.</span></h2>
+            <p class="you">“Hey <span data-name>Happy</span>, remind me to water this every evening at six.”</p>
+            <p class="he">Every evening at six. The plant says thanks.</p>
+          </li>
+          <li>
+            <h2><span class="hands">Hands </span><span class="busy">full of popcorn.</span></h2>
+            <p class="you">“Hey <span data-name>Happy</span>, dim the screen, turn it up and press play.”</p>
+            <p class="he">Dimmed, louder, playing. No spoilers, I promise.</p>
+          </li>
+          </ol>
+          <div class="himself" aria-hidden="true"><canvas class="face"></canvas></div>
         </div>
       </div>
+      <div class="thing" data-thing aria-hidden="true">
+        <svg viewBox="0 0 400 400">
+          <ellipse class="shade" cx="200" cy="374" rx="112" ry="11"/>
+          <g data-back><path d="M300 176h26a44 44 0 0 1 0 88h-30" fill="none" stroke="#EAD3B4" stroke-width="25"/></g>
+          <g data-back></g>
+          <g data-back opacity="0"><g class="sway"><path d="M200 200V96" stroke="#3F7A45" stroke-width="10" stroke-linecap="round"/><path d="M200 176C128 186 84 148 74 92c62-4 118 24 126 84z" fill="#5D9C5C"/><path d="M200 176c72 10 116-28 126-84-62-4-118 24-126 84z" fill="#4A8A4E"/><path d="M200 128c-44-26-48-76 0-116 48 40 44 90 0 116z" fill="#79B671"/></g></g>
+          <g data-back></g>
+          <path data-body fill="#FFF8EA" d="M88 128H312V272a74 74 0 0 1-74 74H162a74 74 0 0 1-74-74Z"/>
+          <g data-detail>
+            <path d="M88 226h224v38H88z" fill="#E98164"/><ellipse cx="200" cy="129" rx="112" ry="21" fill="#F3E2C8"/><ellipse cx="200" cy="132" rx="96" ry="14" fill="#5B3427"/>
+            <g class="steam" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round"><path d="M158 100c-16-20 16-34 0-58"/><path d="M200 92c-16-20 16-34 0-58"/><path d="M242 100c-16-20 16-34 0-58"/></g>
+          </g>
+          <g data-detail opacity="0">
+            <g fill="#FCEBD2"><ellipse cx="138" cy="106" rx="10" ry="6" transform="rotate(-28 138 106)"/><ellipse cx="182" cy="84" rx="10" ry="6"/><ellipse cx="228" cy="88" rx="10" ry="6" transform="rotate(12 228 88)"/><ellipse cx="268" cy="112" rx="10" ry="6" transform="rotate(30 268 112)"/></g>
+            <path d="M50 218c0-9 7-14 16-14h268c9 0 16 5 16 14 0 20-22 24-37 12-15 15-35 15-50 0-15 15-35 15-50 0-15 15-35 15-50 0-15 15-35 15-50 0-15 13-63 10-63-12z" fill="#7DB56A"/>
+            <rect x="56" y="240" width="288" height="42" rx="21" fill="#6E3F2C"/><path d="M92 238h206l-52 12-24 26-30-26z" fill="#F7C948"/>
+            <path d="M66 290h268v8a48 48 0 0 1-48 48H114a48 48 0 0 1-48-48z" fill="#D98F3F"/>
+          </g>
+          <g data-detail opacity="0">
+            <path d="M92 190H308V232H92z" fill="#C4614A" stroke="#C4614A" stroke-width="10" stroke-linejoin="round"/><path d="M104 237h192v12H104z" fill="#8F3D2C"/>
+          </g>
+          <g data-detail opacity="0">
+            <g fill="#D9463E"><path d="M92.0 158H135.2L150.8 346H118.0z"/><path d="M178.4 158H221.6L216.4 346H183.6z"/><path d="M264.8 158H308.0L282.0 346H249.2z"/></g>
+            <g fill="#FFE9A8"><circle cx="112" cy="140" r="24"/><circle cx="150" cy="118" r="27"/><circle cx="194" cy="104" r="29"/><circle cx="240" cy="114" r="27"/><circle cx="284" cy="138" r="25"/><circle cx="172" cy="146" r="28"/><circle cx="226" cy="146" r="28"/><circle cx="134" cy="156" r="20"/><circle cx="268" cy="156" r="20"/></g>
+            <g fill="#F2C75B"><circle cx="118" cy="145" r="7"/><circle cx="156" cy="123" r="8"/><circle cx="200" cy="109" r="9"/><circle cx="246" cy="119" r="8"/><circle cx="290" cy="143" r="8"/><circle cx="178" cy="151" r="8"/><circle cx="232" cy="151" r="8"/></g>
+            <g class="pops" fill="#FFE9A8"><circle cx="150" cy="66" r="13"/><circle cx="232" cy="48" r="15"/><circle cx="286" cy="82" r="11"/></g>
+          </g>
+        </svg>
+      </div>
     </div>
-
-    <ol class="how" aria-label="How it works">
-      <li><h3>Ask</h3><p>Say “Hey Happy” and keep talking, or hold the right Option key (right Ctrl on Windows). Typing works too.</p></li>
-      <li><h3>Watch</h3><p>Happy picks the tools for the job. Click its smile and every step is there, with what went in and what came back.</p></li>
-      <li><h3>Hear</h3><p>It answers out loud, and says what it's doing on longer jobs. Say “wait” and it holds; ask something new and it listens.</p></li>
-    </ol>
   </div>
 </section>
 
-<section class="band" id="more">
+<section class="secret" id="open" data-stop>
   <div class="wrap">
-    <div class="section-head">
-      <h2>Ask it for anything you'd do yourself</h2>
-      <p>Brightness, volume and play/pause don't even wait for a model, so they happen the moment you finish speaking.</p>
+    <canvas class="face" aria-hidden="true"></canvas>
+    <h2>I can keep a secret.</h2>
+    <div class="facts">
+      <div><h3>Your voice stays here</h3><p>I turn speech into text on your computer. The audio is never saved or sent; only the words go to the AI you pick.</p></div>
+      <div><h3>You choose my brain</h3><p>Your Claude plan, any API key, or a model running on your own computer. With that last one, nothing you ask has to leave it.</p></div>
+      <div><h3>Read my mind</h3><p>I’m free, there’s no Happy account, and <a href="https://github.com/thepropotato/happy">every line of my code</a> is public. Even the embarrassing ones.</p></div>
     </div>
-    <ul class="asks">
-      <li><span class="ask-where">Your computer</span><span class="ask-said">Pause YouTube and turn the volume down.</span></li>
-      <li><span class="ask-where">Inside apps</span><span class="ask-said">In Finder, switch to list view.</span></li>
-      <li><span class="ask-where">WhatsApp</span><span class="ask-said">Do I have any unread messages?</span></li>
-      <li><span class="ask-where">Files</span><span class="ask-said">Find my resume and send it to me on WhatsApp.</span></li>
-      <li><span class="ask-where">Email</span><span class="ask-said">Did my bank email me today?</span></li>
-      <li><span class="ask-where">Weather</span><span class="ask-said">Will it rain this afternoon?</span></li>
-      <li><span class="ask-where">The web</span><span class="ask-said">Download a picture of the Eiffel Tower.</span></li>
-      <li><span class="ask-where">Your screen</span><span class="ask-said">What's on my screen right now?</span></li>
-      <li><span class="ask-where">Coding</span><span class="ask-said">Build me a snake game.</span></li>
-      <li><span class="ask-where">Reminders</span><span class="ask-said">Remind me to drink water every hour.</span></li>
-    </ul>
   </div>
 </section>
 
-<section class="band band-raised" id="connects">
+<section class="faq" id="faq">
   <div class="wrap">
-    <div class="section-head">
-      <h2>It works with what you already use</h2>
-      <p>Happy finds what's set up on your computer, and you can add more in a minute.</p>
-    </div>
-    <div class="cards cards-2">
-      <div class="card">
-        <h3>WhatsApp, built in</h3>
-        <p>Link it once with a QR code, then read, search and send messages and files by voice. Away from your desk? Text Happy's own chat from your phone and it does the job on your computer.</p>
-      </div>
-      <div class="card">
-        <h3>Gmail, Notion and more</h3>
-        <p>Happy speaks MCP, the standard most AI tools use to reach services. Paste the install line a service gives you, and it's ready. Already use Claude Desktop or Cursor? Your services come with you.</p>
-      </div>
-      <div class="card">
-        <h3>Your browser and apps</h3>
-        <p>It works pages in your own Chrome, signed in as you, and clicks, types and picks menus in your apps by the words on their buttons.</p>
-      </div>
-      <div class="card">
-        <h3>Your coding agent</h3>
-        <p>Ask for something to be built and Happy hands it to Claude Code, Codex or another agent you have, in a Terminal window you can watch.</p>
-      </div>
+    <h2>Go on, ask.</h2>
+    <div>
+    <details>
+      <summary>What is Happy?</summary>
+      <p>Happy is a free, open-source AI voice assistant for Mac and Windows. Say “Hey Happy” and ask, and he works your apps, files, browser, WhatsApp and email for you.</p>
+    </details>
+    <details>
+      <summary>Are you really free?</summary>
+      <p>I am. If I think with Claude or an API key, you pay them as usual. If I think with a model on your own machine, nobody pays anybody.</p>
+    </details>
+    <details>
+      <summary>Are you always listening?</summary>
+      <p>For my name, yes, and only on your computer. I act when you’re talking to me. If you’d rather, turn the wake word off and hold a key to talk.</p>
+    </details>
+    <details>
+      <summary>Will you do things without asking?</summary>
+      <p>I do what you asked, and every step is on screen. If a message could reach the wrong person, I check with you first.</p>
+    </details>
+    <details>
+      <summary>Do you work offline?</summary>
+      <p>With a model on your own machine, yes: apps, files, settings and reminders. I still need the internet for the web, WhatsApp and email.</p>
+    </details>
+    <details>
+      <summary>Do you report back to anyone?</summary>
+      <p>Only anonymous usage, like which features get used and what breaks. Never your words, my replies, your files, contacts or messages. One switch turns it off, and the <a href="privacy.html">privacy policy</a> has every detail.</p>
+    </details>
+    <details>
+      <summary>Why does my computer warn me about you?</summary>
+      <p>I’m not signed by Apple or Microsoft yet. On a Mac, go to System Settings, Privacy &amp; Security, and choose Open Anyway. On Windows, choose More info, then Run anyway.</p>
+    </details>
     </div>
   </div>
 </section>
 
-<section class="band" id="brains">
+<section class="last" id="download" data-stop>
+  <svg class="hills" viewBox="0 0 1440 460" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="farB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B5D3A9"/><stop offset="1" stop-color="#8FB58A"/></linearGradient>
+        <linearGradient id="midB" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#93BE88"/><stop offset="1" stop-color="#5F8F5A"/></linearGradient>
+        <linearGradient id="nearB" x1="0" y1="0" x2="0.2" y2="1"><stop offset="0" stop-color="#6FA267"/><stop offset="1" stop-color="#3C6B3D"/></linearGradient>
+      </defs>
+      <path fill="url(#farB)" d="M0 210C220 130 420 170 640 130S1120 10 1440 90V460H0Z"/>
+      <path fill="url(#midB)" d="M0 250C260 290 460 250 720 200S1200 130 1440 220V460H0Z"/>
+      <path fill="url(#nearB)" d="M0 350C240 270 520 290 800 330S1260 370 1440 300V460H0Z"/>
+    </svg>
   <div class="wrap">
-    <div class="brains">
-      <div class="brains-side">
-        <div class="section-head">
-          <h2>Your model. Your privacy.</h2>
-          <p>Choose what Happy thinks with. Each choice shows what it needs and where your requests go.</p>
-        </div>
-        <div class="brain-pick" role="tablist" aria-label="Pick a model" data-brains>
-          <button type="button" role="tab" id="brain-claude" aria-controls="brain-panel" aria-selected="true" data-brain="0">Claude</button>
-          <button type="button" role="tab" id="brain-key" aria-controls="brain-panel" aria-selected="false" data-brain="1">An API key</button>
-          <button type="button" role="tab" id="brain-local" aria-controls="brain-panel" aria-selected="false" data-brain="2">On your machine</button>
-        </div>
-      </div>
-      <div class="brains-main">
-        <div class="brain-panel" id="brain-panel" role="tabpanel" aria-labelledby="brain-claude" data-brain-panel>
-          <dl class="brain-facts">
-            <div><dt>What you need</dt><dd data-brain-need>Claude Code, signed in with a Pro or Max plan.</dd></div>
-            <div><dt>What it costs</dt><dd data-brain-cost>Nothing extra. It uses the plan you already have.</dd></div>
-            <div><dt>Where your requests go</dt><dd data-brain-where>To Anthropic, through your own Claude Code.</dd></div>
-            <div><dt>Good to know</dt><dd data-brain-note>Your claude.ai connectors, like Gmail and Drive, come along.</dd></div>
-          </dl>
-        </div>
-        <div class="always">
-          <h3>Whichever you choose, these stay on your computer</h3>
-          <ul>
-            <li><b>Your voice.</b> Speech becomes text on your computer, and it's only acted on when you talk to Happy.</li>
-            <li><b>Happy's voice.</b> The voice you hear is made on your computer.</li>
-            <li><b>Your history.</b> Every request, step and answer is saved in a file here, not in an account.</li>
-            <li><b>Your keys.</b> API keys and sign-ins are stored here and never shown again in full.</li>
-          </ul>
-        </div>
-      </div>
-    </div>
+    <canvas class="face" aria-hidden="true"></canvas>
+    <h2>Give your hands a rest.</h2>
+    <p class="lede" data-line>I’ve got the computer.</p>
+    <p class="get" data-downloads>
+        <a class="btn" data-os="mac" href="https://github.com/thepropotato/happy/releases/latest/download/Happy.dmg">Download for Mac</a>
+        <a class="other" data-os="windows" href="https://github.com/thepropotato/happy/releases/latest/download/Happy-Setup.exe">Download for Windows</a>
+      </p>
+    <p class="fine">macOS 13 or later, Windows 10 or 11. The first launch downloads about 3 GB, so maybe make a coffee.</p>
   </div>
 </section>
 
-<section class="band band-raised" id="yours">
-  <div class="wrap shape">
-    <div class="shape-memory">
-      <h2>Yours to shape</h2>
-      <p class="shape-lede">Tell Happy something once and it keeps it. Give it a name and a voice, and it's yours.</p>
-      <ul class="remember">
-        <li><span class="remember-say">“My brother is John in my contacts.”</span><span>Tomorrow, “text my brother” just works.</span></li>
-        <li><span class="remember-say">“Remind me to call the dentist at four.”</span><span>Said back in full, so a wrong guess is heard. Daily, hourly or on weekdays.</span></li>
-        <li><span class="remember-say">“Save that as a routine called morning brief.”</span><span>Then “morning brief”, or “run it every weekday at 7”.</span></li>
-        <li><span class="remember-say">“From now on, talk like a knight.”</span><span>Or paste a whole script, and it learns the way people talk in it.</span></li>
-      </ul>
-    </div>
-    <div class="card name-card">
-      <label class="name-field" for="name-try"><span>Rename it</span>
-        <input id="name-try" type="text" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Type a name, like Max" data-name-input>
-      </label>
-      <p class="name-call">“Hey <span data-name>Happy</span>, what's the weather?”</p>
-      <p class="name-note">The name is the wake word, so “<span data-name>Happy</span>” in the middle of a sentence to someone else does nothing. Then pick one of 14 voices and how fast it talks.</p>
-    </div>
-  </div>
-</section>
-
-<section class="band band-open" id="open">
-  <div class="wrap open">
-    <div class="open-text">
-      <div class="section-head">
-        <h2>Open source, every line</h2>
-        <p>Happy is free under the MIT license: the app, its prompts and its setup. Read it, change it, and send improvements back.</p>
-      </div>
-      <div class="open-actions">
-        <a class="btn btn-quiet" href="https://github.com/thepropotato/happy">View on GitHub</a>
-        <a class="btn btn-sponsor" href="https://github.com/sponsors/thepropotato"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"></path></svg>Sponsor</a>
-        <div class="people" data-people hidden>
-          <div class="faces-row" data-faces></div>
-          <p class="people-line" data-people-line></p>
-        </div>
-      </div>
-    </div>
-    <div class="open-code">
-      <div class="code-box">
-        <p class="code-label">Install from source</p>
-        <pre><code data-code>git clone https://github.com/thepropotato/happy.git
-cd happy
-./setup.sh</code></pre>
-        <button type="button" class="copy-icon" data-copy aria-label="Copy the commands">
-          <svg class="icon-copy" viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"></rect><path d="M15.5 5.5v-.5a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h.5"></path></svg>
-          <svg class="icon-done" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
-        </button>
-      </div>
-      <p class="code-note">On Windows, run <code>.\setup.ps1</code> instead of <code>./setup.sh</code>.</p>
-    </div>
-  </div>
-</section>
-
-<section class="band" id="faq">
+<footer class="base">
   <div class="wrap">
-    <h2 class="faq-title">Questions</h2>
-    <div class="faq-list">
-      <details>
-        <summary>Is it really free?</summary>
-        <div class="answer"><p>Yes. Happy costs nothing. If you use Claude or an API key, you pay that provider as usual; a model on your own machine is free.</p></div>
-      </details>
-      <details>
-        <summary>Is it always listening?</summary>
-        <div class="answer"><p>It listens for its name and turns speech into text on your computer, acting only when you address it. Turn the wake word off and it listens only while you hold the key.</p></div>
-      </details>
-      <details>
-        <summary>Will it do things without asking?</summary>
-        <div class="answer"><p>It does what you asked, and every step is on screen. When a message could reach the wrong person, like a name that fits two contacts or someone you've never messaged, it checks first.</p></div>
-      </details>
-      <details>
-        <summary>Does it work offline?</summary>
-        <div class="answer"><p>With a model on your own machine, everything on your computer works offline: apps, files, settings and reminders. Web searches, WhatsApp and email need the internet.</p></div>
-      </details>
-      <details>
-        <summary>Does Happy collect anything?</summary>
-        <div class="answer"><p>Only anonymous usage, to make Happy better: which features are used, what kind of thing people ask, how long it takes, what breaks, and which country and time zone a computer is set to. Never your words, Happy's replies, files, contacts or messages. Happy tells you the first time it starts, the settings show exactly what was last sent, and one switch under Privacy turns it off. The <a href="privacy.html">privacy policy</a> has everything that leaves your computer.</p></div>
-      </details>
-      <details>
-        <summary>Can I use it without speaking?</summary>
-        <div class="answer"><p>Yes. Type in the panel, or write to Happy's own WhatsApp chat from your phone. It answers there, quietly.</p></div>
-      </details>
+    <div class="base-who">
+      <a class="brand" href="#top"><img src="favicon.svg" alt="" width="36" height="36">Happy</a>
+      <p>The free, open-source voice assistant for Mac and Windows.</p>
     </div>
+    <nav aria-label="Get Happy"><h2>Get Happy</h2><a href="https://github.com/thepropotato/happy/releases/latest/download/Happy.dmg">Mac</a><a href="https://github.com/thepropotato/happy/releases/latest/download/Happy-Setup.exe">Windows</a><a href="https://github.com/thepropotato/happy/releases">What’s new</a></nav>
+    <nav aria-label="Help"><h2>Help</h2><a href="#faq">Questions</a><a href="https://github.com/thepropotato/happy/issues">Report a problem</a><a href="https://github.com/thepropotato/happy/security/policy">Security</a></nav>
+    <nav aria-label="Project"><h2>Project</h2><a href="https://github.com/thepropotato/happy">Source on GitHub</a><a href="https://github.com/sponsors/thepropotato">Sponsor</a></nav>
+    <p class="base-end"><span>Happy 1.5.0, under the MIT license</span><span><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></span></p>
   </div>
-</section>
-
-<section class="band">
-  <div class="wrap">
-    <div class="closer" id="download">
-      <div class="closer-face"><canvas class="face face-closer" aria-hidden="true"></canvas></div>
-      <h2>Ready when <em>you are.</em></h2>
-      <div class="ctas" data-downloads>
-        <a class="btn btn-ink" data-os="mac" href="https://github.com/thepropotato/happy/releases/latest/download/Happy.dmg"><svg class="os-mark os-apple" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"></path></svg>Download for Mac</a>
-        <a class="btn btn-ink-quiet" data-os="windows" href="https://github.com/thepropotato/happy/releases/latest/download/Happy-Setup.exe"><svg class="os-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2h9.4v9.4H2zM12.6 2H22v9.4h-9.4zM2 12.6h9.4V22H2zM12.6 12.6H22V22h-9.4z"></path></svg>Download for Windows</a>
-      </div>
-    </div>
-    <footer class="foot">
-      <span>Happy 1.5.0 · Free and open source under the MIT license.<span data-support hidden> If Happy saves you time, <a data-support-link href="#">support the developer</a>.</span></span>
-      <span class="foot-links"><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="https://github.com/thepropotato/happy/security/policy">Security</a><a href="https://github.com/thepropotato/happy">Source on GitHub</a></span>
-    </footer>
-  </div>
-</section>
+</footer>
 <!--/page-->
 <script src="face/aurora.js"></script>
 <script src="face/shapes.js"></script>
