@@ -1,5 +1,6 @@
 """Claude as the brain, through the person's own Claude Code login, with their MCP servers and connectors."""
 
+import asyncio
 import base64
 import json
 import logging
@@ -11,7 +12,7 @@ from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKCli
                               PermissionResultDeny, ResultMessage, StreamEvent, SystemMessage, ToolResultBlock,
                               ToolUseBlock, UserMessage, create_sdk_mcp_server, tool as sdk_tool)
 
-from happy import paths, tools
+from happy import history, paths, tools
 from happy.agent import Act, Acted, Backend, Problem, Text
 from happy.agent.prompt import stamped, system_prompt
 from happy.integrations import discovered
@@ -20,10 +21,15 @@ from happy.tools import Image
 log = logging.getLogger("happy.agent")
 
 FORGET_AFTER = 15 * 60
+# EVERY STEP READS THE WHOLE CONVERSATION AGAIN, SCREENSHOTS AND PAGES INCLUDED. PAST THIS MANY TOKENS THE NEXT REQUEST STARTS A
+# FRESH ONE THAT IS HANDED THE LAST FEW EXCHANGES IN WORDS. THE PROMPT AND TOOLS ALONE ARE ABOUT 18,000.
+FULL = 40_000
+CARRIED = 6
 SESSION = paths.HOME / "claude-session.json"
-BUILT_IN = ["WebSearch", "WebFetch", "Read", "Glob", "Grep"]
+# ToolSearch LETS CLAUDE CODE LIST CONNECTORS' TOOLS BY NAME AND LOAD ONE WHEN IT IS NEEDED; WITHOUT IT EVERY ONE IS WRITTEN OUT IN FULL.
+BUILT_IN = ["ToolSearch", "WebSearch", "WebFetch", "Read", "Glob", "Grep"]
 NEVER = {"Bash", "Write", "Edit", "MultiEdit", "NotebookEdit", "KillShell", "BashOutput"}
-LABELS = {"WebSearch": ("Searching the web", "Searching the web."), "WebFetch": ("Reading a page", ""),
+LABELS = {"ToolSearch": ("Finding the right tool", ""), "WebSearch": ("Searching the web", "Searching the web."), "WebFetch": ("Reading a page", ""),
           "Read": ("Reading a file", ""), "Glob": ("Looking for files", ""), "Grep": ("Searching files", "")}
 SPOKEN = {"whatsapp": "Checking WhatsApp.", "gmail": "Checking your mail.", "calendar": "Checking your calendar.",
           "drive": "Looking in your Drive.", "slack": "Checking Slack.", "linear": "Checking Linear."}
@@ -50,6 +56,20 @@ def available():
     return bool(shutil.which("claude"))
 
 
+def carried():
+    """The last few exchanges in words, with what the latest one's tools said, so "send it to her" still means something."""
+    turns = [turn for turn in history.recent(limit=CARRIED + 2) if turn["reply"] and time.time() - turn["at"] < FORGET_AFTER][:CARRIED][::-1]
+    if not turns:
+        return ""
+    lines = []
+    for turn in turns:
+        lines.append(f"They said: {turn['request'][:600]}" if turn["request"] else "Without being asked:")
+        if turn is turns[-1]:
+            lines += [f"  {step['label']}: {' '.join(str(step.get('result') or '').split())[:500]}" for step in turn["steps"][-6:]]
+        lines.append(f"You said: {turn['reply'][:800]}")
+    return "(Earlier in this conversation, for reference:\n" + "\n".join(lines) + ")\n\n"
+
+
 class Claude(Backend):
     sees = True
 
@@ -64,9 +84,11 @@ class Claude(Backend):
         self.emit = lambda event: None
         self.last = 0.0
         self.resuming = None
+        # HOW MANY TOKENS THE CONVERSATION HELD AT ITS LATEST STEP.
+        self.held = 0
         saved = self.saved()
         if saved and time.time() - saved["at"] < FORGET_AFTER:
-            self.resuming, self.last = saved["id"], saved["at"]
+            self.resuming, self.last, self.held = saved["id"], saved["at"], saved.get("held", 0)
         self.running = {}
 
     def wrap(self, registered):
@@ -91,7 +113,8 @@ class Claude(Backend):
 
     def options(self):
         own = create_sdk_mcp_server("happy", tools=[self.wrap(t) for t in tools.available(local=False)])
-        servers = {"happy": own}
+        # HAPPY'S OWN TOOLS ARE ALWAYS AT HAND, NEVER BEHIND THE SEARCH.
+        servers = {"happy": {**own, "alwaysLoad": True}}
         known = discovered.claude_code()
         for name, spec in self.extra_servers.items():
             if name in known or spec.get("codex_only"):
@@ -125,11 +148,10 @@ class Claude(Backend):
         except (OSError, ValueError):
             return None
 
-    @staticmethod
-    def keep(session):
+    def keep(self, session):
         if session:
             SESSION.parent.mkdir(parents=True, exist_ok=True)
-            SESSION.write_text(json.dumps({"id": session, "at": time.time()}))
+            SESSION.write_text(json.dumps({"id": session, "at": time.time(), "held": self.held}))
 
     async def permit(self, name, args, context):
         if name in NEVER:
@@ -168,7 +190,12 @@ class Claude(Backend):
     async def turn(self, text, emit):
         if time.time() - self.last > FORGET_AFTER:
             await self.reset()
-            self.resuming = None
+            self.resuming, self.held = None, 0
+        elif self.held > FULL:
+            log.info("the conversation held %d tokens; carrying on in a fresh one", self.held)
+            await self.reset()
+            self.resuming, self.held = None, 0
+            text = f"{await asyncio.to_thread(carried)}{text}"
         self.last = time.time()
         await self.start()
         self.emit = emit
@@ -186,6 +213,8 @@ class Claude(Backend):
                     said.append(event["delta"]["text"])
                     emit(Text(event["delta"]["text"]))
             elif isinstance(message, AssistantMessage):
+                if message.usage and not message.parent_tool_use_id:
+                    self.held = sum(message.usage.get(part) or 0 for part in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"))
                 for block in message.content:
                     if isinstance(block, ToolUseBlock) and not block.name.startswith("mcp__happy__"):
                         label, say = describe(block.name)

@@ -166,7 +166,7 @@ auth = "chatgpt"
 def test_claude_options_include_http_headers(monkeypatch):
     from happy.agent import claude
 
-    monkeypatch.setattr(claude, "create_sdk_mcp_server", lambda *args, **kwargs: "happy-server")
+    monkeypatch.setattr(claude, "create_sdk_mcp_server", lambda *args, **kwargs: {"type": "sdk"})
     monkeypatch.setattr(claude.tools, "available", lambda **kwargs: [])
     monkeypatch.setattr(claude, "ClaudeAgentOptions", lambda **kwargs: kwargs)
     monkeypatch.setattr(discovered, "claude_code", lambda: {})
