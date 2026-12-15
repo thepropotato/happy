@@ -302,6 +302,14 @@ def input_device():
     return audio_name(audio_read(1, "dIn "))
 
 
+def screen_asleep():
+    """Whether no screen is on: the Mac is asleep, waking only for its own upkeep, or its lid is down."""
+    from Quartz import CGGetActiveDisplayList
+
+    failed, _, awake = CGGetActiveDisplayList(16, None, None)
+    return not failed and awake == 0
+
+
 def headphones():
     """Whether macOS is playing into something worn, which its microphone cannot hear: the headphone jack, or a Bluetooth headset."""
     device = audio_read(1, "dOut")

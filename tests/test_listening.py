@@ -246,26 +246,95 @@ def test_the_name_in_passing_without_the_chime_is_still_ignored():
     assert heard == []
 
 
+class Cancelled:
+    engine = None
+
+
+def stalled(monkeypatch, asleep=False, allowed=True):
+    """Ears on a Mac microphone through echo cancellation, reopened as open_mic would choose, without any sound."""
+    monkeypatch.setattr(listener, "STALLED", 0.0)
+    monkeypatch.setattr(listener, "screen_asleep", lambda: asleep)
+    monkeypatch.setattr(listener, "mic_allowed", lambda: allowed)
+    opened = []
+
+    def reopen():
+        ears.mic = None if ears.plain_on == ears.opened_on else Cancelled()
+        opened.append("plain" if ears.mic is None else "cancelled")
+
+    ears = listener.Listener("Happy", refresh_devices=reopen)
+    ears.mic, ears.opened_on = Cancelled(), "MacBook Pro Microphone"
+    return ears, opened
+
+
 def test_a_microphone_that_stops_handing_over_sound_is_reopened(monkeypatch):
+    ears, opened = stalled(monkeypatch)
     monkeypatch.setattr(listener, "STALLED", 0.3)
-    reopened = []
-    ears = listener.Listener("Happy", refresh_devices=lambda: reopened.append(time.monotonic()))
     ears.fresh_segment()
     threading.Thread(target=ears.run, daemon=True).start()
     time.sleep(1.0)
     ears.stopping.set()
-    assert reopened
+    assert opened
 
 
-def test_a_stalled_echo_cancelled_mic_is_reopened_plain(monkeypatch):
-    monkeypatch.setattr(listener, "STALLED", 0.3)
-    ears = listener.Listener("Happy", refresh_devices=lambda: None)
-    ears.mic, ears.opened_on = type("Stuck", (), {"engine": None})(), "John Doe’s AirPods Pro"
+def test_echo_cancellation_that_never_worked_on_a_mic_gives_way_to_a_plain_stream(monkeypatch):
+    ears, opened = stalled(monkeypatch)
+    ears.revive(2)
+    assert opened == ["plain"]
+
+
+def test_echo_cancellation_that_worked_is_kept_when_the_mic_stalls(monkeypatch):
+    ears, opened = stalled(monkeypatch)
+    ears.cancelled_on.add(ears.opened_on)
+    ears.revive(2)
+    assert opened == ["cancelled"] and ears.plain_on is None
+    # ONLY AFTER SEVERAL REOPENINGS WITHOUT A SOUND IS THE PLAIN STREAM TRIED, AND WHEN THAT IS SILENT TOO, BACK AGAIN.
+    for _ in range(4):
+        ears.revive(2)
+    assert opened == ["cancelled", "cancelled", "cancelled", "plain", "cancelled"]
+
+
+def test_a_mac_asleep_never_costs_the_mic_its_echo_cancellation(monkeypatch, caplog):
+    for state in ({"asleep": True}, {"allowed": False}):
+        ears, opened = stalled(monkeypatch, **state)
+        for _ in range(5):
+            ears.revive(2)
+        # ONE REOPENING, THEN A LONG WAIT.
+        assert opened == ["cancelled"] and ears.plain_on is None and ears.barren == 0
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
+
+def test_a_silent_mic_is_reopened_less_and_less_often_and_reported_once(monkeypatch, caplog):
+    ears, opened = stalled(monkeypatch)
+    monkeypatch.setattr(listener, "STALLED", 2.0)
+    now = [0.0]
+    monkeypatch.setattr(listener.time, "monotonic", lambda: now[0])
+    while now[0] < 120:
+        ears.revive(now[0])
+        now[0] += 1
+    assert 5 <= len(opened) <= 10
+    assert len([r for r in caplog.records if r.levelname == "WARNING"]) == 1
+
+
+def test_a_request_that_goes_wrong_does_not_end_the_listening(monkeypatch):
+    ears, _ = stalled(monkeypatch)
+    monkeypatch.setattr(listener, "STALLED", 60)
     ears.fresh_segment()
-    threading.Thread(target=ears.run, daemon=True).start()
-    time.sleep(1.0)
+    tried = []
+
+    def finish(audio, how):
+        tried.append(how)
+        raise TypeError("one request gone wrong")
+
+    ears.finish = finish
+    worker = threading.Thread(target=ears.run, daemon=True)
+    worker.start()
+    for _ in range(2):
+        with ears.lock:
+            ears.mode = "finishing"
+        ears.blocks.put(np.zeros(listener.BLOCK, np.float32))
+        time.sleep(0.4)
+    assert tried == ["key", "key"] and worker.is_alive()
     ears.stopping.set()
-    assert ears.plain_on == "John Doe’s AirPods Pro"
 
 
 def test_a_pause_after_a_hanging_word_is_waited_out():

@@ -27,6 +27,10 @@ UNSURE_SILENCE = 1.5
 LONGEST = 60.0
 TAP = 0.35
 STALLED = 2.0
+# A MICROPHONE THAT STAYS SILENT IS TRIED AGAIN LESS AND LESS OFTEN, UP TO THIS MANY SECONDS APART.
+STALLED_LONGEST = 30.0
+# ECHO CANCELLATION THAT HAS WORKED ON A MICROPHONE IS ONLY GIVEN UP ON IT AFTER THIS MANY REOPENINGS WITHOUT A SOUND.
+BARREN = 3
 # THIS MUCH OF THEIR VOICE OVER HAPPY PAUSES HIM; A CLICK OR A COUGH IS SHORTER.
 ONSET = 0.3
 # HOW OFTEN WHAT IS SAID OVER HIM IS TRANSCRIBED, SINCE ONLY WORDS PAUSE HIM AND TYPING PASSES FOR A VOICE.
@@ -161,6 +165,30 @@ def on_headphones():
         return False
 
 
+def screen_asleep():
+    """Whether the Mac is asleep or its lid is down, when its microphone hands over nothing and nothing is wrong."""
+    if sys.platform != "darwin":
+        return False
+    from happy.system import macos
+
+    try:
+        return macos.screen_asleep()
+    except Exception:
+        return False
+
+
+def mic_allowed():
+    """Whether macOS lets Happy hear; until it does, a silent microphone says nothing about the microphone."""
+    if sys.platform != "darwin":
+        return True
+    try:
+        from AVFoundation import AVCaptureDevice, AVMediaTypeAudio
+
+        return AVCaptureDevice.authorizationStatusForMediaType_(AVMediaTypeAudio) == 3
+    except Exception:
+        return True
+
+
 # HOW LONG HE WAITS FOR THE REQUEST AFTER HEARING ONLY HIS NAME.
 NAME_WAIT = 8.0
 
@@ -227,6 +255,10 @@ class Listener:
         self.opened_on = ""
         self.mic_name = "the microphone"
         self.plain_on = None
+        # THE MICROPHONES ECHO CANCELLATION HAS WORKED ON, AND HOW MANY REOPENINGS IN A ROW HAVE BROUGHT NO SOUND.
+        self.cancelled_on = set()
+        self.barren = 0
+        self.reopened_at = float("-inf")
         self.on_barge = on_barge or (lambda: None)
         self.on_cut_in = on_cut_in or (lambda text, by_name: None)
         self.echo = echo or (lambda text: False)
@@ -400,18 +432,12 @@ class Listener:
             except queue.Empty:
                 # MACOS STOPS THE AUDIO ENGINE WHEN A DEVICE IS RECONFIGURED, AND NOTHING ELSE WOULD EVER START IT AGAIN.
                 if time.monotonic() - last > STALLED:
-                    running = self.mic.engine.isRunning() if self.mic is not None and self.mic.engine is not None else None
-                    log.warning("%s handed over nothing for %.0fs (engine running: %s); reopening it", self.mic_name, time.monotonic() - last, running)
-                    if self.mic is not None:
-                        # SOME DEVICES, AIRPODS AMONG THEM, NEVER RUN THROUGH VOICE PROCESSING BUT DO HAND OVER A PLAIN STREAM.
-                        self.plain_on = self.opened_on
-                    try:
-                        self.refresh_devices()
-                    except Exception:
-                        log.exception("the microphone would not reopen")
-                    last = time.monotonic()
+                    self.revive(time.monotonic() - last)
                 continue
             last = time.monotonic()
+            self.barren = 0
+            if self.mic is not None:
+                self.cancelled_on.add(self.opened_on)
             self.check_silence(block)
             with self.lock:
                 mode = self.mode
@@ -439,7 +465,12 @@ class Listener:
                 if not self.greet():
                     self.on_state("idle")
                 continue
-            self.finish(audio, how)
+            try:
+                self.finish(audio, how)
+            except Exception:
+                # ONE REQUEST THAT GOES WRONG MUST NOT END THE LISTENING FOR EVERY ONE AFTER IT.
+                log.exception("what was heard could not be passed on")
+                self.on_state("idle")
 
     def greet(self):
         """A "hey Happy" that nothing followed is answered as a greeting after all."""
@@ -526,6 +557,33 @@ class Listener:
                 with self.lock:
                     self.mode = "ignoring"
                 self.capture = []
+
+    def revive(self, silent):
+        """Reopens a microphone that went silent, at longer and longer intervals. Asleep, or not allowed to hear yet, the
+        silence is no fault of the microphone, so it is reopened just as it was."""
+        blameless = screen_asleep() or not mic_allowed()
+        wait = STALLED_LONGEST if blameless else min(STALLED * 2 ** max(0, self.barren - 1), STALLED_LONGEST)
+        if time.monotonic() - self.reopened_at < wait:
+            return
+        running = self.mic.engine.isRunning() if self.mic is not None and self.mic.engine is not None else None
+        if blameless:
+            log.info("%s is silent while the Mac sleeps or Happy may not hear yet", self.mic_name)
+        else:
+            log.log(logging.INFO if self.barren else logging.WARNING,
+                    "%s handed over nothing for %.0fs (engine running: %s); reopening it", self.mic_name, silent, running)
+            worked = self.opened_on in self.cancelled_on
+            if self.mic is not None and (not worked or self.barren >= BARREN):
+                # SOME DEVICES, AIRPODS AMONG THEM, NEVER RUN THROUGH VOICE PROCESSING BUT DO HAND OVER A PLAIN STREAM.
+                self.plain_on = self.opened_on
+            elif self.mic is None and worked:
+                # THE PLAIN STREAM IS SILENT TOO, SO ECHO CANCELLATION WAS NOT THE TROUBLE.
+                self.plain_on = None
+            self.barren += 1
+        try:
+            self.refresh_devices()
+        except Exception:
+            log.exception("the microphone would not reopen")
+        self.reopened_at = time.monotonic()
 
     def finish(self, audio, how):
         if how not in ("overheard", "aside"):
