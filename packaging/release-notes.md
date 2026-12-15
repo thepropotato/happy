@@ -1,3 +1,12 @@
+**New in 1.5.0**
+
+- A popup no longer stops Happy. When something he does makes macOS ask for permission, like "Happy wants access to control Chrome", he tells you what it asks and, when you say yes or no, answers it for you, then carries on. Before, he waited silently until someone clicked it.
+- Happy sees the dialogs his actions bring up, like "Save changes?" or "Replace this file?". He answers the ones that simply follow from what you asked, and asks you first about anything that would allow access, delete, spend or share.
+- Happy answers yes himself when a coding agent asks whether to trust a new folder he just made for it, so a hand-off no longer sits waiting.
+- Setting up has "Allow everything", which goes through every permission Happy uses in one go, including your folders and the apps he controls, so none of them comes up halfway through a request later.
+- Quitting an app no longer asks for permission to control it.
+- On WhatsApp, "send it to me" goes to your own chat with Happy. Before, it could go to a contact with "me" in their name.
+
 **New in 1.4.2**
 
 - WhatsApp reconnects by itself after a dropped connection breaks it. Before, Happy could stop answering your WhatsApp messages until you quit and reopened him.
