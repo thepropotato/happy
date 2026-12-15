@@ -1,3 +1,18 @@
+**New in 1.7.0**
+
+- Reminders can wait for something to happen, not only for a time. "Tell me when Jane messages", "let me know if this page says it's back in stock", "remind me to buy milk when she says she's leaving work", "tell me when a PDF lands in Downloads". Once or every time, until when you say.
+- A reminder reaches you where you asked for it. Set from your phone, it comes to your WhatsApp chat with Happy with a notification; set at the computer, it is spoken there. If WhatsApp is down, Happy keeps trying for a day.
+- "How far is" and "which is closer" are answered from Google Maps, measured from where your computer is. This needs Google Chrome.
+- Ask for a song's lyrics and the page opens at the first line, or comes to your phone as a link.
+- Recipes, poems and passages can be copied from a page word for word, with where they came from.
+- Links in an answer are the exact page, and only there when you want one. Links, citations and keys are not read aloud, and dates, money, units and phone numbers are said naturally. Thanks to @psyduck201.
+- When something is in the way, Happy takes the next best route or offers it in a line you can say yes to.
+- With Claude, Happy uses far fewer tokens. Your connectors' tools load only when one is needed, and a long conversation carries on in a fresh one that knows the last few exchanges.
+- Settings says whether a model on your own computer will run smoothly, be slow or be too heavy, before you wait minutes for an answer.
+- On a Mac, the microphone recovers by itself after sleep or a change of device, and you can still talk over Happy afterwards.
+- On Windows, updates wait for Happy to quit and then install themselves. If yours stays on an older version, download this one once by hand.
+- After ten answers Happy asks, once, how he is doing: a thumb up, a thumb down, or close it for good.
+
 **New in 1.6.0**
 
 - Happy tells you when a job finishes, fails or needs an answer. Hand something to Claude or a coding agent and the news comes to you: on WhatsApp if you asked from there, out loud otherwise.
