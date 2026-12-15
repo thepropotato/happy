@@ -4,6 +4,7 @@ import asyncio
 import base64
 import json
 import logging
+import os
 import subprocess
 import sys
 import threading
@@ -28,7 +29,12 @@ PANES = {
     "accessibility": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
     "screen": "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
     "disk": "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
+    "folders": "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders",
 }
+# THE FOLDERS macOS GUARDS THAT HAPPY READS: FINDING FILES, AND THE PROJECTS A CODING HAND-OFF LOOKS THROUGH.
+FOLDERS = ("Desktop", "Documents", "Downloads")
+# WHAT HAPPY ANSWERED FOR, SINCE macOS NEVER SAYS WHETHER A FOLDER IS ALLOWED WITHOUT ASKING, OR AN APP THAT IS CLOSED.
+ALLOWED = paths.HOME / "allowed.json"
 CHROME = "/Applications/Google Chrome.app"
 CHROME_ID = "com.google.Chrome"
 AUTOMATION_PANE = "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation"
@@ -651,12 +657,16 @@ class Settings:
             ("screen", "Screen Recording", "To look at the screen when you ask."))]
         from happy.system import macos, web_controls
 
-        if Path(CHROME).exists():
-            # TABS ARE LISTED, SWITCHED AND CLOSED BY APPLESCRIPT; ASKED MID-REQUEST, macOS'S PROMPT HELD A REQUEST FOR 15 SECONDS.
-            control = macos.may_control(CHROME_ID)
-            listed.append({"key": "chrome_control", "title": "Control Chrome", "granted": control == "granted",
-                           "why": "To list, switch and close your Chrome tabs." if control != "denied" else
-                                  "To list, switch and close your Chrome tabs. It was turned off: turn on Google Chrome under Happy in Automation."})
+        # ASKED HERE, ONCE, SO NO PROMPT STOPS A REQUEST HALFWAY: HANDS-FREE, NOBODY MAY BE THERE TO CLICK IT.
+        listed.append({"key": "folders", "title": "Your folders", "granted": folders_allowed(),
+                       "why": "To find and open your files, and the projects a coding hand-off works in: Desktop, Documents "
+                              "and Downloads. Full Disk Access covers them all."})
+        controlled = controllable()
+        denied = [name for name, (_, state) in controlled.items() if state == "denied"]
+        listed.append({"key": "automation", "title": "Control other apps", "granted": not any(
+                           state != "granted" for _, state in controlled.values()),
+                       "why": f"To work {', '.join(controlled)} for you: tabs, the coding agent's window, dark mode." + (
+                           f" Turned off for {', '.join(denied)}: turn them on under Happy in Automation." if denied else "")})
         if web_controls.binary() and Path(CHROME).exists():
             # ONLY CHROME CAN TURN THIS ON: THE BUTTON OPENS ITS SWITCH, AND ITS OWN PROMPT FOLLOWS ON FIRST USE. CHROME KEEPS
             # THE ADDRESS IN ITS OWN FOLDER, WHICH MACOS PROTECTS, SO HAPPY ALSO NEEDS FULL DISK ACCESS TO READ IT.
@@ -670,23 +680,76 @@ class Settings:
                            "granted": state == "on", "why": why, "action": "Open Chrome" if state == "off" else "Allow"})
         return listed
 
-    def ask_chrome_control(self):
-        """Shows macOS's "allow Happy to control Chrome" prompt now, opening Chrome quietly if it is closed, since only a
-        running app can be asked about; once refused, macOS never asks again, so its switch in System Settings is opened."""
+    def ask_control(self):
+        """Shows macOS's "allow Happy to control …" prompt for every app Happy works, one after another, opening each
+        quietly if it is closed, since only a running app can be asked about, and closing again what it opened.
+        Once refused, macOS never asks again, so its switch in System Settings is opened instead."""
+        from AppKit import NSRunningApplication
+
         from happy.system import macos
 
-        state = macos.may_control(CHROME_ID)
-        if state == "not running":
-            subprocess.run(["open", "-g", "-a", CHROME], capture_output=True)
-            for _ in range(20):
-                time.sleep(0.5)
-                state = macos.may_control(CHROME_ID)
-                if state != "not running":
-                    break
-        if state == "unasked":
-            state = macos.may_control(CHROME_ID, ask=True)
-        if state == "denied":
+        refused = False
+        for name, (bundle, state) in controllable().items():
+            opened = False
+            if state == "not running":
+                subprocess.run(["open", "-g", "-j", "-b", bundle], capture_output=True)
+                opened = True
+                for _ in range(20):
+                    time.sleep(0.5)
+                    state = macos.may_control(bundle)
+                    if state != "not running":
+                        break
+            if state == "unasked":
+                state = macos.may_control(bundle, ask=True)
+            remember_allowed(bundle, state)
+            refused = refused or state == "denied"
+            if opened and bundle != "com.apple.systemevents":
+                for app in NSRunningApplication.runningApplicationsWithBundleIdentifier_(bundle):
+                    app.terminate()
+            self.send()
+        if refused:
             subprocess.Popen(["open", AUTOMATION_PANE])
+        self.send()
+
+    def ask_folders(self):
+        """Opens each guarded folder once, which is what makes macOS ask; each prompt waits for its answer before the next."""
+        if full_disk():
+            return self.send()
+        refused = False
+        for name in FOLDERS:
+            try:
+                with os.scandir(Path.home() / name) as inside:
+                    next(inside, None)
+                remember_allowed(name, "granted")
+            except PermissionError:
+                remember_allowed(name, "denied")
+                refused = True
+            except OSError:
+                pass
+            self.send()
+        if refused:
+            subprocess.Popen(["open", PANES["folders"]])
+        self.send()
+
+    def allow_everything(self):
+        """Everything still missing, in one sitting: first the prompts that wait for an answer, then the ones that
+        send the person to System Settings, so nothing is asked over the top of something else."""
+        missing = {each["key"] for each in self.permissions() if not each["granted"] and not each.get("optional")}
+        if "microphone" in missing:
+            done = threading.Event()
+            from AVFoundation import AVCaptureDevice, AVMediaTypeAudio
+
+            if AVCaptureDevice.authorizationStatusForMediaType_(AVMediaTypeAudio) == 0:
+                AVCaptureDevice.requestAccessForMediaType_completionHandler_(AVMediaTypeAudio, lambda ok: done.set())
+                done.wait(300)
+        if "folders" in missing:
+            self.ask_folders()
+        if "automation" in missing:
+            self.ask_control()
+        for key in ("screen", "accessibility"):
+            if key in missing:
+                self.allow(key)
+                time.sleep(1.5)
         self.send()
 
     def allow(self, what):
@@ -695,8 +758,14 @@ class Settings:
             from happy.system import web_controls
 
             web_controls.debugging()
-        if what == "chrome_control":
-            threading.Thread(target=self.ask_chrome_control, name="chrome control", daemon=True).start()
+        if what in ("automation", "chrome_control"):
+            threading.Thread(target=self.ask_control, name="app control", daemon=True).start()
+            return
+        if what == "folders":
+            threading.Thread(target=self.ask_folders, name="folders", daemon=True).start()
+            return
+        if what == "all":
+            threading.Thread(target=self.allow_everything, name="allow everything", daemon=True).start()
             return
         if what == "microphone":
             from AVFoundation import AVCaptureDevice, AVMediaTypeAudio
@@ -774,6 +843,60 @@ def voices():
         return sorted(_ORIGINS_OF_PREDEFINED_VOICES)
     except Exception:
         return ["alba"]
+
+
+def remembered():
+    try:
+        return json.loads(ALLOWED.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def remember_allowed(what, state):
+    if state not in ("granted", "denied"):
+        return
+    try:
+        ALLOWED.write_text(json.dumps({**remembered(), what: state}))
+    except OSError:
+        pass
+
+
+def full_disk():
+    """Whether Happy has Full Disk Access, read off a file only it unlocks; asking this never shows a prompt."""
+    try:
+        with open(Path.home() / "Library/Application Support/com.apple.TCC/TCC.db", "rb") as held:
+            held.read(16)
+        return True
+    except OSError:
+        return False
+
+
+def folders_allowed():
+    # A FOLDER IS NEVER OPENED HERE TO FIND OUT: THAT IS EXACTLY WHAT PUTS UP THE PROMPT.
+    kept = remembered()
+    return full_disk() or all(kept.get(name) == "granted" for name in FOLDERS)
+
+
+def controllable():
+    """The apps Happy works by AppleScript that are on this Mac: name -> (bundle id, "granted", "denied", "unasked")."""
+    from happy.system import macos
+    from happy.tools import browser
+
+    apps = {"Terminal": "com.apple.Terminal", "System Events": "com.apple.systemevents"}
+    for name, bundle in browser.IDS.items():
+        if Path(f"/Applications/{name}.app").exists() or name == "Safari":
+            apps[name] = bundle
+    kept, out = remembered(), {}
+    for name, bundle in apps.items():
+        try:
+            state = macos.may_control(bundle)
+        except Exception:
+            state = "unasked"
+        if state in ("granted", "denied") and kept.get(bundle) != state:
+            remember_allowed(bundle, state)
+        # A CLOSED APP CANNOT BE ASKED ABOUT, SO WHAT IT WAS LAST ANSWERED STANDS FOR IT.
+        out[name] = (bundle, kept.get(bundle, "not running") if state == "not running" else state)
+    return out
 
 
 def granted(key):

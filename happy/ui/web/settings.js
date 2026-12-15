@@ -196,6 +196,8 @@ const Settings = (() => {
         const asks = element('div', 'begin-allow')
 
         asks.append(element('span', 'begin-why', 'Allow these now, so nothing stops halfway later:'))
+        // ONE PRESS WALKS THROUGH EVERY PROMPT IN TURN, SO SETTING UP IS THE ONLY TIME HAPPY NEEDS YOUR HANDS.
+        if (needed.filter((each) => !each.optional).length > 1) asks.append(button('Allow everything', () => ask({ do: 'allow', what: 'all' }), true))
         for (const each of needed) {
           asks.append(button(`${each.title}${each.optional ? ' (optional)' : ''}`, () => ask({ do: 'allow', what: each.key }), !each.optional))
         }
@@ -694,6 +696,12 @@ const Settings = (() => {
     const feeling = row(block, 'How’s Happy?', word.felt ? 'Thanks, that helps.' : 'One tap tells the developer how Happy is going for you.')
     if (!word.felt) {
       feeling.append(button('👍', () => ask({ do: 'feedback', rating: 'up' })), button('👎', () => ask({ do: 'feedback', rating: 'down' })))
+    }
+
+    if (missing > 1) {
+      const all = row(block, 'Allow everything', 'Goes through each one in turn, so no prompt stops Happy halfway through a request later.')
+
+      all.append(button('Allow all', () => ask({ do: 'allow', what: 'all' }), true))
     }
 
     for (const each of list) {
