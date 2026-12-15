@@ -1,5 +1,6 @@
 """A page past a site's front door opens only when somebody gave its address or a tool showed it."""
 
+import pytest
 from happy import tools
 from happy.tools import apps, web
 
@@ -67,3 +68,54 @@ def test_where_a_google_result_leads_opens():
     finally:
         tools.said_lately = original
         web.results = []
+
+
+def test_a_page_opens_at_the_part_they_want(monkeypatch):
+    from happy import tools
+    from happy.tools import apps, web
+
+    opened = []
+    monkeypatch.setattr(web, "results", [{"title": "The Owl", "href": "https://example.com/owl", "address": "https://example.com/owl"}])
+    monkeypatch.setattr(apps.sys, "platform", "win32")
+    monkeypatch.setattr(apps.webbrowser, "open", opened.append)
+    before = tools.asked.set("show me the lyrics of the owl song")
+    try:
+        assert apps.open_link("1", "An owl - sat up").startswith("Opened The Owl")
+    finally:
+        tools.asked.reset(before)
+    assert opened == ["https://example.com/owl#:~:text=An%20owl%20%2D%20sat%20up"]
+
+
+@pytest.fixture
+def owl(monkeypatch):
+    from happy.tools import apps, web
+
+    opened = []
+    monkeypatch.setattr(web, "results", [{"title": "The Owl", "href": "https://example.com/owl", "address": "https://example.com/owl"}])
+    monkeypatch.setattr(apps.sys, "platform", "win32")
+    monkeypatch.setattr(apps.webbrowser, "open", opened.append)
+    return opened
+
+
+def saying(words, *args, **named):
+    from happy import tools
+    from happy.tools import apps
+
+    before = tools.asked.set(words)
+    try:
+        return apps.open_link(*args, **named)
+    finally:
+        tools.asked.reset(before)
+
+
+def test_a_link_for_the_phone_opens_nothing_here(owl):
+    assert saying("send me the owl song", "1", "An owl", on_screen=False).endswith("https://example.com/owl#:~:text=An%20owl") and owl == []
+
+
+def test_a_yes_to_an_offer_to_open_a_page_opens_it(owl):
+    from happy import history
+
+    assert saying("yes please", "1").startswith("Nothing opened")
+    history.finish(history.begin("what does it say", "spoken"), "It needs your sign-in. Want me to open it in your Chrome?", [], 1.0)
+    assert saying("what else is there", "1").startswith("Nothing opened")
+    assert saying("yes please", "1").startswith("Opened") and len(owl) == 1

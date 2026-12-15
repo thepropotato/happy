@@ -102,6 +102,8 @@ unprompted = ThisTurn()
 asked = ThisTurn()
 # WHAT EVERY TOOL HANDED BACK THIS TURN, SO A NAME A TOOL SHOWED COUNTS AS KNOWN.
 seen = ThisTurn()
+# WHAT TOOLS PUT IN FRONT OF THE PERSON WORD FOR WORD THIS TURN: IT GOES UNDER THE ANSWER AS IT IS, AND IS NOT READ ALOUD.
+handed = ThisTurn()
 GENERIC = {"the", "a", "an", "my", "this", "that", "file", "folder", "document", "doc", "of", "in", "on", "for", "and",
            "pdf", "txt", "docx", "xlsx", "pptx", "png", "jpg", "jpeg", "md", "csv", "zip", "json"}
 

@@ -304,7 +304,20 @@ def list_folder(folder: Annotated[str, "a folder by name, like downloads, deskto
 
 
 # WORDS THAT ASK TO SEE SOMETHING; WITHOUT ONE, A PAGE OPENING ON SCREEN WOULD BREAK INTO WHAT THEY ARE DOING.
-SHOW = re.compile(r"\b(?:open|show|visit|go to|take me|pull up|bring up|launch|display|let me see|watch|play|put on|navigate|load)\b")
+SHOW = re.compile(r"\b(?:open|show|visit|go to|take me|pull up|bring up|launch|display|let me see|watch|play|put on|navigate|load|lyrics)\b")
+
+
+def to_show(said):
+    """Whether they asked to see something: in these words, or by a yes to an offer to show it."""
+    from happy import history
+    from happy.tools.coding import YES
+
+    if SHOW.search(said.lower()):
+        return True
+    offer = next((turn["reply"] for turn in history.recent(limit=2) if turn["reply"]), "")
+    return bool(YES.match(said)) and "?" in offer and bool(SHOW.search(offer.lower()))
+
+
 REFERENCE = re.compile(r"(?:the |that |this )?(?:link|page|site|website|url|result|article|one|it)")
 
 
@@ -353,10 +366,14 @@ def as_url(text):
 
 
 @tool(label="Opening {where}", check=typed_address, looks=True)
-def open_link(where: Annotated[str, "a search result's number, a search result's number, a full URL, a site like youtube.com, or words to search for"]):
-    """Open a website or a search page in the browser, only when they ask to open, visit or show it. A search result opens by its number. To find something out, use web_search. Never to check mail or messages."""
+def open_link(
+    where: Annotated[str, "a search result's number, a full URL, a site like youtube.com, or words to search for"],
+    part: Annotated[str, "the first few words of the part they want, exactly as read_result showed them; the page opens there, marked"] = "",
+    on_screen: Annotated[bool, "false to open nothing and only get the link that opens at that part, for an answer read on their phone"] = True,
+):
+    """Open a website or a search page in the browser, only when they ask to open, visit or show it. A search result opens by its number. The lyrics of a song are shown this way: find them with web_search, see where they start with read_result, and open that page at the first line. Asked from their phone, do the same with on_screen false, and answer with one short line and that link. To find something out, use web_search. Never to check mail or messages."""
     said = asked.get()
-    if said is not None and not SHOW.search(said.lower()):
+    if on_screen and said is not None and not to_show(said):
         return "Nothing opened: they asked to find something out, not to see a page. Answer from what you found."
     from happy.tools import web
 
@@ -378,13 +395,16 @@ def open_link(where: Annotated[str, "a search result's number, a search result's
         # A RESULT CAN BE NAMED BY ITS LISTED TITLE AS WELL AS BY ITS NUMBER.
         where = web.address_of(titled)
     url = as_url(where)
-    # ASKED FOR "THE HINDI ONE", IT REOPENED THE KANNADA TRAILER IT HAD JUST READ, WITH THE HINDI ONE LISTED RIGHT BELOW IT.
-    named = web.version_asked(url, said)
+    # WHEN THE ONE PICKED HAS A NEAR TWIN THAT THEIR WORDS FIT BETTER, THE TWIN IS OPENED.
+    named = web.version_asked(url, said) if on_screen else None
     if named:
         url = web.address_of(named)
+    shown = f"{url}#:~:text={urllib.parse.quote(part.strip(), safe='').replace('-', '%2D')}" if part.strip() and "#" not in url else url
+    if not on_screen:
+        return f"The link, for your answer, which opens {'at that part' if shown != url else 'at the top of the page'}: {shown}"
     if sys.platform == "darwin":
-        native.open_path(url)
+        native.open_path(shown)
     else:
-        webbrowser.open(url)
+        webbrowser.open(shown)
     title = next((r.get("title") for r in web.results if url in (r.get("href"), r.get("address"))), "")
     return f"Opened {title} — {url}." if title else f"Opened {url}."

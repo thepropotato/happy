@@ -63,6 +63,9 @@ def brain(cfg):
 
 
 class Happy:
+    # WHERE THE ANSWER HE WROTE ENDS AND WHAT A TOOL COPIED UNDER IT BEGINS; None WHEN NOTHING WAS.
+    unread = None
+
     def __init__(self, cfg, face, voice=True, listening=True):
         self.cfg = cfg
         self.face = face
@@ -983,6 +986,7 @@ class Happy:
         self.active_at = started
         self.steps, self.reply, self.streamed, failed = [], "", "", False
         self.silent = False
+        self.unread = None
         quick_failed = ""
         record = await asyncio.to_thread(history.begin, shown, how, "quick" if found else "learned" if plan else
                                          self.backend.name if self.backend else "")
@@ -1031,6 +1035,7 @@ class Happy:
                     if how == "whatsapp":
                         # WHAT HE SAID BETWEEN STEPS WAS FOR SOMEONE WATCHING; THE PHONE GETS THE ANSWER.
                         self.reply = self.streamed[self.last_part:].strip() or self.reply
+                    self.hand_over()
                     if words is None and how not in ("routine", "correction", "resumed") and await asyncio.to_thread(learned.learn, bare, self.steps):
                         log.info("learned the steps for %r", bare)
         except asyncio.CancelledError:
@@ -1055,13 +1060,21 @@ class Happy:
             self.quiet = False
             await self.settle(listen=how != "whatsapp")
 
+    def hand_over(self):
+        """Puts what a tool copied out for them under the answer, word for word; it is there to be read, so it is not spoken."""
+        self.unread = len(self.reply)
+        copied = "\n\n".join((tools.handed.get() or {}).values())
+        if copied:
+            self.reply = f"{self.reply}\n\n{copied}".strip()
+            self.face.reply_add(f"\n\n{copied}")
+
     async def answer_phone(self, text, failed=False):
         """Writes the answer in the group; a voice note asked for it is answered by one too, when that is wanted."""
         asked = self.asked
         sent = await asyncio.to_thread(self.chat.answer, text, asked, failed)
         if sent and asked and asked.get("voice") and not failed and self.voice_replies():
             # MADE APART FROM THE TURN, SO THE NEXT REQUEST NEED NOT WAIT FOR THE VOICE.
-            threading.Thread(target=self.speak_back, args=(text, asked), name="voice-note", daemon=True).start()
+            threading.Thread(target=self.speak_back, args=(text[:self.unread] or text, asked), name="voice-note", daemon=True).start()
 
     async def replay(self, plan, request, started):
         """Runs the steps these words learned, each as its own row; False, and forgotten, the moment one does not work."""
@@ -1172,6 +1185,7 @@ class Happy:
         tools.asked.set(text if words is None else words)
         tools.unprompted.set(self.words is not None)
         tools.seen.set([])
+        tools.handed.set({})
         try:
             final = await self.backend.turn(text, emit)
         except Exception as error:
