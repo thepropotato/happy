@@ -6,7 +6,7 @@ import time
 from typing import Annotated
 
 from happy.integrations.mcp import hub
-from happy.tools import asked, report, said_lately, tool
+from happy.tools import Watch, asked, report, said_lately, tool
 
 
 def connected():
@@ -179,7 +179,82 @@ async def whole_day(chat, day):
     return "\n".join(notes) + "\n\n" + "\n".join(kept)
 
 
-@tool(say="Opening that chat.", label="Reading the chat with {chat}", needs=connected)
+# A MESSAGE CAN REACH THIS COMPUTER AFTER A NEWER ONE DID, SO EACH LOOK GOES BACK THIS FAR; THE IDS ALREADY TOLD KEEP IT TO ONCE.
+OVERLAP = 600
+REMEMBERED = 300
+# HOW MANY MESSAGES OF ONE CHAT ARE QUOTED IN A SINGLE NOTE, AND HOW MUCH OF EACH.
+QUOTED, LENGTH = 3, 280
+
+
+async def chat_pinned(args):
+    """The one chat a reminder is to watch, by its id; with none named, anyone who writes to them directly."""
+    import asyncio
+
+    from whatsapp_server import contacts
+
+    who = (args.get("chat") or "").strip()
+    if not who:
+        return "anyone's messages to them on WhatsApp", {}
+    looked = contacts.recall(who, "whatsapp") or who
+    people = await asyncio.to_thread(recipients, looked)
+    if isinstance(people, str):
+        raise LookupError(people.replace("not sent: ", ""))
+    people = spelled(looked, people)
+    if not people:
+        raise LookupError(f"Nobody called {who} is on their WhatsApp. Ask who they mean.")
+    if len(people) > 1:
+        raise LookupError(f"'{who}' fits {', '.join(p['name'] for p in people[:6])}. Ask which one.")
+    return f"messages from {people[0]['name']} on WhatsApp", {"chat": people[0]["name"], "jid": people[0]["jid"]}
+
+
+async def message_news(event):
+    """What was written in the watched chat since the last look, up to when the reminder ends."""
+    import asyncio
+
+    from happy.integrations import whatsapp
+
+    state = event["state"] or {"since": int(event["made"]), "told": []}
+    received = await asyncio.to_thread(whatsapp.received, state["since"])
+    # WITH THE BRIDGE DOWN NOTHING IS SETTLED: WHAT CAME MEANWHILE IS TOLD WHEN IT IS BACK.
+    if received is None:
+        return None
+    jid, told = event["args"].get("jid"), set(state["told"])
+
+    def wanted(message):
+        at = message.get("timestamp") or 0
+        if message["id"] in told or at < max(state["since"], int(event["made"])) or event["until"] and at > event["until"]:
+            return False
+        # WITH NOBODY NAMED IT IS PEOPLE WRITING TO THEM: EVERY LINE OF EVERY GROUP WOULD NEVER STOP RINGING.
+        return message.get("chatJid") == jid if jid else not message.get("isGroup")
+
+    new = sorted(filter(wanted, received), key=lambda m: m["timestamp"])
+    if not new:
+        return "", state
+    return quoted(new), {"since": max(state["since"], new[-1]["timestamp"] - OVERLAP), "told": (state["told"] + [m["id"] for m in new])[-REMEMBERED:]}
+
+
+def quoted(messages):
+    """Who wrote, and their words, chat by chat."""
+    def words(message):
+        kind = message.get("mediaType") or message.get("type") or "chat"
+        body = " ".join((message.get("body") or "").split())
+        if kind not in ("chat", "text") and body != f"[{kind}]":
+            body = f"[{kind}] {body}".strip()
+        return body if len(body) <= LENGTH else body[:LENGTH].rstrip() + "…"
+
+    chats = {}
+    for message in messages:
+        chats.setdefault(message.get("chatJid"), []).append(message)
+    lines = []
+    for said in chats.values():
+        group, name = said[0].get("isGroup"), said[0].get("chatName") or "Someone"
+        shown = [f"{m.get('from') or 'Someone'}: “{words(m)}”" if group else f"“{words(m)}”" for m in said[-QUOTED:]]
+        lines.append(f"{f'New in {name}' if group else f'{name} messaged you'}{f' {len(said)} times, the latest' if len(said) > QUOTED else ''}: {' '.join(shown)}")
+    return "\n".join(lines)
+
+
+@tool(say="Opening that chat.", label="Reading the chat with {chat}", needs=connected,
+      watch=Watch(3, pin=chat_pinned, news=message_news, weighed=False))
 @noted
 async def whatsapp_read(
     chat: Annotated[str, "person or group name, a short partial name is fine; empty for the newest messages from anyone"] = "",
@@ -463,7 +538,8 @@ def answering():
     words = asked.get()
     if waiting["words"] is None or words == waiting["words"]:
         return False
-    before = [turn["request"] for turn in history.recent(limit=3) if turn["request"] != words]
+    # A REMINDER OR A MESSAGE TOLD OF IN BETWEEN IS KEPT AS A TURN WITH NO REQUEST; IT IS NOT WHAT THEY SAID LAST.
+    before = [turn["request"] for turn in history.recent(limit=6) if turn["request"] not in (words, "")]
     return bool(before) and before[0] == waiting["words"]
 
 
@@ -520,6 +596,8 @@ async def whatsapp_send(
         file = str(await asyncio.to_thread(whole_page, Path(file).expanduser()))
     said = said_lately()
     if to.strip().lower() in ME:
+        from happy.integrations import own_chat
+
         own = whatsapp.own_chat()
         if not own:
             return "Error: your chat with me on WhatsApp is not set up yet, so there is nowhere to send it."
@@ -527,12 +605,15 @@ async def whatsapp_send(
             body = {"to": own, "url": str(Path(file).expanduser().resolve()), "caption": message, "filename": Path(file).name}
             data = await asyncio.to_thread(post, "/send-media", body)
         else:
-            from happy.integrations import own_chat
-
             # WRITTEN LIKE EVERY OTHER WORD OF HIS IN THE GROUP: SIGNED, BARRED, AND IN WHATSAPP'S OWN MARKS.
             data = await asyncio.to_thread(post, "/send-group", {"groupId": own, "message": own_chat.barred(message)})
         if isinstance(data, dict) and data.get("success"):
-            # ITS ID LOOKS LIKE ANY GROUP'S, AND GIVEN BARE IT WAS TAKEN FOR A WRONG GROUP, TWICE.
+            # ASKED FROM THE PHONE, THE ANSWER THAT FOLLOWS RINGS IT; FROM ANYWHERE ELSE NOTHING WOULD.
+            if own_chat.asked_from() != own_chat.PHONE:
+                from happy.config import Config
+
+                await asyncio.to_thread(own_chat.ring, Config(), message or f"Sent you {Path(file).name}")
+            # SAID IN WORDS, SINCE THE GROUP'S ID DOES NOT SHOW THAT IT IS THEIRS.
             return (f"Sent{f' {Path(file).name}' if file else ''} to {me()}'s own chat with you on WhatsApp, the one they write to you "
                     "in. It went to nobody else.")
         return data if isinstance(data, str) else json.dumps(data)[:800]

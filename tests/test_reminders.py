@@ -1,5 +1,6 @@
 """Reminders and routines kept, fired, moved and replayed, in a throwaway database."""
 
+import asyncio
 from datetime import datetime, timedelta
 
 import pytest
@@ -15,7 +16,7 @@ def database(tmp_path, monkeypatch):
 def tool(**args):
     from happy.tools.reminders import reminder
 
-    return reminder(**args)
+    return asyncio.run(reminder(**args))
 
 
 def test_set_says_the_time_back_in_full_and_lists_it():

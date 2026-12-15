@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 
 from happy import history
 from happy.system import Failed, native, popups
-from happy.tools import Image, named_file, tool
+from happy.tools import Watch, Image, named_file, tool
 from happy.tools.apps import PLACES, locate
 
 LONGEST = 8000
@@ -64,7 +64,7 @@ def pdf_text(path):
     return text + (f"\n\n(Read the first {len(pages)} of {len(reader.pages)} pages.)" if len(pages) < len(reader.pages) else "")
 
 
-@tool(say="Reading it.", label="Reading {what}", check=named_file)
+@tool(say="Reading it.", label="Reading {what}", check=named_file, watch=Watch(30))
 def read_file(what: Annotated[str, "the file's name as said, like 'my resume' or 'tax invoice', or a path"]):
     """Read what is inside a file on this computer: PDFs, Word, PowerPoint and Excel files, text and code, and pictures."""
     try:

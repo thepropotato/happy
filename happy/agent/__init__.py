@@ -44,6 +44,10 @@ class Backend:
     async def interrupt(self):
         pass
 
+    async def aside(self, instructions, text):
+        """One question answered outside the conversation, without tools and without adding to it; "" when it cannot be."""
+        return ""
+
     def heard(self, request, reply):
         """A turn the fast path answered, so a correction that comes next has something to correct."""
 

@@ -10,7 +10,7 @@ import time
 
 from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKClient, PermissionResultAllow,
                               PermissionResultDeny, ResultMessage, StreamEvent, SystemMessage, ToolResultBlock,
-                              ToolUseBlock, UserMessage, create_sdk_mcp_server, tool as sdk_tool)
+                              ToolUseBlock, UserMessage, create_sdk_mcp_server, query, tool as sdk_tool)
 
 from happy import history, paths, tools
 from happy.agent import Act, Acted, Backend, Problem, Text
@@ -25,6 +25,8 @@ FORGET_AFTER = 15 * 60
 # FRESH ONE THAT IS HANDED THE LAST FEW EXCHANGES IN WORDS. THE PROMPT AND TOOLS ALONE ARE ABOUT 18,000.
 FULL = 40_000
 CARRIED = 6
+# THE SMALL MODEL THAT ANSWERS A YES OR NO ON THE SIDE.
+QUICK = "haiku"
 SESSION = paths.HOME / "claude-session.json"
 # ToolSearch LETS CLAUDE CODE LIST CONNECTORS' TOOLS BY NAME AND LOAD ONE WHEN IT IS NEEDED; WITHOUT IT EVERY ONE IS WRITTEN OUT IN FULL.
 BUILT_IN = ["ToolSearch", "WebSearch", "WebFetch", "Read", "Glob", "Grep"]
@@ -179,6 +181,21 @@ class Claude(Backend):
 
     async def close(self):
         await self.reset()
+
+    async def aside(self, instructions, text):
+        said = []
+        try:
+            async for message in query(prompt=text, options=ClaudeAgentOptions(
+                    system_prompt=instructions, tools=[], setting_sources=[], strict_mcp_config=True, model=QUICK, max_turns=1,
+                    cwd=os.path.expanduser("~"), cli_path=shutil.which("claude"), extra_args={"no-session-persistence": None})):
+                if isinstance(message, AssistantMessage):
+                    said += [block.text for block in message.content if hasattr(block, "text")]
+                elif isinstance(message, ResultMessage) and message.is_error:
+                    return ""
+        except Exception as error:
+            log.warning("a question on the side went unanswered: %s", error)
+            return ""
+        return "".join(said)
 
     async def interrupt(self):
         if self.client is not None:

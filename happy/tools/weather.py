@@ -6,7 +6,7 @@ from typing import Annotated
 
 import httpx
 
-from happy.tools import tool
+from happy.tools import Watch, tool
 from happy.tools.location import here
 
 FORECAST = "https://api.open-meteo.com/v1/forecast"
@@ -63,7 +63,7 @@ def span(said):
     return "later today"
 
 
-@tool(say="Checking the weather.", label="Weather {when} in {where}")
+@tool(say="Checking the weather.", label="Weather {when} in {where}", watch=Watch(900))
 def weather(where: Annotated[str, "the town or city as said, like 'Cambridge, UK'; empty for where this computer is"] = "",
             when: Annotated[str, "now, later today (this afternoon, tonight), tomorrow, or this week"] = "now"):
     """The weather somewhere: right now, hour by hour for later today, tomorrow, or the next seven days. Temperatures in Celsius."""

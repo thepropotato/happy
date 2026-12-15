@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 
 import httpx
 
-from happy.tools import places, report, tool
+from happy.tools import Watch, places, report, tool
 
 HELD = 600
 # HOW MANY PLACES OF ONE NAME ARE MEASURED: ENOUGH TO SAY WHICH IS NEAREST, SINCE EACH ROUTE TAKES A FEW SECONDS.
@@ -168,7 +168,7 @@ def routed(doc):
     raise Unfound("Google Maps found no route there; the place may need its town, or a fuller name")
 
 
-@tool(say="Checking Google Maps.", label="Measuring how far {to} is", wait=150)
+@tool(say="Checking Google Maps.", label="Measuring how far {to} is", wait=150, watch=Watch(900))
 def distance(
     to: Annotated[str, "the place, shop or kind of place, as said: 'IKEA', 'petrol pump', 'Cambridge station'"],
     start: Annotated[str, "where to measure from, when they name somewhere; empty for where they are now"] = "",

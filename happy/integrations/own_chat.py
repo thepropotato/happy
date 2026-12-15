@@ -1,6 +1,7 @@
 """Happy's own WhatsApp group: what the person writes there from their phone is a request, and the answer goes back there."""
 
 import base64
+import json
 import logging
 import re
 import threading
@@ -8,7 +9,7 @@ import time
 
 import httpx
 
-from happy import usage
+from happy import history, jobs, usage
 from happy.integrations import whatsapp
 
 log = logging.getLogger("happy.whatsapp")
@@ -41,6 +42,28 @@ EDIT_SECONDS = 14 * 60
 # NOT ONLY WHILE THE SETTINGS SHOW ITS CODE. ONE SENT WHILE HAPPY WAS OFF IS TAKEN TOO, IF IT IS NO OLDER THAN A DAY.
 PAIR_SECONDS = 10
 PAIR_BACK = 24 * 3600
+
+# WHERE THEY ARE TOLD SOMETHING THEY ARE NOT SITTING WAITING FOR: IN THIS CHAT ON THEIR PHONE, OR OUT LOUD AT THE COMPUTER.
+PHONE, COMPUTER = "phone", "computer"
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS outbox (
+    id      INTEGER PRIMARY KEY,
+    made    REAL NOT NULL,
+    text    TEXT NOT NULL,
+    asked   TEXT NOT NULL DEFAULT '',
+    until   REAL NOT NULL,
+    tries   INTEGER NOT NULL DEFAULT 0,
+    next    REAL NOT NULL DEFAULT 0,
+    over    INTEGER NOT NULL DEFAULT 0
+);
+"""
+# NEWS OLDER THAN THIS HELPS NOBODY ANY MORE; A QUESTION ABOUT A PROMPT GOES STALE FAR SOONER.
+KEPT = 24 * 3600
+# HOW LONG TO WAIT BEFORE TRYING WHATSAPP AGAIN AFTER EACH TIME IT WOULD NOT TAKE A NOTE; THE LAST ONE REPEATS.
+PAUSES = (5, 15, 60, 300)
+# A NOTE THAT GOES OUT LATER THAN THIS SAYS WHEN IT WAS MEANT FOR.
+LATE = 120
 
 
 def formatted(text):
@@ -118,6 +141,87 @@ def quoting(to):
 def plain(text):
     """The words without WhatsApp's or Markdown's marks, for a notification."""
     return re.sub(r"[*_~`#>]", "", formatted(text))
+
+
+def ring(cfg, text, link=""):
+    """Notifies their phone of something written in the group, since nothing from their own account rings it.
+    False when a phone has stopped taking notifications and was forgotten."""
+    from happy.integrations import push
+
+    before = len(push.phones(cfg))
+    if before:
+        kept = (cfg.get("whatsapp.own_chat_link") or "").partition("|")[2]
+        push.tell(cfg, (cfg.get("name") or "Happy").strip(), plain(text), link or kept)
+    return len(push.phones(cfg)) >= before
+
+
+def asked_from():
+    """Where the request under way was made: on their phone, or at the computer."""
+    return PHONE if (jobs.origin() or {}).get("how") == "whatsapp" else COMPUTER
+
+
+def phone_ready():
+    """Whether there is a chat on their phone to write in; read fresh, since the chat can be made while Happy runs."""
+    from happy.config import Config
+
+    cfg = Config()
+    return cfg.get("whatsapp.own_chat", True) is not False and bool(cfg.get("whatsapp.own_chat_id"))
+
+
+def chosen(where):
+    """(where to tell them, what is in the way): the place they named, else where they are asking from."""
+    place = where or asked_from()
+    if place == PHONE and not phone_ready():
+        return COMPUTER, "their chat with you on WhatsApp is not set up, so it cannot go to their phone"
+    return place, ""
+
+
+def said(place):
+    """Where a note will reach them, for a tool to state, so it is never left to be guessed."""
+    return "on their phone, in their WhatsApp chat with you" if place == PHONE else "out loud at this computer"
+
+
+def connect():
+    db = history.connect()
+    db.executescript(SCHEMA)
+    return db
+
+
+def leave(text, asked=None, keep=KEPT, now=None):
+    """Puts a note in the outbox for their phone, as a reply to the message it is about when there is one."""
+    now = now or time.time()
+    with history.lock, connect() as db:
+        return db.execute("INSERT INTO outbox (made, text, asked, until) VALUES (?, ?, ?, ?)",
+                          (now, text, json.dumps(asked) if asked else "", now + keep)).lastrowid
+
+
+def waiting(now=None):
+    """The notes to try now, oldest first; the ones nobody needs any more are dropped."""
+    now = now or time.time()
+    with history.lock, connect() as db:
+        db.execute("UPDATE outbox SET over = 1 WHERE over = 0 AND until < ?", (now,))
+        rows = db.execute("SELECT * FROM outbox WHERE over = 0 AND next <= ? ORDER BY id", (now,)).fetchall()
+    return [{**dict(row), "asked": json.loads(row["asked"]) if row["asked"] else None} for row in rows]
+
+
+def deliver(send, now=None):
+    """Gives each waiting note to send(text, asked); one it does not take stays for later."""
+    for note in waiting(now):
+        at = now or time.time()
+        text = note["text"]
+        if at - note["made"] > LATE:
+            from datetime import datetime
+
+            from happy import timing
+
+            text += f"\n\n(From {timing.spoken(datetime.fromtimestamp(note['made']))}; I couldn't reach WhatsApp until now.)"
+        if send(text, note["asked"]):
+            with history.lock, connect() as db:
+                db.execute("UPDATE outbox SET over = 1 WHERE id = ?", (note["id"],))
+            continue
+        pause = PAUSES[min(note["tries"], len(PAUSES) - 1)]
+        with history.lock, connect() as db:
+            db.execute("UPDATE outbox SET tries = tries + 1, next = ? WHERE id = ?", (at + pause, note["id"]))
 
 
 class Chat:
@@ -369,9 +473,7 @@ class Chat:
 
     def answer(self, text, to=None, failed=False):
         """Puts the answer under the question, in the same bubble, or replies to it when it cannot; clears the mark;
-        then notifies the person's phone, since nothing from their own account rings it."""
-        from happy.integrations import push
-
+        then notifies the person's phone."""
         if to and to.get("voice") and to.get("text") and not to.get("later"):
             # WHAT WAS HEARD COMES FIRST, SO A MISHEARD WORD IS PLAIN TO SEE.
             text = f"_Heard: \u201c{to['text']}\u201d_\n\n{text}"
@@ -379,12 +481,9 @@ class Chat:
             return False
         if to:
             self.mark(to, FAILED if failed else DONE)
-        # NAME READS THE SETTINGS FRESH, SO A PHONE PAIRED SINCE HAPPY STARTED IS NOTIFIED TOO.
-        name = self.name
-        before = len(push.phones(self.cfg))
-        if before:
-            push.tell(self.cfg, name, plain(text), self.link())
+        # THE SETTINGS ARE READ FRESH, SO A PHONE PAIRED SINCE HAPPY STARTED IS NOTIFIED TOO.
+        self.cfg = self.load()
+        if self.cfg.get("notify.phones") and not ring(self.cfg, text, self.link()):
             # A PHONE THAT TOOK HAPPY OFF ITS HOME SCREEN, OR CLEARED ITS BROWSER, IS FORGOTTEN; SAY SO WHERE IT WILL BE SEEN.
-            if len(push.phones(self.cfg)) < before:
-                self.send("Your phone stopped getting my notifications. Set it up again in my settings, under WhatsApp.")
+            self.send("Your phone stopped getting my notifications. Set it up again in my settings, under WhatsApp.")
         return True

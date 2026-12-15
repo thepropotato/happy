@@ -16,6 +16,7 @@ https://github.com/user-attachments/assets/1dd26595-ba60-4191-a712-92f5a7c52670
 - "Read my latest emails." (through whichever email MCP server you add) "Summarise this article." "What's on my screen?"
 - "Build me a snake game." Happy opens a coding agent in a Terminal window with the task typed in, so you watch it work.
 - "Remind me to call the dentist at four." "Remind me to drink water every hour." "Remind me again in ten minutes."
+- "Let me know if Jane messages me in the next hour." "Tell me when this page says it's back in stock."
 - "What's the weather?" "Will it rain this afternoon?" "How much battery is left?" "Turn the Wi-Fi off."
 - "Which petrol pump is closest?" "How far is the airport?" "Find that pancake recipe and send me the text."
 - "What does my resume say about my last job?" "Delete old notes." "Bring it back."
@@ -108,7 +109,8 @@ Everyday commands (brightness, volume, the keyboard light, play and pause, tabs,
 ## Remembering, reminders and routines
 
 - **Memory**: when you explain who you mean ("my brother is John Doe in my contacts"), Happy keeps it in `~/.happy/memory.md` without being asked, so tomorrow "my brother" is already known. "Remember …" and "forget …" work for anything else.
-- **Reminders** are worked out from your words in code ("at four" is the next four o'clock, "tomorrow at 4" is the afternoon) and said back in full so a wrong guess is heard. They repeat by the hour, the day, weekdays or named days. One missed while Happy was off is said when it starts again. Happy starts at login (a switch under Talking in the settings) so reminders survive a restart.
+- **Reminders** are worked out from your words in code ("at four" is the next four o'clock, "tomorrow at 4" is the afternoon) and said back in full so a wrong guess is heard. They repeat by the hour, the day, weekdays or named days. One missed while Happy was off is said when it starts again. Happy starts at login (a switch under Talking in the settings) so reminders survive a restart. A reminder comes to you where you asked for it: spoken at the computer, or in Happy's WhatsApp chat with a notification when you set it from your phone. Say "on WhatsApp" at the computer to get it on your phone. What can't be delivered is kept and tried again for a day.
+- **Reminders for when something happens** work like the timed ones: "tell me when Jane messages", "let me know if this page says it's back in stock", "when the price drops under 500", "once a PDF lands in Downloads", for the next time or every time, until a time you give. Happy looks in the background and a small model call weighs a change only when there is one. A web page is read without your sign-ins. Anything Happy can look up can be watched: a tool joins in with `watch=Watch(seconds)` where it's defined. MCP servers join through the tools they mark as read-only; claude.ai connectors can't be watched.
 - **Distances** come from Google Maps, measured from your computer's own position. They need Google Chrome installed.
 - **Routines** are a name for a few requests. Saying the name replays them as one request, and a reminder can run one at a set time.
 

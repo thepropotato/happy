@@ -125,6 +125,15 @@ class OpenAICompatible(Backend):
     async def reset(self):
         self.history = []
 
+    async def aside(self, instructions, text):
+        try:
+            done = await self.client.chat.completions.create(model=self.model, temperature=0, extra_body=self.extra(), messages=[
+                {"role": "system", "content": instructions}, {"role": "user", "content": text}])
+        except APIError as error:
+            log.warning("a question on the side went unanswered: %s", error)
+            return ""
+        return done.choices[0].message.content or ""
+
     def heard(self, request, reply):
         if time.time() - self.last > FORGET_AFTER:
             self.history = []

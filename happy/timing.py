@@ -189,7 +189,7 @@ def when(text, now=None):
         return rule[1], rule[0]
     if re.search(r"\bhalf an hour\b", text):
         return now + timedelta(minutes=30), None
-    match = (re.search(rf"\b(?:in|after) (?:another )?{COUNT} {UNIT}(?: and a half)?\b", text)
+    match = (re.search(rf"\b(?:in|after|within|(?:(?:in|for|within) )?(?:the )?next) (?:another )?{COUNT} {UNIT}(?: and a half)?\b", text)
              or re.search(rf"\b{COUNT} {UNIT} from now\b", text))
     if match:
         unit = match["unit"]

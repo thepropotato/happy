@@ -40,6 +40,19 @@ class Image:
 
 
 @dataclass
+class Watch:
+    """How a reminder watches a tool, for "tell me when": every so many seconds its answer is read again and compared."""
+
+    every: float
+    # (args) -> (name, args): WHAT IS WATCHED, NAMED FOR THE PERSON, AND ARGUMENTS THAT STILL MEAN IT TOMORROW. LookupError SAYS WHY NOT.
+    pin: Callable | None = None
+    # (event) -> (what is new, state to keep), OR None WHEN IT COULD NOT BE READ. WITHOUT IT THE TOOL'S ANSWER IS COMPARED WITH THE LAST.
+    news: Callable | None = None
+    # WHETHER WHAT IS NEW IS ONLY A DIFFERENCE IN TEXT, WHICH A MODEL WEIGHS BEFORE THE PERSON IS TOLD.
+    weighed: bool = True
+
+
+@dataclass
 class Tool:
     name: str
     fn: Callable
@@ -52,6 +65,7 @@ class Tool:
     check: Callable | None = None
     looks: bool = False
     wait: float = WAIT
+    watch: Watch | None = None
     params: dict = field(default_factory=dict)
 
     def ready(self):
@@ -189,16 +203,17 @@ def schema_of(fn):
     return {"type": "object", "properties": props, "required": required}
 
 
-def tool(say="", label="", local_only=False, needs=None, check=None, looks=False, wait=WAIT):
+def tool(say="", label="", local_only=False, needs=None, check=None, looks=False, wait=WAIT, watch=None):
     """Registers a function as a tool; its docstring is what the model reads. looks: it works the screen or another
-    app, so what pops up after it is checked and told. wait: how long it may take before Happy stops waiting for it."""
+    app, so what pops up after it is checked and told. wait: how long it may take before Happy stops waiting for it.
+    watch: how a reminder can watch it."""
 
     def wrap(fn):
-        doc = inspect.cleandoc(fn.__doc__ or fn.__name__)
+        doc = inspect.cleandoc(fn.__doc__ or fn.__name__) + (" A reminder can watch this." if watch else "")
         schema = schema_of(fn)
         REGISTRY[fn.__name__] = Tool(
             name=fn.__name__, fn=fn, description=doc, schema=schema, say=say, label=label,
-            local_only=local_only, needs=needs, check=check, looks=looks, wait=wait, params=schema["properties"],
+            local_only=local_only, needs=needs, check=check, looks=looks, wait=wait, watch=watch, params=schema["properties"],
         )
         return fn
 
@@ -371,6 +386,14 @@ async def look_after(before):
         return ""
     found = left
     return "\n\nOn screen now: " + "; ".join(popups.described(each) for each in found) + "."
+
+
+def changed(before, now):
+    """The lines that went and the lines that came between two readings of the same thing, or "" when it says the same."""
+    import difflib
+
+    old, new = ([" ".join(each.split()) for each in text.splitlines() if each.strip()] for text in (before, now))
+    return "\n".join(each for each in difflib.unified_diff(old, new, lineterm="", n=1) if not each.startswith(("---", "+++", "@@")))
 
 
 def available(local=True):

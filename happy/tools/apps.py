@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Annotated
 
 from happy.system import Failed, native
-from happy.tools import asked, named_file, tool
+from happy.tools import Watch, asked, named_file, tool
 
 ALIASES = {
     "vs code": "Visual Studio Code", "vscode": "Visual Studio Code", "code": "Visual Studio Code",
@@ -98,7 +98,7 @@ def quit_app(
     return f"Quit {target}."
 
 
-@tool(label="Checking which apps are open")
+@tool(label="Checking which apps are open", watch=Watch(30))
 def open_apps():
     """Which apps are open right now, and which one is in front."""
     running = native.running_apps()
@@ -202,7 +202,7 @@ def open_file(
     return f"Opened {path} in {where}.{others}"
 
 
-@tool(label="Looking for {what}")
+@tool(label="Looking for {what}", watch=Watch(60))
 def find_files(
     what: Annotated[str, "name or part of the name"],
     folder: Annotated[bool, "true to look only for folders"] = False,
@@ -268,7 +268,7 @@ def files_within(folder, limit=8):
     return count
 
 
-@tool(label="Looking in {folder}")
+@tool(label="Looking in {folder}", watch=Watch(30))
 def list_folder(folder: Annotated[str, "a folder by name, like downloads, desktop or 'happy project', or a path"]):
     """What is inside a folder: how many files and folders, what kinds, how big each one is and in all, and the newest ones. Use it for 'how many files', 'how big', 'what's in' and 'latest download'."""
     hits = locate(folder, folders=True)

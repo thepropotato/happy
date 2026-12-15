@@ -10,7 +10,7 @@ import time
 
 from happy import history, jobs, learned, reminders, routines, timing, tools, usage
 from happy.agent import Act, Acted, Problem, Text, choose, quick
-from happy.integrations import discovered, whatsapp
+from happy.integrations import discovered, own_chat, whatsapp
 from happy.integrations.mcp import hub
 from happy.speech.spoken_text import Sentences
 
@@ -22,6 +22,9 @@ CORRECTION_SECONDS = 8.0
 # THE CLOCK IS READ, NOT SLEPT ON: A TIMER SET FOR THREE HOURS DOES NOT SURVIVE THE LID GOING DOWN.
 TICK = 20
 CHAT_EVERY = 3
+EVENTS_EVERY = 1.5
+# A QUESTION ABOUT A PROMPT ON SCREEN IS NO USE ON THEIR PHONE ONCE THE PROMPT IS LONG GONE.
+PROMPT_KEPT = 10 * 60
 # HOW OFTEN THE DAY AND WHATSAPP ARE LOOKED AT FOR USAGE; AN OUTAGE THIS LONG IS WORTH A REPORT, THIS LONG ONE AT ONCE.
 WATCH_EVERY = 60
 DOWN_COUNTS = 2 * 60
@@ -53,6 +56,11 @@ BIDING = re.compile(r"\b(?:i['’]ll|i will|let me|i['’]m going to) (?:check|l
                     r"\bone (?:more check|moment|sec)\b|\bstill (?:thinking|working|writing|composing|researching|going|running|coming)\b", re.I)
 PICK_UP = re.compile(r"(?:ok(?:ay)?,? |yeah,? |so,? )?(?:go on|continue|carry on|keep going|go ahead|what were you saying|"
                      r"where were you|you were saying|finish (?:that|what you were saying))[.!?]*", re.I)
+
+
+async def no_model(instructions, text):
+    """Stands in for a model when none is chosen: nothing can be weighed, so it is looked at again later."""
+    return ""
 
 
 def brain(cfg):
@@ -96,8 +104,8 @@ class Happy:
         self.prompted = ""
         # THE PERSON'S OWN WORDS BEHIND A TURN THEY DID NOT START, LIKE A JOB'S NEWS; None WHEN THEY DID.
         self.words = None
-        # A PROMPT TOLD OF BETWEEN REQUESTS, SO THE MODEL KNOWS WHAT "ALLOW IT", SAID NEXT, IS ABOUT.
-        self.told_prompt = ("", 0.0)
+        # WHAT THEY WERE LAST TOLD BETWEEN REQUESTS, SO THE MODEL KNOWS WHAT "ALLOW IT" OR "TELL HER OKAY", SAID NEXT, IS ABOUT.
+        self.told_lately = ("", 0.0)
         self.narrated = set()
         self.brain = None
         self.extra_servers = {}
@@ -148,6 +156,7 @@ class Happy:
         self.face.state("idle")
         threading.Thread(target=self.keep_time, name="reminders", daemon=True).start()
         threading.Thread(target=self.keep_watch, name="jobs", daemon=True).start()
+        self.events = asyncio.create_task(self.keep_events())
         self.login_item()
         if hub.get("whatsapp") is not None and self.cfg.get("whatsapp.own_chat", True) is not False:
             threading.Thread(target=self.keep_chat, name="own chat", daemon=True).start()
@@ -427,6 +436,8 @@ class Happy:
                         continue
                     log.info("from the phone: %s", request["text"])
                     self.loop.call_soon_threadsafe(self.from_phone, request)
+                if whatsapp.listening():
+                    own_chat.deliver(self.chat.answer)
                 self.chat.confirm()
                 self.chat.pairs()
             except Exception as error:
@@ -575,15 +586,26 @@ class Happy:
         self.loop.call_soon_threadsafe(self.prompt_news, windows[-1], asking)
 
     def prompt_news(self, job, asking):
-        line = self.prompt_line(asking)
         log.info("a prompt while a job runs: %s", (asking.get("text") or "")[:200])
-        self.face.announce(line)
-        if job.origin.get("how") == "whatsapp" and self.chat:
-            to = {**job.origin["asked"], "later": True} if job.origin.get("asked") else None
-            threading.Thread(target=self.chat.answer, args=(line, to), name="prompt note", daemon=True).start()
+        self.tell(self.prompt_line(asking), own_chat.PHONE if job.origin.get("how") == "whatsapp" else own_chat.COMPUTER,
+                  asked=job.origin.get("asked"), keep=PROMPT_KEPT)
+
+    def tell(self, text, place, asked=None, keep=own_chat.KEPT, kind=""):
+        """Tells the person something they are not waiting for, where they asked to hear it: the one way anything but an
+        answer reaches them. A kind, like "reminder", is kept in the history and spoken to whoever is in the room."""
+        self.face.announce(text)
+        if place == own_chat.PHONE and own_chat.phone_ready():
+            # THEIR MESSAGE ALREADY HOLDS ITS ANSWER, SO THIS COMES AS A REPLY TO IT.
+            own_chat.leave(text, {**asked, "later": True} if asked else None, keep)
+        elif kind and self.speaker:
+            # SPOKEN EVEN WHILE A PHONE REQUEST IS QUIETLY RUNNING: IT IS FOR WHOEVER IS IN THE ROOM.
+            self.speaker.blip()
+            self.speaker.say(text)
         else:
-            self.say(line)
-        self.told_prompt = (line, time.monotonic())
+            self.say(text)
+        if kind:
+            history.finish(history.begin("", kind, kind), text, [], 0.0)
+        self.told_lately = (text, time.monotonic())
 
     def job_news(self, job, what, text):
         """A job finished, failed, stopped to ask or was closed: the model is told, and tells the person where they asked from."""
@@ -635,34 +657,60 @@ class Happy:
             time.sleep(TICK)
 
     def remind(self, fired):
-        missed = [r for r in fired if r["missed"]]
-        now = [r for r in fired if not r["missed"]]
-        lines = [f"Reminder: {r['what']}." for r in now if not r["routine"]]
-        if missed:
-            said = "; ".join(f"{r['what']} at {timing.spoken(r['at'])}" for r in missed)
-            lines.append(f"While I was off, you had {'a reminder' if len(missed) == 1 else f'{len(missed)} reminders'}: {said}.")
-        if lines:
-            text = " ".join(lines)
-            log.info("reminder: %s", text)
-            self.face.announce(text)
-            if self.speaker:
-                # SPOKEN EVEN WHILE A PHONE REQUEST IS QUIETLY RUNNING: THE REMINDER IS FOR WHOEVER IS IN THE ROOM.
-                self.speaker.blip()
-                self.speaker.say(text)
-            history.finish(history.begin("", "reminder", "reminder"), text, [], 0.0)
-        for row in now:
-            if row["routine"]:
-                self.run_routine(row["routine"])
+        for place in (own_chat.PHONE, own_chat.COMPUTER):
+            here = [r for r in fired if r["place"] == place]
+            missed = [r for r in here if r["missed"]]
+            lines = [f"Reminder: {r['what'].rstrip('.')}." for r in here if not r["missed"] and not r["routine"]]
+            if missed:
+                said = "; ".join(f"{r['what']} at {timing.spoken(r['at'])}" for r in missed)
+                lines.append(f"While I was off, you had {'a reminder' if len(missed) == 1 else f'{len(missed)} reminders'}: {said}.")
+            if lines:
+                log.info("reminder, %s: %s", place, " ".join(lines))
+                self.tell(" ".join(lines), place, kind="reminder")
+        for row in fired:
+            if row["routine"] and not row["missed"]:
+                self.run_routine(row["routine"], row["place"])
 
-    def run_routine(self, name):
+    async def keep_events(self):
+        """Looks at what reminders are waiting to happen, each as often as its own kind needs and none holding up another."""
+        looking = {}
+        while True:
+            await asyncio.sleep(EVENTS_EVERY)
+            try:
+                for row in await asyncio.to_thread(reminders.awaiting):
+                    if row["id"] not in looking:
+                        task = looking[row["id"]] = asyncio.create_task(self.look_out(row))
+                        task.add_done_callback(lambda done, number=row["id"]: looking.pop(number, None))
+            except Exception:
+                log.exception("the reminders waiting on something could not be read")
+
+    async def look_out(self, row):
+        try:
+            text = await reminders.look(row, self.backend.aside if self.backend else no_model)
+        except Exception:
+            log.exception("could not look at what a reminder waits for")
+            return
+        if text:
+            log.info("a reminder was set off by %s", row["event"]["on"])
+            self.tell(text, row["place"], kind="reminder")
+            if row["routine"] and reminders.get(row["id"])["fired"] != row["fired"]:
+                self.run_routine(row["routine"], row["place"])
+
+    def run_routine(self, name, place=own_chat.COMPUTER):
         """Runs a routine a reminder set off, waiting for whatever Happy is in the middle of to finish first."""
         routine = routines.named(name)
         if not routine:
             return
         if self.busy():
-            self.loop.call_later(5, self.run_routine, name)
+            self.loop.call_later(5, self.run_routine, name, place)
             return
-        self.begin(routines.request(routine), "routine", shown=f"Running your {routine['name']} routine")
+        shown = f"Running your {routine['name']} routine"
+        if place == own_chat.PHONE and self.chat:
+            # ITS STEPS ARE THEIR OWN WORDS, SAID EARLIER; THE ANSWER IS WRITTEN IN THE CHAT, AS A MESSAGE OF ITS OWN.
+            self.asked = None
+            self.begin(routines.request(routine) + PHONE, "whatsapp", shown=shown, as_is=True, words="\n".join(routine["steps"]))
+            return
+        self.begin(routines.request(routine), "routine", shown=shown)
 
     def barged(self):
         """The person started talking over Happy: he pauses, and what they said decides what happens next."""
@@ -1018,9 +1066,9 @@ class Happy:
                 self.say(self.reply)
             else:
                 note = ("" if how == "whatsapp" else self.leftover_note()) + quick_failed
-                line, at = self.told_prompt
+                line, at = self.told_lately
                 if line and words is None:
-                    self.told_prompt = ("", 0.0)
+                    self.told_lately = ("", 0.0)
                     if time.monotonic() - at < CARRY_ON_WITHIN:
                         note += f"\n\n(Just before this you told them: \"{line}\")"
                 if plan and not await self.replay(plan, bare, started):
@@ -1302,11 +1350,7 @@ class Happy:
             return
         self.narrated.add(key)
         log.info("waiting on a prompt: %s", asking.get("text", "")[:200])
-        self.face.announce(line)
-        if self.quiet and self.chat:
-            threading.Thread(target=self.chat.answer, args=(line,), name="prompt note", daemon=True).start()
-        else:
-            self.say(line)
+        self.tell(line, own_chat.PHONE if self.quiet else own_chat.COMPUTER, keep=PROMPT_KEPT)
 
     def held(self, name, described, job):
         """A step was left waiting on a macOS prompt: once it finishes, the request it belonged to carries on."""

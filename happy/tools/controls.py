@@ -9,7 +9,7 @@ from typing import Annotated, Callable, Literal
 
 from happy.config import Config, SPEECH_SPEEDS, speech_speed
 from happy.system import Failed, native
-from happy.tools import tool
+from happy.tools import Watch, tool
 
 Level = Annotated[int, "set it to exactly this, 0 to 100"]
 Change = Annotated[Literal["up", "down"], "turn it up or down instead of setting a level"]
@@ -167,7 +167,7 @@ def computer(action: Literal["lock", "sleep_display", "dark_mode", "light_mode"]
     return "Dark mode on." if dark == "true" else "Light mode on."
 
 
-@tool(label="Checking the battery")
+@tool(label="Checking the battery", watch=Watch(60))
 def battery():
     """How much battery is left, whether it is charging, and how long it will last."""
     found = native.battery()

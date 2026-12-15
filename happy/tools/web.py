@@ -14,7 +14,7 @@ from typing import Annotated
 import httpx
 
 from happy import paths
-from happy.tools import tool
+from happy.tools import Watch, changed, tool
 from happy.tools.browser import text_of
 
 # EACH ENGINE MISSES SOME QUERIES AND DDGS'S "AUTO" ASKS A RANDOM FEW, SO THEY ARE ASKED ONE AT A TIME UNTIL ONE ANSWERS.
@@ -27,6 +27,8 @@ CHROMES = {
 AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
 one_chrome = threading.Lock()
 LONGEST = 6000
+# HOW MUCH OF A WATCHED PAGE IS COMPARED, AS FAR DOWN AS A LONG LISTING GOES.
+WATCHED = 40000
 # THE MOST THAT IS COPIED OUT OF A PAGE FOR THEM: PLENTY FOR A RECIPE OR A SONG, NOT A BOOK.
 COPIED = 12000
 # GOOGLE'S OWN LINK TO A RESULT, WHICH SHOWS A CHECK BEFORE THE PAGE.
@@ -354,7 +356,25 @@ def read(result):
     return result
 
 
-@tool(say="Reading that page.", label="Reading result {number}")
+def pinned(args):
+    """The page a reminder is to watch, by its own address, since a result's number means nothing later."""
+    try:
+        page = opened(args["number"]) if args.get("number") else read({"href": args.get("address") or ""})
+    except Unread as problem:
+        raise LookupError(str(problem)) from None
+    return page["title"] or page["page"], {"address": page["page"]}
+
+
+def page_news(event):
+    try:
+        page = read({"href": event["args"]["address"]})
+    except Unread:
+        return None
+    now = (f"Price: {page['price']}\n" if page["price"] else "") + page["text"][:WATCHED]
+    return changed(event["state"], now) if event["state"] else "", now
+
+
+@tool(say="Reading that page.", label="Reading result {number}", watch=Watch(300, pin=pinned, news=page_news))
 def read_result(
     number: Annotated[int, "the result's number from web_search; 0 when giving an address"] = 0,
     address: Annotated[str, "or the page's full address, when they gave it or a tool showed it"] = "",

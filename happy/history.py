@@ -39,9 +39,14 @@ def connect():
     db = sqlite3.connect(FILE, timeout=5)
     db.row_factory = sqlite3.Row
     db.executescript(SCHEMA)
-    if "unsaid" not in {row["name"] for row in db.execute("PRAGMA table_info(turns)")}:
-        db.execute("ALTER TABLE turns ADD COLUMN unsaid TEXT NOT NULL DEFAULT ''")
+    column(db, "turns", "unsaid", "TEXT NOT NULL DEFAULT ''")
     return db
+
+
+def column(db, table, name, kind):
+    """Adds a column to a table made by an older Happy, which did not have it."""
+    if name not in {row["name"] for row in db.execute(f"PRAGMA table_info({table})")}:
+        db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
 
 
 def begin(request, how, model=""):

@@ -251,6 +251,15 @@ def unlink():
         return False
 
 
+def received(since):
+    """What other people wrote in any chat since a moment, or None when the bridge cannot say."""
+    try:
+        found = httpx.get(f"{BASE}/received", params={"since": since}, headers=headers(), timeout=10).raise_for_status().json()
+    except (httpx.HTTPError, ValueError):
+        return None
+    return found if isinstance(found, list) else None
+
+
 def own_chat():
     """The id of Happy's own WhatsApp group, where the person writes from their phone; None until it is made."""
     from happy.config import Config

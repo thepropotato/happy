@@ -2590,8 +2590,9 @@ def recipients_of(username):
     return jsonify(clean(recipients.matching(s, request.args.get("q", "").strip(), chat_jid_of, resolve_recipient)))
 
 
-def everything_said(s):
-    """Every stored message that says something, with its chat, newest first; status updates and channels left out."""
+def everything_said(s, since=0):
+    """Every stored message that says something, with its chat, newest first; status updates and channels left out.
+    Given since, only what was written from that moment on."""
     names = s.build_jid_to_name()
     groups = {g["id"] for g in s.groups}
     out = []
@@ -2600,7 +2601,7 @@ def everything_said(s):
             continue
         for store in (s.messages.get(jid, []), s.media.get(jid, [])):
             for m in store:
-                if m.get("type") != "reaction" and said_something(m):
+                if (m.get("timestamp") or 0) >= since and m.get("type") != "reaction" and said_something(m):
                     out.append({**m, "chatName": names.get(jid, jid.split("@")[0]), "chatJid": jid,
                                 "isGroup": jid in groups or jid.endswith("@g.us")})
     out.sort(key=lambda m: m.get("timestamp") or 0, reverse=True)
@@ -2615,6 +2616,16 @@ def latest(username):
     people_only = request.args.get("people") == "1"
     with s.lock:
         found = [m for m in everything_said(s) if not m.get("fromMe") and not (people_only and m["isGroup"])][:limit]
+    return jsonify(clean(found))
+
+
+@app.get("/<username>/received")
+def received(username):
+    """Everything other people wrote from a moment on, in every chat, for telling the person about it as it comes."""
+    s = get_session(username)
+    since = float(request.args.get("since", time.time()))
+    with s.lock:
+        found = [m for m in everything_said(s, since) if not m.get("fromMe")]
     return jsonify(clean(found))
 
 
