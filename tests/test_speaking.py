@@ -149,7 +149,7 @@ def test_the_wake_chime_is_not_happy_talking(spoken):
 
 
 class SlowCard(FakeCard):
-    """A sound card that takes a moment to start, as Windows' did when the speaker had gone quiet."""
+    """A sound card that takes a moment to start."""
 
     def start(self):
         self.running = True
@@ -157,7 +157,7 @@ class SlowCard(FakeCard):
 
 
 def test_a_chime_played_late_is_still_not_happy_talking(monkeypatch):
-    # ON WINDOWS THE CHIME CAME OUT LATE AND COUNTED AS TALKING, WHICH DEAFENED THE MICROPHONE MID-REQUEST.
+    # A CHIME PLAYED LATE IS STILL NOT TALKING, SO THE MICROPHONE STAYS OPEN.
     monkeypatch.setattr(voice.sd, "OutputStream", SlowCard)
     talking = []
     speaker = voice.Speaker("alba", on_speaking=talking.append)
@@ -170,7 +170,7 @@ def test_a_chime_played_late_is_still_not_happy_talking(monkeypatch):
 
 
 class DeadCard(FakeCard):
-    """The first card opened goes silent at once, as a stream did when the sound devices were reloaded under it."""
+    """The first card opened goes silent at once, as a stream does when the sound devices are reloaded under it."""
 
     opened = 0
 

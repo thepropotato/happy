@@ -121,7 +121,7 @@ def test_setup_s_place_is_found_without_a_path(monkeypatch, tmp_path):
 
 
 def test_the_snapshot_text_sets_page_order_and_state(monkeypatch):
-    # AS REAL CHROME RETURNED IT ON 2026-11-15: REF NUMBERS ARE NOT PAGE ORDER.
+    # REF NUMBERS ARE NOT PAGE ORDER.
     snapshot = ('- heading "Happy test" [level=1, ref=e1]\n- textbox "Name" [ref=e4]: John Doe\n'
                 '- checkbox "Remember me" [checked=true, ref=e2]\n- button "Send" [disabled=true, ref=e3]')
     refs = {"e1": {"name": "Happy test", "role": "heading"}, "e2": {"name": "Remember me", "role": "checkbox"},

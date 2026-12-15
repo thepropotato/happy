@@ -126,8 +126,8 @@ CLAUDE_ALIASES = {"sonnet", "opus", "haiku", "fable", "opusplan", "default"}
 
 
 def claude_model(model):
-    """The model to hand Claude Code: the one set if Claude knows it, else sonnet. A model left over from Ollama, like
-    gpt-oss:20b, stayed in the config after switching to Claude, and Claude Code refused every request for it."""
+    """The model to hand Claude Code: the one set if Claude knows it, else sonnet: the config may still
+    name a model of another kind of brain, like gpt-oss:20b."""
     model = (model or "").strip()
     name = model.lower().split("[")[0]
     return model if name in CLAUDE_ALIASES or name.startswith("claude-") else "sonnet"

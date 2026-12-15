@@ -224,7 +224,7 @@ def sync():
         data = httpx.get(f"{BASE}/sync-status", headers=headers(), timeout=3).json()
     except (httpx.HTTPError, ValueError):
         return None
-    # A BRIDGE FROM BEFORE 1.3.4 HAS NO history_complete, AND ITS "DONE" CAME TOO SOON TO GO BY.
+    # A BRIDGE OLDER THAN 1.3.4 HAS NO history_complete, SO IT CANNOT SAY.
     if "history_complete" not in data:
         return None
     return {"complete": bool(data["history_complete"]), "percent": int(data.get("percent") or 0), "text": data.get("message") or ""}

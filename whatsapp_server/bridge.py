@@ -620,7 +620,7 @@ def format_message(session, message):
         body = ""
         msg_type = "viewonce"
         has_media = True
-    # THE THIRD SHAPE A VIEW-ONCE HAS BEEN SENT IN, WHICH NOTHING HERE READ BEFORE.
+    # THE THIRD SHAPE A VIEW-ONCE IS SENT IN.
     elif msg.HasField('viewOnceMessageV2Extension') and msg.viewOnceMessageV2Extension.HasField('message'):
         body = ""
         msg_type = "viewonce"
@@ -671,8 +671,7 @@ def format_message(session, message):
             body = edited.imageMessage.caption or ""
         msg_type = "chat"
 
-    # A MESSAGE THE CHAIN ABOVE HAD NO BRANCH FOR IS STORED EMPTY AND READS AS NOTHING
-    # HAPPENING.
+    # A MESSAGE THE CHAIN ABOVE HAS NO BRANCH FOR WOULD BE STORED EMPTY.
     if not body and not has_media and msg_type == "chat":
         carried = ", ".join(sorted(field.name for field, _ in msg.ListFields())) or "nothing"
 
@@ -1021,7 +1020,7 @@ def handle_message(session, message):
                 )
             elif entry.get("type") != "reaction":
                 session.chats[cidx]["unreadCount"] = session.chats[cidx].get("unreadCount", 0) + 1
-            # WHO SENT THE LAST ONE IS THE HALF OF "LAST MESSAGE" THAT WAS MISSING.
+            # WHO SENT THE LAST ONE IS HALF OF WHAT "LAST MESSAGE" MEANS.
             session.chats[cidx]["lastMessageFromMe"] = entry["fromMe"]
             session.chats[cidx]["lastMessageFrom"] = session.name if entry["fromMe"] else entry["from"]
 
@@ -1152,10 +1151,8 @@ def auto_download(session, message, entry):
 
 
 
-# WHAT WHATSAPP SENDS ITSELF RATHER THAN SENDING FOR SOMEBODY: KEY HANDOVER, A VOTE ON
-# SOMEONE ELSE'S POLL, A BARE CONTEXT HEADER. THESE WERE STORED AS EMPTY "chat" LINES AND
-# COUNTED AS MESSAGES, SO A GROUP READ BACK AS FORTY-TWO UNREAD WITH NOTHING IN ANY OF THEM
-# AND THE NEWEST ONE HAD TO BE DESCRIBED AS "an empty message". THEY ARE NOT MESSAGES.
+# WHAT WHATSAPP SENDS ITSELF RATHER THAN SENDING FOR SOMEBODY: KEY HANDOVER, A VOTE ON SOMEONE ELSE'S POLL, A BARE CONTEXT
+# HEADER. THEY ARE NOT MESSAGES, SO THEY ARE NEITHER STORED NOR COUNTED.
 UNSPOKEN = {"senderKeyDistributionMessage", "messageContextInfo",
             "protocolMessage", "keepInChatMessage"}
 
@@ -1172,9 +1169,8 @@ def said_something(entry):
     return entry.get("type") != "chat"
 
 
-# EVERY SHAPE A POLL HAS BEEN SENT IN. WHATSAPP MADE A NEW ONE EACH TIME IT CHANGED POLLS,
-# AND ONLY THE FIRST WAS EVER READ HERE, SO A POLL SENT BY A CURRENT PHONE WENT INTO THE
-# STORE AS A BLANK LINE AND CAME BACK OUT AS "an empty message".
+# EVERY SHAPE A POLL IS SENT IN: WHATSAPP ADDS ONE EACH TIME IT CHANGES POLLS, AND PHONES OF DIFFERENT AGES SEND DIFFERENT
+# ONES.
 POLLS = ("pollCreationMessage", "pollCreationMessageV2", "pollCreationMessageV3",
          "pollCreationMessageV4", "pollCreationMessageV5", "pollCreationMessageV6")
 
@@ -1200,9 +1196,7 @@ NAMED = {
 def otherwise(msg):
     """WHAT THIS MESSAGE SAYS WHEN THE MAIN CHAIN HAD NO BRANCH FOR IT, AND ITS KIND.
 
-    A POLL, AN EVENT, A VIDEO NOTE OR A PAYMENT IS A REAL THING SOMEBODY SENT. STORING ONE
-    AS AN EMPTY LINE IS WHAT MADE A GROUP READ BACK AS FORTY-TWO MESSAGES WITH NOTHING IN
-    ANY OF THEM."""
+    A POLL, AN EVENT, A VIDEO NOTE OR A PAYMENT IS A REAL THING SOMEBODY SENT, SO IT IS STORED AS WHAT IT IS."""
     for name in POLLS:
         if msg.HasField(name):
             asked = getattr(getattr(msg, name), "name", "") or ""
@@ -1451,8 +1445,7 @@ def handle_history_sync(session, evt):
                             if edited.conversation: body = edited.conversation
                             elif edited.HasField('extendedTextMessage') and edited.extendedTextMessage.text: body = edited.extendedTextMessage.text
                             elif edited.HasField('imageMessage'): body = edited.imageMessage.caption or ""
-                        # A VIEW-ONCE IN SYNCED HISTORY WAS READ BY NOTHING AT ALL AND WENT
-                        # IN AS A BLANK LINE, IN ALL THREE OF THE SHAPES IT IS SENT IN.
+                        # A VIEW-ONCE IN SYNCED HISTORY, IN ALL THREE OF THE SHAPES IT IS SENT IN.
                         elif any(actual_msg.HasField(each) and getattr(actual_msg, each).HasField('message')
                                  for each in ("viewOnceMessage", "viewOnceMessageV2",
                                               "viewOnceMessageV2Extension")):
@@ -1464,8 +1457,7 @@ def handle_history_sync(session, evt):
                     if actual_msg and not body and not has_media and msg_type == "chat":
                         carried = ", ".join(sorted(f.name for f, _ in actual_msg.ListFields())) or "nothing"
 
-                        # THE SAME READING OF A POLL, AN EVENT OR A PAYMENT. THE FORTY-TWO
-                        # UNREAD IN THE PG GROUP CAME DOWN THIS PATH, NOT THE LIVE ONE.
+                        # SYNCED HISTORY READS A POLL, AN EVENT OR A PAYMENT AS THE LIVE PATH DOES.
                         body, kind = otherwise(actual_msg)
 
                         if kind == "ptv":
@@ -1771,9 +1763,8 @@ def remembered(session):
 
     session.failed_downloads = set(state.get("failed_downloads") or [])
 
-    # THE PLUMBING THAT WAS STORED AS EMPTY LINES BEFORE IT WAS RECOGNISED IS STILL IN
-    # HERE, AND ONLY A RELINK WOULD BRING THE HISTORY DOWN AGAIN, SO IT IS SWEPT ON LOAD
-    # INSTEAD. A LINE WITH NO WORDS, NO MEDIA AND NOTHING TO SHOW FOR ITSELF IS ONE OF THEM.
+    # A STORE WRITTEN BY AN OLDER VERSION CAN HOLD LINES WITH NO WORDS, NO MEDIA AND NOTHING TO SHOW FOR THEMSELVES; THEY
+    # ARE SWEPT ON LOAD.
     swept = 0
 
     for store in (session.messages, session.media):
@@ -1813,8 +1804,8 @@ def restart():
     """Replaces this process with a fresh bridge, started the way this one was."""
     # RUN AS "python -m whatsapp_server.bridge", argv[0] IS THE FILE, AND RUNNING THAT AS A SCRIPT LOSES THE PACKAGE.
     again = ["-m", __spec__.name] if __spec__ else [sys.argv[0]]
-    # WERKZEUG MARKS ITS LISTENING SOCKET INHERITABLE. KEPT ACROSS THE EXEC, THE NEW BRIDGE'S PROBE REACHED ITS OWN PORT,
-    # TOOK IT FOR ANOTHER BRIDGE AND QUIT, AND WHATSAPP STAYED OFF UNTIL HAPPY WAS STARTED AGAIN.
+    # WERKZEUG MARKS ITS LISTENING SOCKET INHERITABLE. IT IS CLOSED BEFORE THE EXEC, OR THE NEW BRIDGE WOULD FIND ITS OWN
+    # PORT TAKEN AND QUIT.
     listening = os.environ.pop("WERKZEUG_SERVER_FD", "")
     if listening.isdigit():
         try:
@@ -1903,8 +1894,8 @@ def begin_session(session):
             logger.warning(f"[start_session] user={user} client.connect() failed: {type(e).__name__}: {e}")
             session.connected = False
             session.problem = trouble(e)
-            # THE STORE'S FILES WENT FROM UNDER THE GO SIDE: ONLY A FRESH PROCESS OPENS IT AGAIN. LEFT AS IT WAS, WHATSAPP
-            # STAYED OFF FOR A DAY. A FIRST CLIENT FAILING THIS WAY IS ANOTHER FAULT, AND STARTING AGAIN WOULD ONLY LOOP.
+            # THE STORE'S FILES WENT FROM UNDER THE GO SIDE: ONLY A FRESH PROCESS OPENS IT AGAIN. A FIRST CLIENT FAILING
+            # THIS WAY IS ANOTHER FAULT, AND STARTING AGAIN WOULD ONLY LOOP.
             if again and "disk i/o error" in str(e).lower():
                 logger.warning(f"[start_session] user={user} cannot open its store again in this process; restarting the bridge")
                 try:
@@ -1954,8 +1945,7 @@ def chat_jid_of(session, jid):
     """WHERE A CONTACT'S CONVERSATION IS ACTUALLY KEPT.
 
     A CONTACT SAVED UNDER A @lid HOLDS NOTHING: THE CHAT SITS UNDER THE PHONE NUMBER,
-    AND lid_to_pn IS ALREADY THE ANSWER. A NAME RESOLVED TO AN EMPTY @lid AND A ZIP THAT
-    CONTACT HAD SENT CAME BACK AS NO SUCH FILE, WHILE IT SAT IN THE PHONE CHAT ALL ALONG.
+    AND lid_to_pn SAYS WHICH.
     """
     if "@lid" not in (jid or ""):
         return jid
@@ -1989,8 +1979,7 @@ def resolve_recipient(session, input_str):
         raise ValueError("Recipient is required")
     if "@" in input_str:
         return input_str
-    # "ME" IS THE USER'S OWN "MESSAGE YOURSELF" CHAT. LEFT TO THE NAME SEARCH BELOW IT MATCHED
-    # THE FIRST CONTACT WHOSE NAME HOLDS THE LETTERS "me" ("Ass Umer") AND SENT THERE INSTEAD.
+    # "ME" IS THE USER'S OWN "MESSAGE YOURSELF" CHAT, NEVER A CONTACT WHOSE NAME HOLDS THOSE LETTERS.
     if input_str.strip().lower() in SELF_WORDS:
         if not session.phone:
             raise ValueError("Your own number is not known yet, so there is no chat to send yourself.")
@@ -1999,10 +1988,7 @@ def resolve_recipient(session, input_str):
         return resolve_jid(session, input_str)
     q = input_str.strip().lower()
 
-    # TWO PEOPLE SAVED UNDER ONE NAME IS ORDINARY, AND THE FIRST IN THE LIST IS NOT THE
-    # ONE MEANT: "John" MATCHED A NUMBER WITH NO CHAT AT ALL WHILE THE John WHO HAD JUST
-    # SENT SOMETHING SAT SECOND, SO A REAL UNREAD MESSAGE CAME BACK AS NONE AND WAS
-    # RETRACTED TO HIM AS A MISTAKE. THE ONE HE HAS ACTUALLY TALKED TO IS THE ONE HE MEANS.
+    # TWO PEOPLE SAVED UNDER ONE NAME IS ORDINARY, AND THE ONE THERE IS A CONVERSATION WITH IS THE ONE MEANT.
     exact = [c for c in session.contacts if c.get("name", "").lower() == q]
     loose = [c for c in session.contacts if q in c.get("name", "").lower()]
 
@@ -2167,8 +2153,7 @@ def sync_status(username):
     live = {"connected": s.connected, "authenticated": s.authenticated}
     counts = {"contacts": contacts_count, "chats": chats_count, "groups": groups_count, "messages": messages_count}
     if not s.authenticated and s.sync_status.get("phase") == "idle":
-        # NOT CONNECTED YET, AS FOR A FEW SECONDS AFTER EVERY START: THE HISTORY ON DISK IS AS COMPLETE AS IT WAS. CALLED
-        # INCOMPLETE HERE, A READ DURING A RECONNECT WAS TOLD THE PHONE WAS STILL SENDING IT, 0% DONE.
+        # NOT CONNECTED YET, AS FOR A FEW SECONDS AFTER EVERY START: THE HISTORY ON DISK IS AS COMPLETE AS IT WAS BEFORE.
         return jsonify({"syncing": False, "ready": False, "history_complete": complete, "phase": "idle", "percent": percent, "message": None, **counts, **live})
     if not ready and complete:
         # A RECONNECT: THE HISTORY CAME LONG AGO, AND ONLY WHAT WAS SENT WHILE AWAY IS STILL ON ITS WAY.
@@ -2229,8 +2214,7 @@ def talking(session):
     try:
         return bool(client.is_connected)
     except Exception as e:
-        # A CLIENT THAT CANNOT BE ASKED IS LEFT TO THE CLOCK IN stale(), AND SAYS
-        # SO, BECAUSE FALLING BACK QUIETLY IS HOW THIS WENT UNNOTICED BEFORE.
+        # A CLIENT THAT CANNOT BE ASKED IS LEFT TO THE CLOCK IN stale(), AND THE LOG SAYS SO.
         logger.warning(f"[qr] user={session.username} socket could not be asked: {e}")
 
         return True
@@ -2279,8 +2263,8 @@ def renew(session):
 
 def scannable():
     """THE RUN KEPT ALIVE WHILE SOMEBODY IS WATCHING, WHATEVER THEIR TAB IS DOING."""
-    # A BACKGROUNDED TAB HAS ITS META REFRESH THROTTLED TO A MINUTE OR MORE, AND
-    # RENEWING ONLY WHEN THE PAGE ASKED LEFT A DEAD CODE UP FOR ALL OF IT.
+    # A BACKGROUNDED TAB HAS ITS META REFRESH THROTTLED TO A MINUTE OR MORE, SO THE CODE IS RENEWED FROM HERE AND NOT ONLY
+    # WHEN THE PAGE ASKS.
     while True:
         time.sleep(QR_EVERY)
 
@@ -2463,8 +2447,7 @@ def chats(username):
         if not chat.get("unreadCount", 0):
             upto = max(upto, chat.get("timestamp", 0), newest_of(stored))
 
-        # A VOTE ON A POLL IS NOT SOMETHING TO READ. FIFTY-ONE OF THEM IN ONE GROUP IS
-        # WHERE THIS COUNT WENT WRONG IN THE FIRST PLACE.
+        # A VOTE ON A POLL IS NOT SOMETHING TO READ.
         after = [
             m
             for m in held
@@ -2526,10 +2509,7 @@ def with_media(s, entry):
     if not entry.get("hasMedia"):
         return entry
 
-    # A STICKER OR A VOICE NOTE CARRIES NO WORDS, SO ITS body IS "" AND A READER TAKES THAT
-    # FOR AN EMPTY MESSAGE: THE CHAT LIST SAID "[sticker]" FROM John AND get_messages SAID
-    # NOTHING, SO A REAL STICKER WAS RETRACTED AS A MISTAKE. WHAT THE LIST SAYS IS WHAT THE
-    # MESSAGE SAYS.
+    # A STICKER OR A VOICE NOTE CARRIES NO WORDS, SO ITS body SAYS WHAT IT IS, AS THE CHAT LIST DOES.
     if not entry.get("body"):
         entry = {**entry, "body": SHOWN.get(entry.get("mediaType") or entry.get("type"), "")}
 
@@ -2572,11 +2552,7 @@ def messages(username, jid):
     if received_only:
         msgs = [m for m in msgs if not m.get("fromMe")]
 
-    # THE RIGHT SLICE WAS ALWAYS TAKEN AND THEN HANDED BACK OLDEST FIRST, SO "newest" MEANT
-    # THE NEWEST 200 IN ASCENDING ORDER — THE NEWEST MESSAGE LAST. ANYTHING READING FROM THE
-    # TOP, OR ANY CUT THAT FALLS BEFORE THE END, THEREFORE SEES THE OLDEST OF THEM: A ZIP
-    # SENT YESTERDAY SAT PAST THE CUT WHILE THREE OLDER ONES SHOWED, AND THE WRONG FILE WAS
-    # DOWNLOADED AND UNPACKED. THE TOOL SAYS "newest messages first", SO IT MUST BE.
+    # THE NEWEST ONES, NEWEST FIRST, AS THE TOOL SAYS: A READER STARTS FROM THE TOP, AND A CUT DROPS THE END.
     if order == "oldest":
         sliced = msgs[:limit]
     else:
@@ -2657,7 +2633,7 @@ def stats(username):
         busy, busy_today = {}, {}
         for m in week:
             busy.setdefault(m["chatJid"], {"name": m["chatName"], "isGroup": m["isGroup"], "messages": 0})["messages"] += 1
-        # WITH ONLY A TOTAL FOR TODAY, "ANY GROUP TODAY?" WAS ANSWERED NO WHILE A GROUP HAD SIXTY MESSAGES.
+        # TODAY'S BUSIEST CHATS BY NAME, SINCE A TOTAL ALONE DOES NOT SAY WHICH.
         for m in today:
             busy_today.setdefault(m["chatJid"], {"name": m["chatName"], "isGroup": m["isGroup"], "messages": 0})["messages"] += 1
         newest = {}
@@ -3280,18 +3256,14 @@ def query_messages(username):
     date_q = (request.args.get("date") or "").strip().lower()  # "today", "yesterday" OR "YYYY-MM-DD".
     order = (request.args.get("order") or "newest").strip().lower()
 
-    # A FILE SOMEBODY SENT IS A NEEDLE IN THE CHAT: THE ZIP THAT STARTED THIS SAT 1980
-    # MESSAGES DEEP, SO ASKING FOR THE WHOLE CHAT AND READING DOWN IS NOT A WAY TO FIND IT.
+    # A FILE SOMEBODY SENT CAN SIT THOUSANDS OF MESSAGES DEEP, SO IT IS FILTERED FOR HERE RATHER THAN READ DOWN TO.
     kinds = {each.strip().lower() for each in (request.args.get("kind") or "").split(",") if each.strip()}
     if "file" in kinds:
         kinds.discard("file")
         kinds.add("document")
     name_q = (request.args.get("filename") or "").strip().lower()
 
-    # "yesterday" MEANS YESTERDAY WHERE HE IS, NOT IN UTC. THE DAY USED TO BE CUT IN UTC,
-    # WHICH PUT EVERY MESSAGE SENT BEFORE 5.30am IST ON THE DAY BEFORE — 11.9% OF THIS
-    # ACCOUNT'S 15,521 MESSAGES FILED UNDER THE WRONG DAY, AND A "yesterday" THAT MISSES IS
-    # WORSE THAN NO FILTER, BECAUSE NOTHING COMING BACK READS AS NOTHING BEING THERE.
+    # "yesterday" MEANS YESTERDAY WHERE THEY ARE, NOT IN UTC.
     here = datetime.now().astimezone().tzinfo
 
     def midnight(day):
@@ -3312,8 +3284,8 @@ def query_messages(username):
         except ValueError:
             return None
 
-    # A RANGE, BECAUSE ONE DAY IS NOT HOW PEOPLE REMEMBER WHEN SOMETHING CAME: "last week",
-    # "some time in August", "before I left". date= STILL MEANS THE SINGLE DAY IT ALWAYS DID.
+    # A RANGE, BECAUSE ONE DAY IS NOT HOW PEOPLE REMEMBER WHEN SOMETHING CAME: "last week", "some time in August", "before I
+    # left". date= MEANS A SINGLE DAY.
     since_q = (request.args.get("since") or "").strip().lower()
     until_q = (request.args.get("until") or "").strip().lower()
 
@@ -3377,10 +3349,8 @@ def query_messages(username):
             match = next((jid for jid, name in all_chats.items() if name_match(chat_q, name)), None)
         if match:
             target_name = all_chats[match]
-            # THE NAME MATCHED A CONTACT SAVED UNDER A @lid, WHICH HOLDS NOTHING: THE CHAT
-            # IS UNDER THE PHONE NUMBER. MATCHING AND THEN FINDING AN EMPTY ROOM IS WHY
-            # A NAME CAME BACK AS "no matching messages" WITH ITS WHOLE HISTORY IN IT.
-            # READ OFF THE SNAPSHOTS, NOT THE LIVE STORE: A HISTORY SYNC IS WRITING TO IT.
+            # A CONTACT SAVED UNDER A @lid HOLDS NOTHING: THE CHAT IS UNDER THE PHONE NUMBER. READ OFF THE SNAPSHOTS, NOT
+            # THE LIVE STORE, WHICH A HISTORY SYNC MAY BE WRITING TO.
             target_jid = match
             if "@lid" in match and not (messages_snap.get(match) or media_snap.get(match)):
                 target_jid = s.lid_to_pn.get(match) or match
@@ -3474,7 +3444,7 @@ def query_messages(username):
                 return False
             stored_name = (m.get("from") or "")
             from_jid_phone = (m.get("fromJid") or "").split("@")[0]
-            # A STORED pushName IS OFTEN THE SHORT ONE: "Rasool", NOT "Rasool Khan".
+            # A STORED pushName IS OFTEN THE SHORT ONE: "Jane", NOT "Jane Doe".
             resolved_name = phone_to_name.get(from_jid_phone, stored_name)
             if (not name_match(sender_q, stored_name)
                     and not name_match(sender_q, resolved_name)
@@ -3531,8 +3501,7 @@ def query_messages(username):
                     continue
                 if not m.get("fromMe") and from_me_arg == "true":
                     continue
-                # THE SENDER IS SETTLED BY THE CHAT HERE, BUT kind, filename AND date STILL
-                # HAVE TO HOLD: THIS BRANCH USED TO SKIP THEM AND HAND BACK THE WHOLE CHAT.
+                # THE SENDER IS SETTLED BY THE CHAT HERE; kind, filename AND date STILL HAVE TO HOLD.
                 if kinds and (m.get("mediaType") or "") not in kinds:
                     continue
                 if name_q and name_q not in (m.get("filename") or "").lower():

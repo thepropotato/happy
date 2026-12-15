@@ -177,7 +177,7 @@ def write_file(
     return f"Rewrote {path} and opened it. The old version is in the Trash."
 
 
-# A PICTURE LEFT BESIDE AN HTML FILE STAYS BEHIND WHEN THE FILE IS SENT, SO THE PHONE SHOWED THE PAGE WITHOUT IT.
+# A PICTURE BESIDE AN HTML FILE STAYS BEHIND WHEN THE FILE IS SENT, SO EACH ONE IS PUT INSIDE IT.
 LOCAL = re.compile(r"""(\bsrc\s*=\s*|url\(\s*)(["']?)(?!data:|https?:|//|#)([^"')>]+?)\2(?=[\s)>/])""", re.I)
 MOST_INSIDE = 12 * 1024 * 1024
 

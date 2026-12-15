@@ -337,7 +337,7 @@ def typed_address(args):
     if not blank and all(w in whole or not re.search(r"\d", w) and (w in their or w.rstrip("s") in their) for w in words):
         return None
     site = parts.netloc.removeprefix("www.").split(".")[0]
-    # A VIDEO ID WRITTEN FROM MEMORY OPENED "THIS VIDEO ISN'T AVAILABLE ANYMORE"; ONLY A SEARCH CAN HAND OVER A REAL ONE.
+    # A VIDEO ID CANNOT BE KNOWN FROM MEMORY; ONLY A SEARCH CAN HAND OVER A REAL ONE.
     return (f"Error: nothing opened: nobody gave you {parts.netloc}{parts.path}{'?' + parts.query if parts.query else ''}, "
             f"so that address is made up and would show a missing page. Find the real one: call web_search with "
             f"query set to what they asked for followed by \"{site}\", then open_link with the result's number.")
@@ -368,14 +368,14 @@ def open_link(where: Annotated[str, "a search result's number, a search result's
             return f"There is no search result {number} to open."
         where = web.address_of(web.results[number - 1])
         if not where.startswith(("https://", "http://")):
-            # A RESULT WITHOUT A REAL ADDRESS OPENED AS A GOOGLE SEARCH FOR ITS OWN LINK, IN FRONT OF THEM.
+            # A RESULT WITHOUT A REAL ADDRESS IS NOT OPENED: THE BROWSER WOULD SEARCH FOR ITS WORDS INSTEAD.
             return f"Nothing opened: result {number} has no address to open. Open another result."
     elif REFERENCE.fullmatch(wanted):
         if not web.last_read:
             return f"Nothing opened: '{where}' names no page. Give the site, or the number of a search result."
         where = web.last_read
     elif " " in wanted and "://" not in wanted and (titled := web.listed(where)):
-        # IT NAMED THE HINDI TRAILER BY ITS LISTED TITLE, WHICH OPENED A GOOGLE SEARCH FOR THOSE WORDS INSTEAD OF THE VIDEO.
+        # A RESULT CAN BE NAMED BY ITS LISTED TITLE AS WELL AS BY ITS NUMBER.
         where = web.address_of(titled)
     url = as_url(where)
     # ASKED FOR "THE HINDI ONE", IT REOPENED THE KANNADA TRAILER IT HAD JUST READ, WITH THE HINDI ONE LISTED RIGHT BELOW IT.

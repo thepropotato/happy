@@ -36,7 +36,7 @@ def test_results_listed_under_one_title_are_named_by_their_pages(monkeypatch):
 def test_a_video_google_retitled_is_named_by_its_page(monkeypatch):
     from curl_cffi import requests
 
-    # GOOGLE LISTED THE TELUGU AND TAMIL VIDEOS UNDER ONE CAST LINE; ONLY THEIR PAGES SAID WHICH WAS WHICH.
+    # TWO VIDEOS LISTED UNDER ONE TITLE; ONLY THEIR PAGES SAY WHICH IS WHICH.
     telugu, tamil = "https://www.google.com/goto?url=CAESYw", "https://www.google.com/goto?url=CAESYx"
     videos = {telugu: "https://www.youtube.com/watch?v=Vr1Ah8Kx2Qw", tamil: "https://www.youtube.com/watch?v=Tm7Bc3Ly4Rx"}
     titles = {videos[telugu]: "Veera Veera Lyrical (Telugu) | OM | Dhanush | Mammootty | Sai Pallavi", videos[tamil]: "Veera Veera Lyrical (Tamil) | OM | Dhanush | Mammootty | Sai Pallavi"}
@@ -47,14 +47,14 @@ def test_a_video_google_retitled_is_named_by_its_page(monkeypatch):
     found.append({"title": "OM movie review", "href": "https://www.google.com/goto?url=CAESZz", "host": "imdb.com"})
     web.tell_apart(found)
     assert [r["title"] for r in found[:2]] == [titles[videos[telugu]], titles[videos[tamil]]]
-    # A RESULT WITH A TITLE OF ITS OWN IS LEFT FOR WHEN IT IS OPENED: FOLLOWING EVERY ONE MADE EACH SEARCH TEN SECONDS SLOWER.
+    # A RESULT WITH A TITLE OF ITS OWN IS LEFT FOR WHEN IT IS OPENED, WHICH KEEPS THE SEARCH QUICK.
     assert asked == [telugu, tamil] and "fetched" not in found[2]
 
 
 def test_a_google_result_opens_the_page_it_leads_to(monkeypatch):
     from curl_cffi import requests
 
-    # OPENED AS IS, GOOGLE'S /goto LINK SHOWED "VERIFYING YOUR REQUEST" BEFORE EVERY PAGE.
+    # GOOGLE'S /goto LINK SHOWS A CHECK BEFORE THE PAGE, SO THE PAGE'S OWN ADDRESS IS OPENED.
     video, goto = "https://www.youtube.com/watch?v=jfKfPfyJRdk", "https://www.google.com/goto?url=CAESZg"
     fetches = []
     monkeypatch.setattr(web, "followed", lambda hrefs, wait=4: {goto: video} if goto in hrefs else {})
@@ -158,7 +158,7 @@ def test_a_site_or_other_words_still_open_as_before(monkeypatch):
 
 
 def test_a_google_link_the_search_could_not_follow_is_followed_when_opened(monkeypatch):
-    # GOOGLE ANSWERED THE SEARCH'S FETCH WITH ITS CHECK, SO THE IMDB PAGE OPENED BEHIND "VERIFYING YOUR REQUEST".
+    # GOOGLE MAY ANSWER THE SEARCH'S FETCH WITH ITS CHECK, SO THE LINK IS FOLLOWED WHEN OPENED.
     followed = []
     imdb, goto = "https://www.imdb.com/title/tt39309264/", "https://www.google.com/goto?url=CAESYQ"
     monkeypatch.setattr(web, "followed", lambda hrefs, wait=4: followed.extend(hrefs) or {goto: imdb})
@@ -181,7 +181,7 @@ def test_other_engines_links_are_never_followed(monkeypatch):
 
 
 def test_a_windows_google_link_opens_the_page_it_leads_to(monkeypatch):
-    # ON WINDOWS GOOGLE GAVE /go/v1/... LINKS, AND EACH OPENED AS A GOOGLE SEARCH FOR ITS OWN PATH.
+    # GOOGLE'S LINK CAN ALSO BE A RELATIVE /go/v1/... ONE.
     page = '<div><a href="\n/go/v1/ASx7vl484x"><h3>lofi hip hop radio</h3></a><cite>https://www.youtube.com</cite></div>'
     _, found = web.google_page(page)
     step = found[0]["href"]

@@ -139,8 +139,8 @@ function Show-Setup($fresh) {
         $timer.Start()
     }
 
-    # EACH ATTEMPT GOES INTO install.log AS IT ENDS: KEPT FOR "SHOW DETAILS", WHICH HAD OPENED AN EMPTY FILE, AND NEVER LOST
-    # TO THE NEXT "TRY AGAIN", WHICH STARTS THE PROGRESS FILE OVER.
+    # EACH ATTEMPT GOES INTO install.log AS IT ENDS, FOR "SHOW DETAILS", SINCE THE NEXT "TRY AGAIN" STARTS THE PROGRESS FILE
+    # OVER.
     $save = {
         if (-not $script:saved -and (Test-Path $script:out)) { Get-Content $script:out | Add-Content $log; $script:saved = $true }
     }

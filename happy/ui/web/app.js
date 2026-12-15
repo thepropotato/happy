@@ -128,9 +128,8 @@ function showing() {
 function modeFromContext() {
   if (node('typed').value.trim()) return 'send'
 
-  // ASKED OF THE STATE HAPPY IS ACTUALLY IN, NEVER OF A FLAG SET ALONGSIDE IT: A
-  // TURN THAT ENDED IN A WAY NOBODY THOUGHT OF LEFT THE FLAG ON, AND THE BUTTON
-  // SAT ON pause FOR THE REST OF THE EVENING WITH NOTHING LEFT TO PAUSE.
+  // ASKED OF THE STATE HAPPY IS ACTUALLY IN, NEVER OF A FLAG SET ALONGSIDE IT,
+  // SO HOWEVER A TURN ENDS, THE BUTTON ENDS WITH IT.
   return WORKING[resting] || sounding ? 'pause' : 'disabled'
 }
 

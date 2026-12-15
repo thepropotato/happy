@@ -64,8 +64,8 @@ CARRY_ON = {"all right", "got it", "i see", "go on", "go ahead", "continue", "ca
             "i agree", "same", "me too", "sounds good", "good one", "oh nice", "oh okay"}
 # A NOD AND A FEW WORDS THAT ASK FOR NOTHING ("YEAH, THEY'RE TALKING") IS A REMARK, OFTEN TO SOMEONE ELSE IN THE ROOM.
 REMARK_WORDS = 4
-# THROUGH THE SPEAKERS, WORDS WITHOUT HIS NAME ARE THEIRS FROM THIS MANY DIFFERENT WORDS ON: HIS VOICE LEAKING PAST THE
-# ECHO CANCELLATION CAME BACK AS FRAGMENTS LIKE "I THINK" AND "COLD, COLD, COLD", WHILE "I THOUGHT YOU SAID" IS THEM.
+# THROUGH THE SPEAKERS, WORDS WITHOUT HIS NAME ARE THEIRS FROM THIS MANY DIFFERENT WORDS ON: HIS OWN VOICE LEAKING PAST THE
+# ECHO CANCELLATION COMES BACK ONLY AS SHORT FRAGMENTS.
 OVER_WORDS = 3
 # HOW CLOSE HEARD WORDS MUST COME TO SOME RUN OF HIS LAST SENTENCES TO BE HIS VOICE COMING BACK.
 ECHO_LIKENESS = 0.75
@@ -86,7 +86,7 @@ def after_name(text, name):
 def meaning(text, name, leaky=False):
     """What words said over Happy ask of him: ("carry on" | "wait" | "stop", "") or ("request", what to do).
     leaky is for a mic that still hears a little of him: a new request then starts with his name or has OVER_WORDS
-    different words in it. Needing the name always left Happy talking over anyone who just talked back."""
+    different words in it."""
     command = after_name(text or "", name)
     if command == "":
         return "wait", ""
@@ -121,8 +121,7 @@ HANGING = {"uh", "um", "umm", "uhm", "er", "erm", "ah", "hmm", "and", "or", "but
 
 def echoes(text, spoken):
     """Whether words heard while Happy talks are his own last sentences coming back. Misheard, they no longer match
-    word for word: "add a replacement first" came back as "Replacement third.", so it is the likeness of the heard
-    words to the closest run of his that counts."""
+    word for word, so it is the likeness of the heard words to the closest run of his that counts."""
     from difflib import SequenceMatcher
 
     heard = re.findall(r"[a-z']+", (text or "").lower())

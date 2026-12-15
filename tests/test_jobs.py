@@ -14,7 +14,7 @@ from happy.agent import Act, Acted, Text
 from happy.system import popups
 from happy.tools import apps, coding, files, screen
 
-# AS CLAUDE CODE 2.1.347 SHOWED IT: THE ANSWER THAT COMES MARKED IS THE ONE THAT QUITS.
+# CLAUDE CODE'S QUESTION ABOUT A NEW FOLDER: THE ANSWER THAT COMES MARKED IS THE ONE THAT QUITS.
 TRUST = """ Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source
  project, or work from your team). If not, take a moment to review what's in this folder first.
 

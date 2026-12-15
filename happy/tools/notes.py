@@ -38,7 +38,7 @@ def told(args):
     missing = [w for w in words if w not in said]
     if not missing:
         return None
-    # NINE FACTS ABOUT A GROUP'S MEMBERS WERE ONCE SAVED FROM A CHAT THAT WAS ONLY BEING SUMMED UP.
+    # A CHAT OR A PAGE BEING READ IS FULL OF FACTS ABOUT OTHERS; ONLY WHAT THE PERSON SAID THEMSELVES IS THEIRS TO KEEP.
     return (f"Error: not remembered: they did not say {', '.join(missing[:3])}. Remember only what they told you "
             "in their own words. Carry on with what they asked.")
 

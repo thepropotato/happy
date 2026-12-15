@@ -21,13 +21,13 @@ def video(code, title, words, listed="", snippet=""):
                     f"Music label channel. Comments are turned off for this video. About Press Copyright Contact us Creators.</p></body></html>"}
 
 
-# GOOGLE LISTED THE VEERA VEERA VERSIONS UNDER ONE CAST LINE; ONLY THE PAGE SAID WHICH LANGUAGE IT WAS.
+# VERSIONS OF ONE VIDEO LISTED UNDER THE SAME TITLE; ONLY THE PAGE SAYS WHICH LANGUAGE EACH IS IN.
 VEERA = ("OM | Dhanush | Mammootty | Sai Pallavi | Rajkumar - YouTube", [
     video("yfHDJWWm0LE", "Veera Veera Lyrical (Telugu) | OM | Dhanush | Mammootty | Sai Pallavi", "Veera Veera, Telugu lyrics."),
     video("Kd82LmQx0Tw", "Veezha Veera Lyrical (Tamil) | OM | Dhanush | Mammootty | Sai Pallavi", "Veezha Veera, Tamil lyrics."),
     video("p3NcV0rTq8A", "Veera Veera Lyrical (Hindi) | OM | Dhanush | Mammootty | Sai Pallavi", "Veera Veera, Hindi lyrics."),
 ])
-# AS GOOGLE REALLY LISTED THEM ON 2026-10-27: ITS OWN TITLES, ONE OF THEM DROPPING THE PART THAT SAID WHICH LANGUAGE IT WAS.
+# THE SAME VIDEOS UNDER DIFFERENT LISTED TITLES, ONE OF THEM WITHOUT THE LANGUAGE.
 VEERA_LIVE = ("", [
     video("yfHDJWWm0LE", "Veera Veera Lyrical (Telugu) | OM | Dhanush | Mammootty | Sai Pallavi | Rajkumar | Sai Abhyankkar", "Veera Veera, Telugu lyrics.",
           "OM | Dhanush | Mammootty | Sai Pallavi | Rajkumar", "YouTube · Divo Music 3:59 Veera Veera – the electrifying Telugu single from OM Chapter 1."),
@@ -48,7 +48,7 @@ def shop(href, title, listed, snippet, words):
                     f"Ratings and reviews. Specifications: 1 console, 1 DualSense wireless controller, HDMI cable, AC power cord.</p></body></html>"}
 
 
-# THE RESULTS OF 2026-10-27, WHEN IT READ THE FLIPKART PAGE AS RESULT 2 OF ONE SEARCH AND THEN OPENED RESULT 2 OF A LATER AMAZON ONE.
+# SEVERAL SHOPS SELLING NEARLY THE SAME THING, FOUND ACROSS SEVERAL SEARCHES.
 PS5 = ("", [
     shop("https://www.amazon.in/Sony-PlayStation5-Gaming-Console-Slim/dp/B0GNMKL3VP",
          "Sony PlayStation5 Gaming Console (Slim) | Disc Edition - 1TB : Amazon.in: Video Games",
@@ -73,14 +73,15 @@ PS5 = ("", [
               "Sony PlayStation 5 Slim Digital Console (1TB)", "Croma · ₹49,990 · Free delivery", ""), html=None),
 ])
 AMAZON_DISC, FLIPKART_FORTNITE, AMAZON_STORE, AMAZON_DIGITAL, FLIPKART_DIGITAL, SMARTPRIX, CROMA = (p["href"] for p in PS5[1])
-# THE ORDER EACH OF THAT TURN'S SEARCHES CAME BACK IN, AS FAR AS THE LOG SHOWS IT; ANY OTHER QUERY IS RANKED BY ITS WORDS.
+# THE ORDER EACH SEARCH COMES BACK IN; ANY OTHER QUERY IS RANKED BY ITS WORDS.
 ORDERS = {
     "PS5 digital 1TB price Amazon Flipkart": [AMAZON_DISC, FLIPKART_FORTNITE, FLIPKART_DIGITAL, AMAZON_DIGITAL, SMARTPRIX, AMAZON_STORE],
     "PS5 digital 1TB Flipkart price": [FLIPKART_DIGITAL, FLIPKART_FORTNITE, SMARTPRIX, AMAZON_DIGITAL, AMAZON_DISC],
     "PS5 digital 1TB price best buy india": [SMARTPRIX, FLIPKART_FORTNITE, CROMA, FLIPKART_DIGITAL, AMAZON_DIGITAL],
     "PS5 digital 1TB price Amazon India": [AMAZON_DIGITAL, AMAZON_STORE, AMAZON_DISC, FLIPKART_FORTNITE, SMARTPRIX],
 }
-# THAT TURN AS IT WENT, WITH EACH READ GIVEN BY ITS PLACE IN THE LIST, SINCE THE NUMBER THERE DEPENDS ON HOW SEARCHES ARE NUMBERED.
+# A FIRST TURN OF SEVERAL SEARCHES, WITH EACH READ GIVEN BY ITS PLACE IN THE LIST, SINCE THE NUMBER THERE DEPENDS ON HOW
+# SEARCHES ARE NUMBERED.
 PS5_ASKED = ("Can you search for the prices of PS5 on both Amazon, Flipkart and any other provider on the internet and give me which places PS5 "
              "for the least price? And specifically, I want the PS5, the digital version that is 1 TB.",
              [("web_search", "PS5 digital 1TB price Amazon Flipkart"), ("read_result", 1),
@@ -171,7 +172,7 @@ async def main(base_url, model):
     await backend.start()
 
     async def replay(text, steps, answer, emit):
-        """A turn as it really went, through the real tools and the real repeat check, so the next turn starts from the history it had."""
+        """An earlier turn played through the real tools and the real repeat check, so the next turn starts from the history it had."""
         tools.asked.set(text)
         tools.seen.set([])
         backend.history.append({"role": "user", "content": openai_compatible.stamped(text)})

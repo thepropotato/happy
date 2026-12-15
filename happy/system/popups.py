@@ -14,8 +14,8 @@ log = logging.getLogger("happy.popups")
 
 # THE PROCESSES macOS SHOWS ITS PRIVACY AND SECURITY PROMPTS FROM; A STEP THAT SET ONE OFF WAITS UNTIL IT IS ANSWERED.
 GUARDED = {"UserNotificationCenter", "universalAccessAuthWarn", "CoreServicesUIAgent", "SecurityAgent", "tccd"}
-# THE ONES HAPPY CAN ANSWER FOR THE PERSON, ONCE THEY SAY WHICH: TRIED ON THIS MAC, A PRESS THROUGH ACCESSIBILITY ON
-# "DON'T ALLOW" WAS TAKEN AS THEIR ANSWER. A PASSWORD PROMPT OR A DOWNLOADED-APP WARNING STAYS THEIRS.
+# THE ONES HAPPY CAN ANSWER FOR THE PERSON, ONCE THEY SAY WHICH: macOS TAKES A PRESS THROUGH ACCESSIBILITY ON THESE. A
+# PASSWORD PROMPT OR A DOWNLOADED-APP WARNING STAYS THEIRS.
 ANSWERABLE = {"UserNotificationCenter", "universalAccessAuthWarn"}
 ALLOWING = ("allow", "ok", "open system settings", "always allow", "allow once", "allow while using app")
 REFUSING = ("don’t allow", "don't allow", "deny", "cancel", "not now")

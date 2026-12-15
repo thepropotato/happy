@@ -17,9 +17,8 @@ func contents(_ path: String) -> String? {
 var happyPid: pid_t = 0
 var forwarders: [DispatchSourceSignal] = []
 
-// A CHILD, NOT EXEC: MACOS ASKS FOR A PERMISSION IN THE NAME OF THE APP THAT STARTED THE PROCESS, SO THIS APP STAYS
-// RUNNING AS HAPPY'S PARENT. EXEC'D INTO, PYTHON WAS THE ONE ASKING, AND PRIVACY SETTINGS LISTED "python3.13", WHOSE
-// GRANTS WERE ALSO LOST EACH TIME uv UPDATED PYTHON.
+// A CHILD, NOT EXEC: MACOS ASKS FOR A PERMISSION IN THE NAME OF THE APP THAT STARTED THE PROCESS, SO THIS APP STAYS RUNNING
+// AS HAPPY'S PARENT, AND THE GRANTS ARE HAPPY'S RATHER THAN PYTHON'S.
 func startHappy(_ extra: [String]) {
     // WHERE THIS APP LIVES, SO HAPPY CAN REPLACE IT WITH A NEWER ONE WHEN AN UPDATE COMES.
     setenv("HAPPY_BUNDLE", Bundle.main.bundlePath, 1)
@@ -244,8 +243,7 @@ final class Setup: NSObject, NSApplicationDelegate, NSWindowDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
                 // HIDDEN, NOT CLOSED: CLOSING THE WINDOW QUITS THIS APP, AND HAPPY NEEDS IT RUNNING AS HIS PARENT.
                 self?.window?.orderOut(nil)
-                // OUT OF THE DOCK AGAIN, AS A PLAIN OPEN NEVER ENTERS IT: HAPPY IS THE SMILE AND THE MENU BAR ICON. LEFT
-                // A DOCK APP, IT SHOWED A SECOND, DEAD HAPPY THERE, AND ITS QUIT LEFT HAPPY RUNNING WITHOUT IT.
+                // OUT OF THE DOCK AGAIN, AS A PLAIN OPEN NEVER ENTERS IT: HAPPY IS THE SMILE AND THE MENU BAR ICON.
                 NSApp.setActivationPolicy(.accessory)
                 startHappy(fresh ? ["--settings"] : [])
             }

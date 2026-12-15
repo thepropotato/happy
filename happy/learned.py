@@ -24,8 +24,8 @@ CREATE TABLE IF NOT EXISTS learned (
 """
 
 
-# AN ANSWER TO SOMETHING HAPPY ASKED, OR A REMARK ON WHAT IS GOING ON: IT MEANS WHAT IT MEANT ONLY THEN. "YEAH" SAID ONCE TO A
-# QUESTION ON SCREEN WAS KEPT AS "PRESS RETURN", AND WOULD HAVE PRESSED IT FOR EVERY LATER "YEAH".
+# AN ANSWER TO SOMETHING HAPPY ASKED, OR A REMARK ON WHAT IS GOING ON, MEANS WHAT IT DOES ONLY AT THAT MOMENT, SO IT IS
+# NEVER KEPT AS A COMMAND.
 REPLY = re.compile(r"^(?:yes|yeah|yep|yup|ya|sure|ok|okay|alright|fine|no|nope|nah|not|sorry|allow|allowed|deny|confirm|go ahead|go on|"
                    r"do it|do that|continue|proceed|done|perfect|great|good|cool|right|correct|exactly|try again|again|but|and|"
                    r"it is|it's|its|this is|that is|that's|thats|there is|there's|i see|i want|i said|still|what|why|how|who|when|where|"

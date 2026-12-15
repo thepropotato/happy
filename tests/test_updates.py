@@ -101,8 +101,8 @@ def test_a_copy_run_from_source_never_replaces_itself(monkeypatch):
 
 
 def test_login_starts_happy_through_his_app_even_when_not_told_where_it_is(monkeypatch, tmp_path):
-    """Started by the login item or from source, Happy once wrote a login item that ran Python straight, so macOS
-    asked for permissions in Python's name; and dragging the app to the Trash left him starting at every login."""
+    """However Happy was started, the login item it writes opens the app, so macOS asks for permissions in Happy's name, and it
+    goes when the app does."""
     from happy import updates
 
     app = tmp_path / "Applications/Happy.app"

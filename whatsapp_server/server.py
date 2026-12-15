@@ -79,8 +79,8 @@ async def check_sync_status(wa: WhatsAppClient, older_too: bool = False) -> dict
 
 
 def noted(fn):
-    """A tool that reads messages, whose answer says so while the phone is still sending history: told it was synced,
-    Happy gave a chat's last message from January when there were months of newer ones still to come."""
+    """A tool that reads messages, whose answer says so while the phone is still sending history, since newer
+    messages may not have arrived yet."""
     import functools
 
     @functools.wraps(fn)
@@ -312,7 +312,7 @@ async def download_media(message_id: str, chat: CoercedStr = "") -> str:
     """
     message_id = str(message_id or "").strip()
 
-    # AN ID WAS ONCE PASSED IN SHORTENED WITH AN ELLIPSIS, WHICH CAN ONLY EVER MISS.
+    # AN ID SHORTENED WITH AN ELLIPSIS CAN ONLY EVER MISS.
     if not message_id or "..." in message_id or "\u2026" in message_id:
         return _json({
             "error": "That is not a whole message id. Pass the message's \"id\" field exactly as it "
@@ -387,9 +387,7 @@ async def get_unread_messages(include_archived: bool = True) -> str:
             "bodiesHeld": c.get("receivedHeld", 0),
         }
         for c in chats
-        # A CHAT WHOSE NEW THINGS ARE ALL VOTES ON A POLL IS NOT AN UNREAD CHAT. THE PG
-        # GROUP CARRIED A BADGE OF FIFTY-ONE ON NOTHING BUT VOTES, AND THAT ONE CHAT WAS
-        # THE WHOLE OF THE DIFFERENCE BETWEEN SIXTY AND WHAT HE ACTUALLY HAD.
+        # A CHAT WHOSE NEW THINGS ARE ALL VOTES ON A POLL IS NOT AN UNREAD CHAT.
         if c.get("unreadCount", 0) > 0 and not votes_only(c)
         and (include_archived or not c.get("archived"))
     ]
@@ -502,7 +500,7 @@ async def query_messages(
     is almost never in the filename, so search by who sent it and what kind of thing it is.
 
     Call this tool ONCE with best-guess partial names. Do NOT search groups or contacts first:
-    a partial name matches on its own, so "zookie" finds "Zookie bhai" and "rasool" finds "Rasool Khan".
+    a partial name matches on its own, so "cycling" finds "Cycling Club" and "jane" finds "Jane Doe".
     Only when nothing comes back, read the real names with get_chats and call again with the right one.
 
     Use ONLY the relevant parameter - group OR contact, not both:
@@ -526,13 +524,13 @@ async def query_messages(
     for it on the disk and never guess where WhatsApp keeps its files.
 
     Examples:
-    - "last message from Ram in Just Mumbai group"          -> group="just mumbai", sender="ram", limit=1
-    - "first message in Dhurandhar group from Siddu today"  -> group="dhurandhar", sender="siddu", date="today", oldest_first=true, limit=1
+    - "last message from Ram in Book Club group"          -> group="book club", sender="ram", limit=1
+    - "first message in Hiking group from Sam today"  -> group="hiking", sender="sam", date="today", oldest_first=true, limit=1
     - "messages I sent to User"                             -> contact="user", from_me=true
-    - "last message Rasool sent in Zookie Bhai group"       -> group="zookie", sender="rasool", limit=1
+    - "last message Jane sent in Cycling Club group"       -> group="cycling", sender="jane", limit=1
     - "last message received from John / what did Jane say last" -> sender="john", limit=1
     - "yesterday's messages from User in WhatsApp"          -> sender="user", date="yesterday"
-    - "first message today in Just Mumbai"                  -> group="just mumbai", date="today", oldest_first=true, limit=1
+    - "first message today in Book Club"                  -> group="book club", date="today", oldest_first=true, limit=1
     - "the zip Jane sent yesterday"                         -> sender="jane", kind="document", date="yesterday"
     - "that PDF Tara sent last week"                        -> sender="tara", kind="document", since="2026-09-08", until="2026-09-14"
     - "photos mum sent this month"                          -> sender="mum", kind="image", since="2026-09-01"
@@ -544,7 +542,7 @@ async def query_messages(
     out here, so pass the word itself rather than a date you calculated.
 
     Args:
-        group: Partial group name - 1 to 3 words (e.g. "just mumbai", "fans sathi"). Leave empty for DMs.
+        group: Partial group name - 1 to 3 words (e.g. "book club", "chess team"). Leave empty for DMs.
         contact: Partial contact name for direct messages - 1 to 2 words. Use only for sent messages (from_me=true) or reading all DM messages. Do NOT use for "what did X say/send" - use sender= instead.
         sender: Partial name of the person who sent the message. For direct chats (no group), use this alone - it looks in the direct chat and auto-excludes your own messages. For groups, combine with group=.
         limit: Number of messages to return (default 5, max 50).
@@ -619,7 +617,7 @@ async def query_messages(
             "error": "Parameters contain full sentences instead of short names. Re-call with short names only.",
             "bad_params": bad,
             "correct_example": {
-                "group": "<2-3 word partial group name, e.g. 'fans sathi'>",
+                "group": "<2-3 word partial group name, e.g. 'chess team'>",
                 "contact": "<1-2 word contact name for DMs, e.g. 'user'>",
                 "sender": "<1-2 word sender name, e.g. 'deekshit'>",
                 "limit": limit,
@@ -754,7 +752,7 @@ def tally(sent):
 async def send_group_message(groups: list[str], message: str) -> str:
     """Send to a named group chat only, never to a person.
 
-    This is for a group by its name: the PG group, the family group, a team.
+    This is for a group by its name: the flat group, the family group, a team.
     A person, a phone number, or a name that is somebody rather than somewhere,
     is send_message instead, even when several people are named at once.
 

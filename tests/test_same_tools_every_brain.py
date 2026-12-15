@@ -1,4 +1,4 @@
-"""Every brain gets the same WhatsApp tools: given to one brain raw, the server's send took "me" as a name."""
+"""Every brain gets the same WhatsApp tools, which know who "me" is."""
 
 from happy import tools
 

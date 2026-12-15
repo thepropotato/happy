@@ -7,7 +7,7 @@ from happy.system import windows
 
 
 def test_a_letter_shortcut_is_pressed_though_pynput_wants_a_character(monkeypatch):
-    # PYNPUT SETS VkKeyScanW TO TAKE A WCHAR, AND CTRL+W ONCE FAILED WITH "UNICODE STRING EXPECTED INSTEAD OF INT".
+    # PYNPUT SETS VkKeyScanW TO TAKE A WCHAR, SO IT IS NEVER GIVEN A NUMBER.
     def scan(char):
         assert isinstance(char, (str, ctypes.c_wchar)), "unicode string expected instead of int instance"
         return ord(char if isinstance(char, str) else char.value.upper())

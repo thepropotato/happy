@@ -36,8 +36,8 @@ def loading():
 
 
 def noted(fn):
-    """A tool that reads messages, whose answer says so while the history is still coming: told it was synced, Happy
-    gave a chat's last message from January when months of newer ones had not arrived yet."""
+    """A tool that reads messages, whose answer says so while the history is still coming, since newer ones may not
+    have arrived yet."""
     import asyncio
     import functools
 
@@ -66,14 +66,14 @@ def me():
 
 
 def line(message, with_chat=True, them="Them"):
-    # THEIR OWN MESSAGES UNDER THEIR OWN NAME: "Me" WAS READ AS THE OTHER PERSON, AND THEIR WORDS WERE REPORTED AS THE REPLY.
+    # THEIR OWN MESSAGES GO UNDER THEIR OWN NAME, SINCE "Me" DOES NOT SAY WHO.
     who = me() if message.get("fromMe") else (message.get("from") or "").split(" (")[0] or them
-    # A PHOTO NOT DOWNLOADED YET STILL HAS ITS TYPE; WITHOUT IT, IT READ AS AN EMPTY MESSAGE.
+    # A PHOTO NOT DOWNLOADED YET STILL HAS ITS TYPE, WHICH SAYS WHAT THE MESSAGE IS.
     kind = message.get("mediaType") or (message.get("type") if message.get("type") not in (None, "chat", "text") else None)
     body = message.get("body") or ""
     if kind and body != f"[{kind}]":
         body = f"[{kind}] {body}".strip()
-    # A STICKER'S FILE IS A HASH, AND "(file 3A5B…)" READ AS A FILE TO GO AND FIND.
+    # A STICKER'S FILE NAME IS A HASH, WHICH MEANS NOTHING TO A READER.
     if message.get("filename") and kind != "sticker":
         body += f" (file {message['filename']})"
     where = f" in {message.get('chatName')}" if with_chat and message.get("chatName") else ""
@@ -201,7 +201,7 @@ async def whatsapp_read(
     if day.strip():
         return await whole_day(chat, day)
     count = max(1, min(count, 50))
-    # REACTIONS ARE FETCHED PAST AND LEFT OUT: HALF OF A GROUP'S LATEST FIFTY WERE EMOJI ON OTHER MESSAGES.
+    # REACTIONS ARE FETCHED PAST AND LEFT OUT, SO THE COUNT IS OF MESSAGES THAT SAY SOMETHING.
     data = await messages_in(chat, min(count * 3, 150))
     if not isinstance(data, list) or not data:
         return listing(data, with_chat=False)
@@ -212,7 +212,7 @@ async def whatsapp_read(
     if not theirs:
         older = await messages_in(chat, 1, received_only=True)
         theirs = older if isinstance(older, list) else []
-    # WHO SAID THE LAST THING IS STATED, NOT LEFT TO BE WORKED OUT: "ANY WORD FROM HER" WAS ANSWERED WITH HIS OWN MESSAGE.
+    # WHO SAID THE LAST THING IS STATED, NOT LEFT TO BE WORKED OUT.
     notes = [f"Chat with {chat}, newest last. Lines from {me()} are {me()}'s own messages."]
     if data[-1].get("fromMe"):
         notes.append(f"The newest message is {me()}'s own, not {chat}'s.")
@@ -265,7 +265,7 @@ async def whatsapp_search(
     count: int = 10,
 ):
     """Search WhatsApp messages by words, person, who sent them, file type or date."""
-    # A KIND IT DOES NOT KNOW, LIKE "text", FILTERED EVERY MESSAGE OUT, AND THE EMPTY RESULT READ AS SILENCE.
+    # A KIND IT DOES NOT KNOW WOULD FILTER EVERY MESSAGE OUT, SO IT IS DROPPED.
     kind = kind if kind.strip().lower() in ("document", "image", "video", "audio") else ""
     data = await ask("query_messages", text=words, contact=chat, from_me=sent_by_me, kind=kind, since=since,
                      limit=max(1, min(count, 40)))
@@ -423,7 +423,7 @@ def named(person, said):
 
     heard = [nearing.squeeze(w) for w in nearing.words(said)]
     for part in (nearing.squeeze(w) for w in nearing.words(person)):
-        # A SHORT WORD IS SAID EXACTLY OR NOT AT ALL: LOOSELY, "do" WAS "Doe" AND "any" WAS "Aunty".
+        # A SHORT WORD IS MATCHED EXACTLY, SINCE SHORT WORDS ALL SOUND ALIKE.
         if any(part == word or min(len(part), len(word)) >= 4 and difflib.SequenceMatcher(None, part, word).ratio() >= 0.8
                for word in heard):
             return True
@@ -547,7 +547,7 @@ async def whatsapp_send(
         people = spelled(looked, people)
     person = people[0] if len(people) == 1 else None
     answered = told and person is not None and person["jid"] in waiting["jids"]
-    # A SEND NOBODY ASKED FOR CANNOT BE TAKEN BACK: "SEND IT HERE" WENT TO THE LAST PERSON TALKED ABOUT, AS THE WORDS "SEND IT HERE".
+    # A SEND CANNOT BE TAKEN BACK, SO IT GOES ONLY TO SOMEONE THEY NAMED.
     word = relation.strip().lower().removeprefix("my ").strip()
     # "TELL MY BROTHER" NAMES HIM AS SURELY AS HIS NAME DOES, ONCE THE CONTACT IT MEANS WAS LOOKED UP.
     if not answered and said is not None and not named(to, said) and not (word and re.search(rf"\b{re.escape(word)}\b", said)):
@@ -568,11 +568,11 @@ async def whatsapp_send(
     else:
         data = await ask("send_message", recipients=[target], message=message)
     failed = (isinstance(data, str) and data.lower().startswith("error")) or (isinstance(data, dict) and (data.get("error") or data.get("success") is False))
-    # ONLY A WORD THEY ACTUALLY SAID IS KEPT: A GUESSED "brother" ONCE WROTE A WRONG PERSON INTO THE NOTES FOR GOOD.
+    # ONLY A WORD THEY ACTUALLY SAID IS KEPT, NEVER ONE THE MODEL SUPPLIED.
     if word and word != to.strip().lower() and not failed and said is not None and re.search(rf"\b{re.escape(word)}\b", said):
         from happy.tools.notes import note
 
-        # "MY BROTHER, JOHN DOE" SAID ONCE IS KEPT, SO TOMORROW "MY BROTHER" NEEDS NO EXPLAINING.
+        # KEPT, SO "MY BROTHER" NEEDS NO EXPLAINING THE NEXT TIME.
         note(f"'{word}' means {to.strip()} (their name in WhatsApp)")
         await hub.call("whatsapp", "remember_contact", {"said": word, "means": to.strip()})
     return data if isinstance(data, str) else json.dumps(data)[:800]

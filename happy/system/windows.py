@@ -84,8 +84,8 @@ def press(combo):
         if part in VK:
             codes.append(VK[part])
         elif len(part) == 1:
-            # PYNPUT, LOADED FOR THE TALK KEY, MAKES THE SHARED VkKeyScanW TAKE A CHARACTER, AND A NUMBER THEN FAILED EVERY
-            # SHORTCUT WITH A LETTER IN IT, LIKE CTRL+W; A WCHAR IS TAKEN EITHER WAY.
+            # PYNPUT, LOADED FOR THE TALK KEY, MAKES THE SHARED VkKeyScanW TAKE A CHARACTER, NOT A NUMBER; A WCHAR IS TAKEN
+            # EITHER WAY.
             codes.append(ctypes.windll.user32.VkKeyScanW(ctypes.c_wchar(part)) & 0xFF)
         else:
             raise Failed(f"unknown key {part}")

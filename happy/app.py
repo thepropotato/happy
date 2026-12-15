@@ -48,7 +48,7 @@ LEFTOVER_SECONDS = 120.0
 LEFTOVER_LIMIT = 800
 # HOW OFTEN OPEN JOBS ARE LOOKED IN ON, AND EVERY HOW MANY LOOKS THE WINDOW OF ONE AT WORK, OR ONE AT REST, IS READ.
 JOBS_EVERY, READ_EVERY, REST_EVERY = 1.5, 3, 12
-# "STILL THINKING. I'LL CHECK AGAIN IN A MOMENT." IS NEWS ONCE; SAID BEFORE EVERY STEP IT FILLED EACH ANSWER AND LEFT NO GAP.
+# A LINE THAT ONLY SAYS HE IS STILL WAITING IS NEWS ONCE; FURTHER ONES ARE HELD BACK.
 BIDING = re.compile(r"\b(?:i['’]ll|i will|let me|i['’]m going to) (?:check|look|keep|wait|see)\b|\b(?:checking|looking) (?:again|once more)\b|"
                     r"\bone (?:more check|moment|sec)\b|\bstill (?:thinking|working|writing|composing|researching|going|running|coming)\b", re.I)
 PICK_UP = re.compile(r"(?:ok(?:ay)?,? |yeah,? |so,? )?(?:go on|continue|carry on|keep going|go ahead|what were you saying|"
@@ -197,8 +197,8 @@ class Happy:
         spec = whatsapp.spec()
         if spec:
             if whatsapp.start_bridge():
-                # REACHED ONLY THROUGH HAPPY'S OWN WHATSAPP TOOLS, THE SAME FOR EVERY BRAIN: HANDED TO ONE BRAIN RAW, ITS
-                # SEND TOOK "me" AS A NAME AND SENT FOUR POSTERS TO THE FIRST CONTACT WITH "me" IN IT.
+                # REACHED ONLY THROUGH HAPPY'S OWN WHATSAPP TOOLS, THE SAME FOR EVERY BRAIN: THEY KNOW WHO "me" IS AND ASK
+                # WHEN A NAME FITS SEVERAL PEOPLE.
                 hub.add("whatsapp", spec, "happy")
             else:
                 log.warning("the WhatsApp bridge did not start; see ~/.happy/whatsapp-bridge.log")
@@ -246,8 +246,8 @@ class Happy:
         for worker in workers:
             worker.join()
 
-    # THE MICROPHONE FOLLOWER AND A STALLED MICROPHONE CAN BOTH ASK AT ONCE; TWO REOPENS AT ONCE LEFT TWO STREAMS
-    # FEEDING THE SAME EARS, EACH HALF OF WHAT WAS SAID INTERLEAVED.
+    # THE MICROPHONE FOLLOWER AND A STALLED MICROPHONE CAN BOTH ASK AT ONCE; ONE AT A TIME, SO ONLY ONE STREAM EVER FEEDS
+    # THE EARS.
     sound_lock = threading.Lock()
 
     def reload_sound(self):
@@ -857,8 +857,7 @@ class Happy:
 
     def working(self):
         """Busy on a turn whose answer is not over yet. The speaker says it went quiet a moment after the turn
-        settled, while the turn may still wait on a follow-up; read as busy, that put the face back to "on it"
-        with nothing left to take it off."""
+        settled, while the turn may still wait on a follow-up, and the face is done with it by then."""
         return self.busy() and self.settled is not self.task
 
     def quiet_for(self):
@@ -1027,7 +1026,7 @@ class Happy:
                              f"{stopped['result'][:300]} Carry on from there.)")
                     plan = None
                 if not plan:
-                    # THEIR OWN WORDS ALONE: THE NOTE ON A VOICE NOTE SAYS "ALLOW FOR A MISHEARD WORD", WHICH READ AS A YES TO A PERMISSION.
+                    # THEIR OWN WORDS ALONE, WITHOUT THE NOTES FOR THE MODEL: A TOOL READS THESE TO SEE WHAT THEY AGREED TO.
                     await self.think(text + note, started, words if words is not None else text if how == "correction" else shown)
                     if how == "whatsapp":
                         # WHAT HE SAID BETWEEN STEPS WAS FOR SOMEONE WATCHING; THE PHONE GETS THE ANSWER.

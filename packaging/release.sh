@@ -8,7 +8,7 @@ version=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)
 tag="v$version"
 repo="thepropotato/happy"
 
-# ONLY MAIN'S BUILD OF THIS VERY COMMIT: "THE NEWEST SUCCESSFUL RUN" ONCE PUBLISHED A CHECK BRANCH'S INSTALLER AS 1.3.2.
+# ONLY MAIN'S BUILD OF THIS VERY COMMIT, NEVER JUST THE NEWEST SUCCESSFUL RUN, WHICH CAN BELONG TO ANOTHER BRANCH.
 commit=$(git rev-parse HEAD)
 run=$(gh run list -R "$repo" -w windows.yml -b main -s success -L 20 --json databaseId,headSha \
   --jq "[.[] | select(.headSha == \"$commit\")][0].databaseId // empty")
@@ -23,7 +23,7 @@ files="dist/Happy.dmg"
 
 rm -f dist/Happy-Setup*.exe
 gh run download "$run" -R "$repo" -n happy-windows -D dist
-# AN INSTALLER BUILT BEFORE THE NAMES WERE FIXED CARRIES ITS VERSION; IT IS PUBLISHED UNDER THE ONE NAME ALL THE SAME.
+# WHATEVER NAME THE BUILD GAVE THE INSTALLER, IT IS PUBLISHED UNDER THE ONE NAME.
 for each in dist/Happy-Setup-*.exe; do [ -f "$each" ] && mv "$each" dist/Happy-Setup.exe; done
 [ -f dist/Happy-Setup.exe ] && files="$files dist/Happy-Setup.exe"
 

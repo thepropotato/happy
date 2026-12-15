@@ -58,7 +58,7 @@ def clear_area(screen):
         found = None
     if not found or not found[2] or area != screen.geometry():
         return area
-    # A TASKBAR THAT HIDES ITSELF LEAVES THE WHOLE SCREEN FREE, AND THEN SLID UP OVER THE SMILE WHENEVER IT CAME BACK.
+    # A TASKBAR THAT HIDES ITSELF LEAVES THE WHOLE SCREEN FREE, YET SLIDES UP OVER ITS EDGE, SO ITS ROOM IS KEPT CLEAR.
     edge, thick, _ = found
     thick = round(thick / screen.devicePixelRatio())
     return {"bottom": area.adjusted(0, 0, 0, -thick), "top": area.adjusted(0, thick, 0, 0),
@@ -230,7 +230,7 @@ class MenuPopup(Web):
     like the rest of Happy rather than like Qt. The page is made once and kept.
 
     Not a Qt popup: Qt closes a popup shown before the app has become active, and Happy becomes active a moment after the
-    right-click, so it vanished as it opened. This window closes itself when focus leaves it, on Escape, or on a pick."""
+    right-click. This window closes itself when focus leaves it, on Escape, or on a pick."""
 
     ROOM = 24  # menu.css --room: SPACE ROUND THE SHEET FOR ITS SHADOW.
 
@@ -439,7 +439,7 @@ class Face(QObject):
         tray.setToolTip("Happy")
         self.tray_menu = self.menu()
         if sys.platform == "darwin":
-            # WITH A MENU SET, MACOS OPENS IT ON A LEFT CLICK TOO, AND THE PANEL OPENED UNDER IT; SO THE MENU IS SHOWN HERE, ON A RIGHT CLICK ONLY.
+            # WITH A MENU SET, MACOS OPENS IT ON A LEFT CLICK TOO, SO THE MENU IS SHOWN HERE, ON A RIGHT CLICK ONLY.
             tray.activated.connect(lambda reason: self.tray_clicked(tray, reason))
         else:
             tray.setContextMenu(self.tray_menu)
@@ -968,8 +968,8 @@ def launch(cfg, settings_first=False):
     code = app.exec()
     from happy.integrations import whatsapp
 
-    # THE BRIDGE FIRST, AND EACH STEP ON ITS OWN: ONE THAT FAILED USED TO END THE PROCESS BEFORE THE BRIDGE WAS TOLD TO
-    # STOP, AND IT WENT ON RUNNING THIS VERSION'S CODE UNDER THE NEXT ONE.
+    # THE BRIDGE FIRST, AND EACH STEP ON ITS OWN, SO NOTHING THAT FAILS HERE LEAVES THE BRIDGE RUNNING UNDER THE NEXT
+    # VERSION.
     log.info("quitting")
     for step in (whatsapp.stop_bridge, face.happy and face.happy.stop, face.keys and face.keys.stop):
         if not step:

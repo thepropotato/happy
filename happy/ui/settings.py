@@ -411,7 +411,7 @@ class Settings:
             if found == "claude":
                 from happy.agent.health import claude_model
 
-                # THE KIND WAS SET FIRST, SO THE OLD TEST ALWAYS SAW "CLAUDE" AND KEPT OLLAMA'S gpt-oss:20b AS CLAUDE'S MODEL.
+                # A MODEL LEFT FROM ANOTHER KIND OF BRAIN IS NOT ONE CLAUDE KNOWS, SO IT IS NOT CARRIED OVER.
                 cfg.set("brain.kind", "claude")
                 cfg.set("brain.model", claude_model(cfg.get("brain.model")))
             else:

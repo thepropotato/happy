@@ -148,21 +148,21 @@ def test_on_headphones_talking_over_happy_needs_no_name():
 
 @pytest.mark.skipif(not CLIPS.exists(), reason="no recorded clips")
 def test_through_echo_cancellation_talking_back_needs_no_name():
-    # NEEDING HIS NAME LEFT HAPPY TALKING OVER ANYONE WHO JUST TALKED BACK, AS IF HE WERE NOT LISTENING AT ALL.
+    # TALKING BACK TO HIM NEEDS NO NAME.
     paused, said = talking_over(load("neg1.wav"))
     assert paused and said and said[0][0] == "request", (paused, said)
 
 
 @pytest.mark.skipif(not CLIPS.exists(), reason="no recorded clips")
 def test_through_echo_cancellation_stray_fragments_do_not_start_a_turn():
-    # HIS VOICE LEAKING PAST THE ECHO CANCELLATION CAME BACK AS FRAGMENTS LIKE THESE.
+    # WHAT HIS OWN VOICE LEAKING PAST THE ECHO CANCELLATION LOOKS LIKE.
     for fragment in ("I think.", "Cold, cold, cold.", "Ah, click on."):
         paused, said = talking_over(load("wake2.wav"), stt=lambda audio: fragment)
         assert not paused and said == [("carry on", "")], (fragment, paused, said)
 
 
 def test_his_own_words_misheard_still_count_as_his():
-    # AS HEARD ON 2026-12-14, THROUGH THE MACBOOK'S SPEAKERS AND ITS ECHO CANCELLATION.
+    # LEAKED FRAGMENTS THROUGH A LAPTOP'S SPEAKERS WITH ECHO CANCELLATION ON.
     spoken = ["Shopify's help page says you need another payment method on file, like a card or PayPal, before you can delete the first.",
               "If you want the old card gone, add a replacement first.",
               "Then go to Settings, then Billing, then the billing profile, and delete the old one from its menu."]
@@ -294,7 +294,7 @@ def test_the_name_then_a_pause_then_the_request_is_one_request(pause):
 
 
 def test_a_nod_and_a_remark_is_not_a_request():
-    """As heard on headphones on 2026-12-04: each of these cut off a list of ten films being read out."""
+    """Happy's own words coming back through headphones do not cut him off."""
     assert listener.meaning("Yeah, they're talking.", "Happy") == ("carry on", "")
     assert listener.meaning("Yeah, you're right.", "Happy") == ("carry on", "")
     assert listener.meaning("You're right.", "Happy") == ("carry on", "")

@@ -445,15 +445,14 @@ class Speaker:
         while True:
             time.sleep(0.05)
             now = time.monotonic()
-            # THE CHIME IS NOT TALKING. TIMED FROM WHEN IT WAS ASKED FOR, A SPEAKER THAT TOOK A MOMENT TO OPEN, AS ON WINDOWS,
-            # PLAYED IT LATE ENOUGH TO COUNT, WHICH DEAFENED THE MICROPHONE AND LOST THE REQUEST BEING SAID.
+            # THE CHIME IS NOT TALKING, SO THE MICROPHONE STAYS OPEN THROUGH IT, HOWEVER LATE THE SPEAKER OPENS TO PLAY IT.
             talking = self.busy > 0 or self.speech_waiting() or now - self.last_speech < 0.15
             if talking != self.speaking:
                 self.speaking = talking
                 self.on_speaking(talking)
             if self.stream is not None and not self.idle() and now - self.last_called > 1.0:
-                # THE SOUND DEVICES WERE RELOADED UNDER IT ON WINDOWS, AND WITH THE CHIME STILL QUEUED IT STAYED "TALKING",
-                # AND SO DEAF, UNTIL HAPPY WAS RESTARTED.
+                # SOUND DEVICES RELOADED UNDER IT END THE STREAM WITH AUDIO STILL QUEUED; WITHOUT THIS IT WOULD COUNT AS
+                # TALKING FOR EVER.
                 log.warning("the speaker stopped asking for sound; opening it again")
                 self.drop_stream()
             if self.stream is None and not self.idle():

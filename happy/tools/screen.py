@@ -14,8 +14,8 @@ from happy.tools import Image, tool
 
 
 def shrink(png, longest=1440):
-    """Scales a Retina screenshot down so it costs fewer tokens to look at, as a JPEG: a YouTube page of thumbnails as a
-    PNG passed 1 MB once encoded, and Claude Code's connection drops any message over that, so the whole request failed."""
+    """Scales a Retina screenshot down so it costs fewer tokens to look at, as a JPEG, since a
+    brain's connection limits how big one message can be."""
     if sys.platform != "darwin":
         return png
     with tempfile.TemporaryDirectory() as tmp:

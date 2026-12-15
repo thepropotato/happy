@@ -113,7 +113,7 @@ class Claude(Backend):
             cwd=os.path.expanduser("~"),
             cli_path=shutil.which("claude"),
             resume=self.resuming,
-            # THE SDK'S OWN LIMIT IS 1 MB A MESSAGE; ONE SCREENSHOT PASSED IT AND THE WHOLE REQUEST FAILED.
+            # THE SDK'S OWN LIMIT IS 1 MB A MESSAGE, WHICH ONE SCREENSHOT CAN PASS.
             max_buffer_size=32 * 1024 * 1024,
         )
 
@@ -178,7 +178,7 @@ class Claude(Backend):
             if isinstance(message, StreamEvent):
                 event = message.event
                 if event.get("type") == "content_block_start" and event.get("content_block", {}).get("type") == "text" and said:
-                    # THE SPACE GOES IN THE REPLY AS WELL AS ON SCREEN, OR TWO PARTS OF IT READ "CHROME.I OPENED".
+                    # THE SPACE GOES IN THE REPLY AS WELL AS ON SCREEN, SO TWO PARTS OF IT NEVER RUN TOGETHER.
                     said.append(" ")
                     emit(Text(" "))
                 if event.get("type") == "content_block_delta" and event.get("delta", {}).get("type") == "text_delta":

@@ -106,8 +106,8 @@ NUMBER = re.compile(r"^\d+[.)]\s*")
 def screen_of(tty):
     """The words showing in the Terminal tab on this tty, or ""."""
     try:
-        # BY INDEX, NOT "repeat with t in tabs": "contents of t" ON A LOOP'S t IS APPLESCRIPT FOR THE THING t POINTS AT,
-        # SO IT GAVE BACK "tab 1 of window id 1907" AND NO QUESTION IN THE WINDOW WAS EVER SEEN.
+        # BY INDEX, NOT "repeat with t in tabs": A LOOP'S t IS A REFERENCE, AND "contents of t" GIVES THE TAB ITSELF, NOT
+        # WHAT IS WRITTEN IN IT.
         return native.osascript(f'''tell application "Terminal"
 repeat with i from 1 to count windows
 try
@@ -241,7 +241,7 @@ def claude_desktop(task):
 
 def spoke_of(folder):
     """Whether the person means this folder: they named it, a tool showed it this turn, or their last job was in it.
-    One nobody named was once picked only because the agent already trusted it, which got round the question of trust."""
+    That the agent already trusts a folder does not make it the one they mean."""
     words = tools.their_words()
     if words is None:
         return True

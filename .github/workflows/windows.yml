@@ -28,7 +28,7 @@ jobs:
       - name: Build the installer
         shell: pwsh
         run: |
-          # PINNED: A NEW INNO SETUP CHANGED ITS DEFAULTS UNSEEN ONCE, AND EVERY FIRST SETUP ON WINDOWS 11 BROKE.
+          # PINNED, SO A NEW INNO SETUP'S DEFAULTS NEVER REACH A RELEASE UNSEEN.
           $inno = "6.7.1"
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           $have = if (Test-Path $iscc) { (Get-Item $iscc).VersionInfo.ProductVersion } else { "" }
@@ -39,8 +39,8 @@ jobs:
           if (-not ($built -match "Compiler engine version: Inno Setup $([regex]::Escape($inno))$")) { throw "The installer was not built with Inno Setup $inno" }
 
       - name: Install it and let the installer run setup, as "Open Happy" does
-        # WINDOWS POWERSHELL, AS ON A PERSON'S PC: PWSH'S MODULE PATH, PASSED DOWN THROUGH THE INSTALLER, LEFT SETUP'S
-        # POWERSHELL WITHOUT Get-FileHash, AND UV'S INSTALLER FAILED.
+        # WINDOWS POWERSHELL, AS ON A PERSON'S PC: PWSH PASSES ITS OWN MODULE PATH DOWN, WHICH HIDES Get-FileHash FROM
+        # SETUP.
         shell: powershell
         run: |
           # A PC WITHOUT PYTHON GETS UV'S OWN, REACHED THROUGH A JUNCTION; THE RUNNER'S PYTHONS WOULD HIDE A REFUSED ONE.

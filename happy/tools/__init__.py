@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from typing import Annotated, Any, Callable, Literal, get_args, get_origin
 
 
-# HOW LONG A TOOL IS WAITED ON BEFORE HAPPY STOPS WAITING AND SAYS SO; ONE THAT HUNG ONCE HELD HIM FOR 16 MINUTES.
+# HOW LONG A TOOL IS WAITED ON BEFORE HAPPY STOPS WAITING AND SAYS SO.
 WAIT = 90.0
 # HOW OFTEN A RUNNING TOOL IS CHECKED FOR A macOS PROMPT IT MAY BE STUCK BEHIND.
 EVERY = 2.0
@@ -78,7 +78,7 @@ shown: contextvars.ContextVar[Callable | None] = contextvars.ContextVar("shown",
 
 class ThisTurn:
     """A value for the turn under way, readable from any task: a brain may run its tools on a task of its own,
-    where a context variable set before the turn never arrives, and every check reading it went quietly off."""
+    where a context variable set before the turn never arrives."""
 
     def __init__(self):
         self.value = None
@@ -95,10 +95,10 @@ class ThisTurn:
         self.value = before
 
 
-# WHAT THE PERSON SAID THIS TURN, FOR A TOOL THAT MUST NOT GO BEYOND IT; None OUTSIDE A TURN.
-# WHETHER THIS TURN WAS STARTED BY A JOB'S NEWS, NOT BY THE PERSON: NOTHING IN IT CAN COUNT AS THEIR YES.
+# WHETHER THIS TURN WAS STARTED BY A JOB'S NEWS OR A TIMER, NOT BY THE PERSON: NOTHING IN IT CAN COUNT AS THEIR YES.
 unprompted = ThisTurn()
-# SET BY THE APP BEFORE ANY BRAIN RUNS, SO EVERY BRAIN'S TOOLS ARE HELD TO THE SAME WORDS.
+# WHAT THE PERSON SAID THIS TURN, FOR A TOOL THAT MUST NOT GO BEYOND IT; None OUTSIDE A TURN. SET BY THE APP BEFORE ANY BRAIN
+# RUNS, SO EVERY BRAIN'S TOOLS ARE HELD TO THE SAME WORDS.
 asked = ThisTurn()
 # WHAT EVERY TOOL HANDED BACK THIS TURN, SO A NAME A TOOL SHOWED COUNTS AS KNOWN.
 seen = ThisTurn()
@@ -139,7 +139,7 @@ def named_file(args):
     words = [w for w in re.split(r"[^\w']+", what.lower()) if w and w not in GENERIC]
     if all(w in known for w in words):
         return None
-    # A NAME THE MODEL MADE UP SENT IT LOOKING FOR A "WHATSAPP CHAT LOG" IT ALREADY HELD, THEN TO SAY IT COULD NOT READ WHATSAPP.
+    # A NAME NOBODY GAVE IS A GUESS, AND A SEARCH FOR IT WOULD ONLY LEAD AWAY FROM WHAT THE TOOLS ALREADY SHOWED.
     return (f"Error: no file was looked for: nobody named a file called {what}, and no tool showed one. "
             "Do not guess at files. Answer from what your tools already gave you, or ask which file they mean.")
 
@@ -290,7 +290,7 @@ async def call(name, args):
         try:
             await asyncio.wait({job}, timeout=EVERY)
         except asyncio.CancelledError:
-            # TALKED OVER OR TOLD TO STOP: THE STEP STOPS TOO, AS IT DID WHEN IT WAS AWAITED DIRECTLY.
+            # TALKED OVER OR TOLD TO STOP: THE STEP STOPS TOO.
             job.cancel()
             raise
         if job.done():

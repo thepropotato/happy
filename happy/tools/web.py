@@ -28,7 +28,7 @@ one_chrome = threading.Lock()
 LONGEST = 6000
 # GOOGLE'S OWN LINK TO A RESULT, WHICH OPENED AS IS SHOWS "VERIFYING YOUR REQUEST" BEFORE THE PAGE.
 GOTO = "https://www.google.com/goto"
-# WINDOWS GOT /go/v1/... LINKS INSTEAD OF /goto, AND OLDER PAGES /url?q=...; ALL OF THEM ARE GOOGLE'S STEP BEFORE THE PAGE.
+# GOOGLE WRITES THAT STEP AS /goto, /go/v1/... OR /url?q=..., DEPENDING ON THE SYSTEM AND THE PAGE.
 STEPS = re.compile(r"https://(?:www\.)?google\.[a-z.]+/(?:goto\b|go/|url\?)")
 
 
@@ -70,12 +70,11 @@ def google_page(page):
         if not link:
             if not overview and "AI" in title:
                 overview = " ".join(" ".join(heading.getparent().itertext()).split())[len(title):]
-                # WHAT FOLLOWS THE ANSWER IS GOOGLE'S OWN BUTTONS AND SOURCE CARDS, READ OUT AS IF THEY WERE THE ANSWER.
+                # WHAT FOLLOWS THE ANSWER IS GOOGLE'S OWN BUTTONS AND SOURCE CARDS, NOT PART OF IT.
                 overview = re.split(r"\s(?:Shared\s*\d+\s*files|Show all|AI responses may include mistakes)", overview)[0]
             continue
         href = link[0].get("href")
-        # GOOGLE'S OWN /goto ADDRESS; THE REAL ONE IS NOWHERE ON THE PAGE, SO address_of FOLLOWS IT.
-        # ON WINDOWS A RELATIVE /go/v1/... LINK STAYED RELATIVE AND OPENED AS A GOOGLE SEARCH FOR ITS OWN PATH.
+        # GOOGLE'S OWN ADDRESS, SOMETIMES RELATIVE; THE REAL ONE IS NOWHERE ON THE PAGE, SO address_of FOLLOWS IT.
         href = urllib.parse.urljoin("https://www.google.com/search", href.strip())
         block, body, host = link[0], "", ""
         while block.getparent() is not None and not body:
@@ -100,7 +99,7 @@ def search(query):
     overview, found = google(query)
     for engine in ENGINES if not found else ():
         try:
-            # BRAVE GAVE /go/v1/... LINKS THAT ONLY ITS OWN SCRIPT CAN FOLLOW; OPENED, EACH BECAME A GOOGLE SEARCH ON SCREEN.
+            # ONLY FULL ADDRESSES ARE KEPT: A RELATIVE ONE CAN BE FOLLOWED ONLY BY THE ENGINE'S OWN SCRIPT.
             found = [r for r in DDGS(timeout=8).text(query, max_results=8, backend=engine)
                      if (r.get("href") or "").startswith(("https://", "http://"))]
         except DDGSException:
@@ -147,9 +146,8 @@ def tell_apart(found):
     def key(result):
         return re.sub(r"\s*(?:\.\.\.|…)\s*$", "", result.get("title", "")).removesuffix(" - YouTube")
 
-    # A GOOGLE LINK FETCHED AS IT IS GOT GOOGLE'S CHECK AND STOPPED LEADING ANYWHERE, AND GOOGLE LETS ONLY A FEW BE FOLLOWED AT
-    # ONCE, SO ONLY RESULTS SHARING A TITLE, LIKE THE TELUGU AND TAMIL VIDEOS, ARE FOLLOWED NOW TO TELL THEM APART. THE REST
-    # ARE FOLLOWED ONE AT A TIME, WHEN OPENED OR READ.
+    # GOOGLE'S LINKS ARE NOT FETCHED DIRECTLY, AND ONLY A FEW CAN BE FOLLOWED AT ONCE, SO ONLY RESULTS SHARING A TITLE ARE
+    # FOLLOWED NOW, TO TELL THEM APART. THE REST ARE FOLLOWED ONE AT A TIME, WHEN OPENED OR READ.
     names = [key(r) for r in found]
     twins = [r["href"] for r, name in zip(found, names) if google_step(r["href"]) and not r.get("address") and names.count(name) > 1]
     leads = followed(twins[:4], wait=4)
@@ -202,7 +200,7 @@ def followed(hrefs, wait=4):
                 time.sleep(0.25)
                 try:
                     # ONE TAB PER LINK, OPENED ONCE CHROME ANSWERS; ITS DEBUGGING PORT SAYS WHICH ADDRESS EACH TAB IS ON,
-                    # WHICH THE PAGE ITSELF MAY NOT SAY, AS IMDB'S DID NOT.
+                    # WHICH THE PAGE ITSELF MAY NOT.
                     for href in hrefs:
                         if href not in tabs:
                             tabs[href] = httpx.put(f"{api}/new?{href}", timeout=2).json()["id"]
@@ -229,7 +227,7 @@ def followed(hrefs, wait=4):
 def address_of(result):
     """The address a result opens at: the page itself, never Google's /goto step, which shows "Verifying your request" first."""
     if not result.get("address") and google_step(result["href"]):
-        # A PLAIN FETCH OF THE LINK, AT SEARCH TIME, OFTEN GOT GOOGLE'S CHECK INSTEAD OF A REDIRECT; THE IMDB PAGE OPENED BEHIND IT.
+        # FOLLOWED IN CHROME, SINCE A PLAIN FETCH OF THIS LINK MAY GET GOOGLE'S CHECK INSTEAD OF A REDIRECT.
         result["address"] = followed([result["href"]]).get(result["href"])
     return result.get("address") or result["href"]
 
@@ -258,7 +256,7 @@ def version_asked(url, said):
 
 
 PRICES = [r'priceToPay[^>]*class="aok-offscreen">\s*([^<]+?)\s*</span>',
-          # FLIPKART KEEPS ITS PRICE ONLY IN THE PAGE'S DATA, SO A ₹44,990 PS5 WAS QUOTED FROM GOOGLE'S OVERVIEW AND DOUBTED.
+          # SOME SHOPS KEEP THE PRICE ONLY IN THE PAGE'S DATA.
           r'"finalPrice"\s*:\s*([\d.]+)',
           r'"@type"\s*:\s*"Offer".{0,300}?"price"\s*:\s*"?([\d.,]+)',
           r'itemprop="price"[^>]*content="([\d.,]+)"',
