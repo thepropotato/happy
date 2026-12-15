@@ -24,9 +24,44 @@ CREATE TABLE IF NOT EXISTS learned (
 """
 
 
+# AN ANSWER TO SOMETHING HAPPY ASKED, OR A REMARK ON WHAT IS GOING ON: IT MEANS WHAT IT MEANT ONLY THEN. "YEAH" SAID ONCE TO A
+# QUESTION ON SCREEN WAS KEPT AS "PRESS RETURN", AND WOULD HAVE PRESSED IT FOR EVERY LATER "YEAH".
+REPLY = re.compile(r"^(?:yes|yeah|yep|yup|ya|sure|ok|okay|alright|fine|no|nope|nah|not|sorry|allow|allowed|deny|confirm|go ahead|go on|"
+                   r"do it|do that|continue|proceed|done|perfect|great|good|cool|right|correct|exactly|try again|again|but|and|"
+                   r"it is|it's|its|this is|that is|that's|thats|there is|there's|i see|i want|i said|still|what|why|how|who|when|where|"
+                   r"is it|did|can't|cant)\b", re.I)
+# KEYS THAT TAKE OR LEAVE WHATEVER IS IN FRONT AT THAT MOMENT.
+BARE_KEYS = {"return", "enter", "escape", "esc", "tab", "space", "up", "down", "left", "right", "delete", "backspace"}
+
+
+def stands_alone(request, steps):
+    """Whether these words would mean these same steps on another day, whatever was said or showing before them."""
+    if REPLY.match(words(request)):
+        return False
+    for step in steps:
+        args = step.get("args") or {}
+        if step["tool"] == "press_keys" and any(
+                each.strip().lower() in BARE_KEYS for each in re.split(r",\s+|\s+then\s+", str(args.get("keys", "")))):
+            return False
+        # A NUMBER POINTS INTO A LIST SHOWN THAT ONE TIME, AND A SIGN-IN LINK WORKS ONCE.
+        pointed = str(args.get("where") or args.get("target") or "").strip().lstrip("#")
+        if pointed.isdigit() or re.search(r"[?&](?:code|state|token|code_challenge)=", pointed):
+            return False
+    return True
+
+
+cleared: set = set()
+
+
 def connect():
     db = history.connect()
     db.executescript(SCHEMA)
+    if str(history.FILE) not in cleared:
+        # WHAT AN EARLIER VERSION KEPT AND THIS ONE WOULD NOT IS LET GO.
+        cleared.add(str(history.FILE))
+        for row in db.execute("SELECT words, steps FROM learned").fetchall():
+            if not stands_alone(row["words"], json.loads(row["steps"])):
+                db.execute("DELETE FROM learned WHERE words = ?", (row["words"],))
     return db
 
 
@@ -57,7 +92,7 @@ def learn(request, steps):
     key = words(request)
     acts = [{"tool": s["tool"], "args": s.get("args") or {}} for s in steps if not
             (s["tool"] == "use_app" and (s.get("args") or {}).get("action") == "look")]
-    if not key or not worked(steps) or not acts:
+    if not key or not worked(steps) or not acts or not stands_alone(request, acts):
         return False
     now = time.time()
     with history.lock, connect() as db:

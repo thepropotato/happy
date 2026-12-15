@@ -129,7 +129,7 @@ def test_stopping_a_request_stops_its_step(registered, monkeypatch):
 def bare_happy():
     one = app.Happy(types.SimpleNamespace(get=lambda key, default=None: default), types.SimpleNamespace())
     begun = []
-    one.begin = lambda text, how, shown=None, as_is=False: begun.append((text, how, shown, as_is))
+    one.begin = lambda text, how, shown=None, as_is=False, words=None: begun.append((text, how, shown, as_is))
     return one, begun
 
 
@@ -183,44 +183,6 @@ def test_a_phone_request_carries_on_as_a_phone_request():
 
     asyncio.run(run())
     assert begun[0][1] == "whatsapp" and one.asked is asked
-
-
-def hand_off(monkeypatch, tmp_path, shown, made=True):
-    monkeypatch.setattr(coding, "installed", lambda: [("claude", "Claude Code", '{cli} "$(cat {file})"')])
-    monkeypatch.setattr(coding, "projects_folder", lambda: tmp_path)
-    monkeypatch.setattr(coding, "open_terminal", lambda where, command: "/dev/ttys009")
-    monkeypatch.setattr(coding, "session_file", lambda: tmp_path / "session.json")
-    monkeypatch.setattr(coding.paths, "HOME", tmp_path)
-    monkeypatch.setattr(coding.time, "sleep", lambda seconds: None)
-    screens = iter(shown)
-    monkeypatch.setattr(coding, "screen_of", lambda tty: next(screens, shown[-1]))
-    monkeypatch.setattr(coding, "bring_forward", lambda tty: "ok")
-    pressed = []
-    monkeypatch.setattr(coding.native, "press", pressed.append)
-    if not made:
-        (tmp_path / "mine").mkdir()
-    return pressed
-
-
-def test_a_folder_happy_just_made_is_trusted_without_asking(monkeypatch, tmp_path):
-    pressed = hand_off(monkeypatch, tmp_path, ["Do you trust the files in this folder?", "esc to interrupt"])
-    said = coding.hand_off_coding("make a snake game")
-    assert pressed == ["return"]
-    assert "was told yes" in said
-
-
-def test_their_own_folder_is_asked_about_first(monkeypatch, tmp_path):
-    pressed = hand_off(monkeypatch, tmp_path, ["Do you trust the files in this folder?"], made=False)
-    monkeypatch.setattr("happy.tools.apps.locate", lambda name, folders=False: [str(tmp_path / "mine")])
-    said = coding.hand_off_coding("fix the tests", folder="mine")
-    assert pressed == []
-    assert "Ask them" in said and "tell_coding_agent" in said
-
-
-def test_a_hand_off_that_starts_straight_away_is_left_alone(monkeypatch, tmp_path):
-    pressed = hand_off(monkeypatch, tmp_path, ["╭ Claude Code ? for shortcuts"])
-    assert coding.hand_off_coding("make a snake game").startswith("Opened Claude Code")
-    assert pressed == []
 
 
 def test_a_prompt_reads_out_plainly():

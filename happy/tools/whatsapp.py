@@ -514,6 +514,10 @@ async def whatsapp_send(
     file = file.strip()
     if file and not Path(file).expanduser().is_file():
         return f"Error: there is no file at {file}. Find it first, then send it with its full path."
+    if file and Path(file).suffix.lower() in (".html", ".htm"):
+        from happy.tools.files import whole_page
+
+        file = str(await asyncio.to_thread(whole_page, Path(file).expanduser()))
     said = said_lately()
     if to.strip().lower() in ME:
         own = whatsapp.own_chat()
@@ -527,6 +531,10 @@ async def whatsapp_send(
 
             # WRITTEN LIKE EVERY OTHER WORD OF HIS IN THE GROUP: SIGNED, BARRED, AND IN WHATSAPP'S OWN MARKS.
             data = await asyncio.to_thread(post, "/send-group", {"groupId": own, "message": own_chat.barred(message)})
+        if isinstance(data, dict) and data.get("success"):
+            # ITS ID LOOKS LIKE ANY GROUP'S, AND GIVEN BARE IT WAS TAKEN FOR A WRONG GROUP, TWICE.
+            return (f"Sent{f' {Path(file).name}' if file else ''} to {me()}'s own chat with you on WhatsApp, the one they write to you "
+                    "in. It went to nobody else.")
         return data if isinstance(data, str) else json.dumps(data)[:800]
     from whatsapp_server import contacts
 

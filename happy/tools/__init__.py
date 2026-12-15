@@ -96,6 +96,8 @@ class ThisTurn:
 
 
 # WHAT THE PERSON SAID THIS TURN, FOR A TOOL THAT MUST NOT GO BEYOND IT; None OUTSIDE A TURN.
+# WHETHER THIS TURN WAS STARTED BY A JOB'S NEWS, NOT BY THE PERSON: NOTHING IN IT CAN COUNT AS THEIR YES.
+unprompted = ThisTurn()
 # SET BY THE APP BEFORE ANY BRAIN RUNS, SO EVERY BRAIN'S TOOLS ARE HELD TO THE SAME WORDS.
 asked = ThisTurn()
 # WHAT EVERY TOOL HANDED BACK THIS TURN, SO A NAME A TOOL SHOWED COUNTS AS KNOWN.
@@ -295,6 +297,9 @@ async def call(name, args):
             break
         # A STEP macOS STOPPED TO ASK ABOUT WAITS FOR A CLICK THAT MAY NEVER COME; HAPPY SAYS SO INSTEAD OF FREEZING.
         asking = await asyncio.to_thread(popups.prompt, before, waiting)
+        if asking and await asyncio.to_thread(popups.settled, asking):
+            # IT ONLY ASKED FOR WHAT THE PERSON HAD ALREADY ASKED FOR, SO THE STEP SIMPLY GOES ON.
+            continue
         if asking:
             return stuck(name, asking, job)
         if time.monotonic() - started > tool_.wait:
@@ -333,6 +338,7 @@ def stuck(name, asking, job):
     from happy.system import popups
 
     waiting.add(asking["id"])
+    popups.told.add(asking["id"])
     holding[asking["id"]] = (name, job)
     job.add_done_callback(lambda done: waiting.discard(asking["id"]))
     job.add_done_callback(lambda done: holding.pop(asking["id"], None))
@@ -354,8 +360,14 @@ async def look_after(before):
     from happy.system import popups
 
     found = await asyncio.to_thread(popups.appeared, before)
-    if not found:
+    left = []
+    for each in found:
+        if not await asyncio.to_thread(popups.settled, each):
+            left.append(each)
+    popups.told.update(each["id"] for each in left if "id" in each)
+    if not left:
         return ""
+    found = left
     return "\n\nOn screen now: " + "; ".join(popups.described(each) for each in found) + "."
 
 

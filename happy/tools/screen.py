@@ -61,13 +61,80 @@ def look_at_screen():
         return note
 
 
+# KEYS THAT TAKE WHATEVER IS MARKED OR IN FRONT, SO WHAT THEY DO CANNOT BE KNOWN FROM THE KEY ALONE.
+TAKES = {"return", "enter", "escape", "esc"}
+
+
+def in_the_way(keys):
+    """Why these keys must not be pressed blind: a prompt, a dialog or a question is up, and the key would answer it."""
+    if sys.platform != "darwin" or not {part.strip().lower() for part in re.split(r",\s+|\s+then\s+", keys)} & TAKES:
+        return ""
+    from happy.system import popups
+
+    for up in popups.appeared(set()):
+        if up["guarded"]:
+            return f"Error: nothing was pressed: {popups.described(up)}."
+        if up["app"] == native.frontmost() and up["buttons"]:
+            return (f"Error: nothing was pressed: {popups.described(up)} is in front, and a key would take whichever button is the "
+                    "default. Press the button you mean by its name with use_app.")
+    if native.frontmost() == "Terminal":
+        from happy.tools import coding
+
+        answers, marked = coding.choices(front_terminal())
+        if answers:
+            return (f"Error: nothing was pressed: a question is showing, and Return would take “{answers[marked]}”. Its answers: "
+                    f"{'; '.join(answers)}. Give the one you mean to tell_coding_agent, which picks it and checks.")
+    return ""
+
+
+def front_terminal():
+    """The words in the Terminal tab in front, or ""."""
+    try:
+        return native.osascript('tell application "Terminal" to return contents of selected tab of front window', timeout=5)
+    except Exception:
+        return ""
+
+
+def screen_now():
+    """What can be read of the front app, to tell whether a key did anything."""
+    front = native.frontmost()
+    return front, native.front_window_title(), front_terminal() if front == "Terminal" else ""
+
+
 @tool(label="Pressing {keys}", looks=True)
 def press_keys(keys: Annotated[str, "like cmd+t, ctrl+shift+tab, escape or return"]):
-    """Press a key or shortcut the person asked for in the app in front. Never use it to run commands or do coding work."""
+    """Press a key or shortcut the person asked for in the app in front. Never use it to answer a dialog or a question on screen: use_app presses a button by its name, and tell_coding_agent picks a coding agent's answer. Never use it to run commands, do coding work or take a screenshot."""
+    stopped = in_the_way(keys)
+    if stopped:
+        return stopped
+    before = screen_now()
     for combo in re.split(r",\s+|\s+then\s+", keys.strip()):
         native.press(combo.strip())
         time.sleep(0.05)
-    return f"Pressed {keys}."
+    if not {part.strip().lower() for part in re.split(r",\s+|\s+then\s+", keys)} & TAKES:
+        return f"Pressed {keys}."
+    time.sleep(0.5)
+    after = screen_now()
+    if after[0] != before[0]:
+        return f"Pressed {keys}. {after[0] or 'Nothing'} is in front now, instead of {before[0] or 'nothing'}."
+    if after == before:
+        return f"Pressed {keys} in {after[0]}. No change could be seen, so check before saying it worked."
+    return f"Pressed {keys} in {after[0]}, and its window changed."
+
+
+@tool(say="Taking a screenshot.", label="Taking a screenshot of the {what}", looks=True)
+def take_screenshot(
+    what: Annotated[Literal["screen", "window", "page"], "screen is everything showing; window is one app's window; page is a whole web page or HTML file, top to bottom"] = "screen",
+    of: Annotated[str, "for window, the app's name, empty for the one in front; for page, its link or the HTML file's full path, empty for the tab in front"] = "",
+):
+    """Take a screenshot and save it as a picture in Downloads, to keep or to send: whatsapp_send with its path sends it to them or to anyone they name. To only see what is on the screen yourself, use look_at_screen."""
+    from happy.system import shots
+
+    try:
+        path = shots.take(what, of.strip())
+    except Failed as error:
+        return f"Error: no screenshot was taken: {error}"
+    return f"Saved the screenshot at {path}."
 
 
 @tool(label="Typing", looks=True)
@@ -288,6 +355,8 @@ def their_say(args):
     words = tools.asked.get()
     if words is None:
         return None
+    if tools.unprompted.get():
+        return "Error: nothing was pressed: they have not answered this yet. Ask them, in a few words, whether to allow it."
     allow = bool(args.get("allow")) if not isinstance(args.get("allow"), str) else args["allow"].strip().lower() in ("true", "yes", "1")
     said_yes, said_no = bool(YES.search(words)), bool(NO.search(words))
     if allow and said_yes and not said_no or not allow and said_no:

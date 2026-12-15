@@ -362,7 +362,7 @@ class Chat:
 
     def write_under(self, to, text):
         """Adds the answer to the person's own message, under their question; False when that cannot be done."""
-        if not to or to.get("type", "chat") != "chat" or time.time() - to.get("at", 0) > EDIT_SECONDS:
+        if not to or to.get("later") or to.get("type", "chat") != "chat" or time.time() - to.get("at", 0) > EDIT_SECONDS:
             return False
         return self.post("edit-message", {"chat": self.id, "messageId": to["id"], "message": f"{asked(to['text'])}\n\n{barred(text)}"})
 
@@ -371,7 +371,7 @@ class Chat:
         then notifies the person's phone, since nothing from their own account rings it."""
         from happy.integrations import push
 
-        if to and to.get("voice") and to.get("text"):
+        if to and to.get("voice") and to.get("text") and not to.get("later"):
             # WHAT WAS HEARD COMES FIRST, SO A MISHEARD WORD IS PLAIN TO SEE.
             text = f"_Heard: \u201c{to['text']}\u201d_\n\n{text}"
         if not text.strip() or not (self.write_under(to, text) or self.send(text, to)):

@@ -1,12 +1,16 @@
 """What popped up on screen: a macOS permission prompt only the person can click, or a dialog Happy can answer himself.
 Read through Accessibility, which gives the exact words and buttons, and by text recognition when an app hides them."""
 
+import logging
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
+
+log = logging.getLogger("happy.popups")
 
 # THE PROCESSES macOS SHOWS ITS PRIVACY AND SECURITY PROMPTS FROM; A STEP THAT SET ONE OFF WAITS UNTIL IT IS ANSWERED.
 GUARDED = {"UserNotificationCenter", "universalAccessAuthWarn", "CoreServicesUIAgent", "SecurityAgent", "tccd"}
@@ -23,6 +27,75 @@ LEVELS = {0, 3, 8}
 DIALOG_ROLES = {"AXDialog", "AXSystemDialog", "AXFloatingWindow", "AXSystemFloatingWindow"}
 # A NEW WINDOW THIS SMALL WITH BUTTONS IN IT IS ASKING SOMETHING, WHATEVER IT CALLS ITSELF; A NEW APP WINDOW IS BIGGER.
 SMALL = (760, 560)
+
+
+# "“TERMINAL” WOULD LIKE TO ACCESS FILES IN YOUR DOWNLOADS FOLDER." IS THE ONE PERMISSION HAPPY EVER GIVES WITHOUT ASKING,
+# AND ONLY WHEN IT SIMPLY FOLLOWS FROM THE JOB. CAMERA, CONTACTS, CONTROL OF AN APP AND EVERYTHING ELSE STAY THE PERSON'S.
+FOLDER_ACCESS = re.compile(r"[“\"](.+?)[”\"] would like to access files in your (Desktop|Documents|Downloads) folder", re.I)
+# HOW LONG AFTER HAPPY SENT AN APP TO A FOLDER ITS ASKING TO GET IN STILL COUNTS AS PART OF THAT.
+FOLLOWS_FOR = 10 * 60
+sent_to: dict = {}
+# PROMPTS AND DIALOGS ALREADY BROUGHT TO SOMEONE'S NOTICE, BY WINDOW, SO NONE IS TOLD TWICE.
+told: set = set()
+
+
+def standard_folder(path):
+    """Desktop, Documents or Downloads when the path is inside one of them, else ""."""
+    try:
+        inside = Path(path).expanduser().resolve().relative_to(Path.home().resolve()).parts
+    except (OSError, ValueError, RuntimeError):
+        return ""
+    return inside[0].lower() if inside and inside[0].lower() in ("desktop", "documents", "downloads") else ""
+
+
+def paths_in(text):
+    """The full paths written in some text."""
+    return re.findall(r"(?:~|/Users/[^/\s'\"]+)/[^\s'\"()<>,]*", text or "")
+
+
+def working_in(app, *folders):
+    """Notes that Happy has just sent an app to work in these places, for what it was asked to do."""
+    for folder in filter(None, map(standard_folder, folders)):
+        sent_to[(app.lower(), folder)] = time.monotonic()
+
+
+def follows(asking):
+    """Whether a prompt only asks for what Happy himself set off moments ago: that very app, into that very folder."""
+    if asking.get("app") not in ANSWERABLE:
+        return False
+    match = FOLDER_ACCESS.search(" ".join((asking.get("text") or "").split()))
+    if not match:
+        return False
+    at = sent_to.get((match.group(1).lower(), match.group(2).lower()))
+    return at is not None and time.monotonic() - at < FOLLOWS_FOR
+
+
+def settled(asking):
+    """Allows a prompt that only follows from what the person asked for, and says whether it is gone."""
+    if not follows(asking):
+        return False
+    try:
+        done = answer(True, asking.get("id"))
+    except Exception:
+        return False
+    if not (done and done.get("pressed")):
+        return False
+    log.info("allowed, since it follows from the request: %s", asking.get("text", "")[:200])
+    return True
+
+
+def opener(path):
+    """The app a file opens in by default, by name, or ""."""
+    if sys.platform != "darwin":
+        return ""
+    try:
+        from AppKit import NSWorkspace
+        from Foundation import NSURL
+
+        url = NSWorkspace.sharedWorkspace().URLForApplicationToOpenURL_(NSURL.fileURLWithPath_(str(path)))
+        return Path(str(url.path())).stem if url else ""
+    except Exception:
+        return ""
 
 
 def windows():
@@ -182,14 +255,15 @@ def recognised(window_id):
         return ""
 
 
-def answer(allow):
-    """Presses Allow, or Don't Allow, on the permission prompt on screen: what it asked and the button pressed, or None."""
+def answer(allow, only=None):
+    """Presses Allow, or Don't Allow, on the permission prompt on screen, or on the one named by only: what it asked and
+    the button pressed, or None."""
     from ApplicationServices import AXUIElementCreateApplication, AXUIElementPerformAction
 
     from happy.system.macos_controls import attr, attrs
 
     for wid, window in windows().items():
-        if window["owner"] not in ANSWERABLE or not guarded(window):
+        if window["owner"] not in ANSWERABLE or not guarded(window) or only is not None and wid != only:
             continue
         asked = read(window)
         wanted = ALLOWING if allow else REFUSING

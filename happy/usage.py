@@ -40,7 +40,7 @@ TOPICS = {
     "calendar": ("mcp__claude_ai_Google_Calendar", "Google_Calendar"),
     "documents": ("mcp__claude_ai_Google_Drive", "mcp__claude_ai_Claude_Docs", "Google_Drive"),
     "web": ("web_search", "open_link", "read_tab", "browser_tabs", "download", "WebSearch", "WebFetch"),
-    "computer": ("look_at_screen", "use_app", "open_app", "open_apps", "quit_app", "press_keys", "type_text", "computer",
+    "computer": ("look_at_screen", "take_screenshot", "use_app", "open_app", "open_apps", "quit_app", "press_keys", "type_text", "computer",
                  "clipboard"),
     "media": ("media", "set_volume"),
     "files": ("find_files", "find_images", "list_folder", "open_file", "read_file", "write_file", "move_to_trash",
@@ -48,7 +48,7 @@ TOPICS = {
     "system": ("battery", "power", "wifi", "set_brightness", "set_keyboard_light", "connections"),
     "info": ("weather", "clock", "location"),
     "reminders": ("reminder", "routine"),
-    "coding": ("hand_off_coding", "tell_coding_agent", "Bash"),
+    "coding": ("hand_off_coding", "tell_coding_agent", "ask_claude", "job_status", "Bash"),
     "memory": ("remember", "forget", "personality", "set_speech_speed"),
 }
 # NAMES THAT ARE CLAUDE'S OWN TOOLS, NOT A SERVICE THE PERSON ADDED, SO THEY MAY BE SENT AS THEY ARE.

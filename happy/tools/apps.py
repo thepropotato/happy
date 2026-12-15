@@ -4,6 +4,7 @@ import difflib
 import re
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -64,13 +65,35 @@ def open_app(name: Annotated[str, "the app's name as said, like chrome or vs cod
 
 
 @tool(label="Quitting {name}", looks=True)
-def quit_app(name: Annotated[str, "the app's name"]):
-    """Quit an app."""
+def quit_app(
+    name: Annotated[str, "the app's name"],
+    anyway: Annotated[bool, "true only once they said to quit even though other work is running in it"] = False,
+):
+    """Quit an app. Quitting Terminal also ends the coding agent sessions in it, which is how to close a Claude session."""
     found, _ = find_app(name)
     running = native.running_apps()
     target = found if found in running else next((r for r in running if name.lower() in r.lower()), None)
     if not target:
         return f"{found or name} is not open."
+    if target == "Terminal" and sys.platform == "darwin":
+        from happy import jobs
+        from happy.tools import coding
+
+        others, agents = coding.other_work()
+        if others and not anyway:
+            return (f"Error: Terminal was not quit: besides any coding agent, this is running in it: {'; '.join(others[:4])}. "
+                    "Ask them whether to quit it too, and call this again with anyway once they say yes.")
+        for job in jobs.running():
+            if job.kind == "window":
+                jobs.stop(job)
+        # ENDED FIRST, SO TERMINAL HAS NOTHING RUNNING TO ASK "TERMINATE?" ABOUT.
+        for pid in agents:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
+        if agents:
+            time.sleep(1.0)
     native.quit_app(target)
     return f"Quit {target}."
 
@@ -158,6 +181,10 @@ def open_file(
     if not hits:
         return f"Found nothing called {what}."
     path = hits[0]
+    if sys.platform == "darwin":
+        from happy.system import popups
+
+        popups.working_in(ALIASES.get(app.lower(), app) if app else popups.opener(path), path)
     if app.lower() in ("finder", "file explorer", "explorer"):
         native.open_path(path, reveal=not Path(path).is_dir())
         where = "Finder" if sys.platform == "darwin" else "Explorer"

@@ -1,3 +1,16 @@
+**New in 1.6.0**
+
+- Happy tells you when a job finishes, fails or needs an answer. Hand something to Claude or a coding agent and the news comes to you: on WhatsApp if you asked from there, out loud otherwise.
+- Ask Claude a question and it works in the background, with no window. Coding work still opens one.
+- Happy can take a screenshot of the screen, one window or a whole web page, save it, and send it.
+- He asks you far less. A folder he made, a project you named, and an app asking to open the folder you sent it to are his to answer. Anything that deletes, spends, shares or opens up something new is still yours.
+- He reads which answer is marked before choosing one, and checks that a key did something before saying so. Before, he could press Return on "No" and call it yes.
+- He no longer learns replies like "yeah" as commands. Any he had learned are forgotten.
+- He says once that he is waiting, instead of "I'll check again" before every step.
+- Quitting Terminal closes the Claude sessions in it, and asks first if something else is running there.
+- He knows your own WhatsApp chat with him, and web pages he sends carry their pictures inside.
+- A voice note no longer counts as a yes to a permission prompt unless you said so.
+
 **New in 1.5.0**
 
 - A popup no longer stops Happy. When something he does makes macOS ask for permission, like "Happy wants access to control Chrome", he tells you what it asks and, when you say yes or no, answers it for you, then carries on. Before, he waited silently until someone clicked it.

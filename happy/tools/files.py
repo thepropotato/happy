@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from happy import history
-from happy.system import Failed, native
+from happy.system import Failed, native, popups
 from happy.tools import Image, named_file, tool
 from happy.tools.apps import PLACES, locate
 
@@ -166,6 +166,7 @@ def write_file(
             path.write_text(before + ("" if not before or before.endswith("\n") else "\n") + text)
         else:
             path.write_text(text)
+        popups.working_in(popups.opener(path), path)
         native.open_path(path)
     except (OSError, Failed) as error:
         return f"Could not write {path}: {error}"
@@ -174,6 +175,41 @@ def write_file(
     if how == "add":
         return f"Added to {path} and opened it."
     return f"Rewrote {path} and opened it. The old version is in the Trash."
+
+
+# A PICTURE LEFT BESIDE AN HTML FILE STAYS BEHIND WHEN THE FILE IS SENT, SO THE PHONE SHOWED THE PAGE WITHOUT IT.
+LOCAL = re.compile(r"""(\bsrc\s*=\s*|url\(\s*)(["']?)(?!data:|https?:|//|#)([^"')>]+?)\2(?=[\s)>/])""", re.I)
+MOST_INSIDE = 12 * 1024 * 1024
+
+
+def whole_page(path):
+    """The HTML file with its pictures put inside it, as a copy to send; the file itself when it has none beside it."""
+    import base64
+    import mimetypes
+    import tempfile
+    import urllib.parse
+
+    text, room = path.read_text(errors="replace"), [MOST_INSIDE]
+
+    def inside(match):
+        before, quote, name = match.groups()
+        picture = path.parent / urllib.parse.unquote(name.strip().removeprefix("file://"))
+        kind = mimetypes.guess_type(picture.name)[0] or ""
+        # ONLY PICTURES FROM THE PAGE'S OWN FOLDER: A PAGE MUST NOT CARRY OFF A FILE FROM ELSEWHERE.
+        if not kind.startswith("image/") or not picture.is_file() or path.parent.resolve() not in picture.resolve().parents:
+            return match.group(0)
+        data = picture.read_bytes()
+        if len(data) > room[0]:
+            return match.group(0)
+        room[0] -= len(data)
+        return f"{before}{quote or chr(34)}data:{kind};base64,{base64.b64encode(data).decode()}{quote or chr(34)}"
+
+    filled = LOCAL.sub(inside, text)
+    if filled == text:
+        return path
+    copy = Path(tempfile.mkdtemp(prefix="happy-page-")) / path.name
+    copy.write_text(filled)
+    return copy
 
 
 @tool(say="Moving it to the Trash.", label="Deleting {what}", check=named_file)

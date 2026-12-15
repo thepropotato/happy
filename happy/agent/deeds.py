@@ -4,8 +4,8 @@ import re
 
 # EACH DEED IS THE PAST TENSE OF AN ACT AND THE TOOLS THAT CAN PERFORM IT; A CONNECTED SERVICE'S TOOL MAY PERFORM ANY OF THEM.
 DEEDS = [
-    ("saved|wrote|written|created", {"write_file", "remember", "whatsapp_remember", "routine", "download", "reminder"}),
-    ("sent|messaged|replied|forwarded|emailed", {"whatsapp_send", "tell_coding_agent"}),
+    ("saved|wrote|written|created", {"write_file", "take_screenshot", "remember", "whatsapp_remember", "routine", "download", "reminder"}),
+    ("sent|messaged|replied|forwarded|emailed", {"whatsapp_send", "tell_coding_agent", "ask_claude", "hand_off_coding"}),
     ("deleted|trashed|removed", {"move_to_trash", "forget", "reminder", "routine"}),
     ("downloaded", {"download"}),
     ("opened", {"open_app", "open_file", "open_link", "write_file", "browser_tabs", "hand_off_coding"}),
