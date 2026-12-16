@@ -78,10 +78,11 @@ body::before { content: ''; position: fixed; z-index: 5; top: 0; left: 0; right:
 
 /* WHAT HE SENT. */
 .given { align-self: stretch; display: flex; flex-direction: column; gap: 6px; }
-.sent { align-self: flex-start; max-width: 84%; padding: 4px; border-radius: 16px 16px 16px 5px; background: #222622; overflow: hidden; }
+/* AS WIDE AS THE STEPS AND THE ANSWER: ONLY THE PERSON'S OWN WORDS ARE NARROWER. */
+.sent { align-self: stretch; padding: 4px; border-radius: 14px; background: #222622; overflow: hidden; }
 .sent .line.happy { padding: 5px 9px 6px; }
 .sent .line.happy .words { font-size: 15px; line-height: 1.4; }
-.paper { display: flex; align-items: center; gap: 11px; width: 272px; max-width: 100%; padding: 11px 12px 11px 11px; border: 0; border-radius: 12px; background: rgba(0, 0, 0, 0.24); color: var(--ink); font: inherit; text-align: left; }
+.paper { display: flex; align-items: center; gap: 11px; width: 100%; padding: 11px 12px 11px 11px; border: 0; border-radius: 11px; background: rgba(0, 0, 0, 0.24); color: var(--ink); font: inherit; text-align: left; }
 .paper:active { background: rgba(0, 0, 0, 0.36); }
 .paper-icon { flex: none; display: flex; align-items: flex-end; justify-content: center; width: 32px; height: 40px; padding-bottom: 6px; box-sizing: border-box; border-radius: 5px; clip-path: polygon(0 0, 68% 0, 100% 26%, 100% 100%, 0 100%); background: #7b837c; color: #fff; font-size: 9px; font-weight: 700; }
 .paper-icon.pdf { background: #d9483b; }
@@ -97,11 +98,11 @@ body::before { content: ''; position: fixed; z-index: 5; top: 0; left: 0; right:
 .paper.getting .paper-get svg { visibility: hidden; }
 .paper.got .paper-get { display: none; }
 @keyframes turning { to { transform: rotate(360deg); } }
-.picture { display: block; width: 100%; min-width: 120px; min-height: 90px; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: rgba(0, 0, 0, 0.24); }
-.picture img { display: block; width: 100%; max-height: 340px; object-fit: cover; }
+.picture { display: block; width: 100%; min-height: 90px; padding: 0; border: 0; border-radius: 11px; overflow: hidden; background: rgba(0, 0, 0, 0.24); }
+.picture img { display: block; width: 100%; max-height: 400px; object-fit: cover; }
 
 .voice:active { background: rgba(255, 255, 255, 0.12); }
-.voice { align-self: flex-start; display: flex; align-items: center; gap: 11px; width: 230px; padding: 7px 15px 7px 7px; border: 0; border-radius: 24px; background: rgba(255, 255, 255, 0.07); color: var(--ink); font: inherit; }
+.voice { align-self: stretch; display: flex; align-items: center; gap: 11px; padding: 7px 15px 7px 7px; border: 0; border-radius: 14px; background: rgba(255, 255, 255, 0.07); color: var(--ink); font: inherit; }
 .voice-icon { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--asked, #d3e2cf); color: #131413; }
 .voice-icon svg { width: 18px; height: 18px; }
 .voice-track { flex: 1; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.16); overflow: hidden; }
