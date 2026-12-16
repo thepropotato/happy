@@ -1,3 +1,9 @@
+**New in 1.9.1**
+
+- Happy is reached from your phone only through his app: Settings, then Phone. He no longer reads or answers messages sent to him on WhatsApp.
+- If Happy made a WhatsApp group of his own, he leaves it and deletes the chat by himself, once WhatsApp is connected. If someone else is in that group, he leaves it alone.
+- Happy still reads and sends your WhatsApp messages when you ask.
+
 **New in 1.9.0**
 
 - Happy has an app for your phone, with no app store: a page you add to your Home Screen. Open Settings, then Phone, and scan the code. You see the same conversation as on the computer, type or send a voice note, and get a notification when Happy answers while the app is closed.
