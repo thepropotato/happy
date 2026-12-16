@@ -68,6 +68,10 @@ VK = {
 }
 
 
+# THE MOUSE GLIDES IN THIS MANY STEPS, THEN RESTS BEFORE IT PRESSES: WHAT ONLY SHOWS UNDER A POINTER NEEDS A MOMENT TO.
+GLIDE, ARRIVE, ASIDE = 8, 0.25, 12
+
+
 def tap(code, up=False):
     ctypes.windll.user32.keybd_event(code, 0, 2 if up else 0, 0)
 
@@ -189,8 +193,135 @@ def spotlight(query, folders_only=False, limit=12):
     return hits
 
 
-def screenshot():
-    raise Failed("screenshots are not wired up on Windows yet")
+class MONITORINFO(ctypes.Structure):
+    _fields_ = [("cbSize", ctypes.c_uint32), ("rcMonitor", ctypes.c_long * 4), ("rcWork", ctypes.c_long * 4), ("dwFlags", ctypes.c_uint32)]
+
+
+class BITMAPINFOHEADER(ctypes.Structure):
+    _fields_ = [("biSize", ctypes.c_uint32), ("biWidth", ctypes.c_int32), ("biHeight", ctypes.c_int32), ("biPlanes", ctypes.c_uint16),
+                ("biBitCount", ctypes.c_uint16), ("biCompression", ctypes.c_uint32), ("biSizeImage", ctypes.c_uint32),
+                ("biXPelsPerMeter", ctypes.c_int32), ("biYPelsPerMeter", ctypes.c_int32), ("biClrUsed", ctypes.c_uint32),
+                ("biClrImportant", ctypes.c_uint32)]
+
+
+def libraries():
+    """user32 and gdi32 of Happy's own, whose handles keep all 64 bits, apart from the shared ones other packages set up."""
+    user, gdi, handle, whole = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32"), ctypes.c_void_p, ctypes.c_int
+    for name, back, takes in (("GetForegroundWindow", handle, []), ("MonitorFromWindow", handle, [handle, ctypes.c_uint32]),
+                              ("GetMonitorInfoW", whole, [handle, handle]), ("GetDC", handle, [handle]), ("ReleaseDC", whole, [handle, handle])):
+        getattr(user, name).restype, getattr(user, name).argtypes = back, takes
+    for name, back, takes in (("CreateCompatibleDC", handle, [handle]), ("CreateCompatibleBitmap", handle, [handle, whole, whole]),
+                              ("SelectObject", handle, [handle, handle]), ("DeleteObject", whole, [handle]), ("DeleteDC", whole, [handle]),
+                              ("BitBlt", whole, [handle, whole, whole, whole, whole, handle, whole, whole, ctypes.c_uint32]),
+                              ("GetDIBits", whole, [handle, handle, ctypes.c_uint32, ctypes.c_uint32, handle, handle, ctypes.c_uint32])):
+        getattr(gdi, name).restype, getattr(gdi, name).argtypes = back, takes
+    return user, gdi
+
+
+def display():
+    """Where the display holding the window in front is, as left, top, width and height in pixels."""
+    user, _ = libraries()
+    info = MONITORINFO(cbSize=ctypes.sizeof(MONITORINFO))
+    # MONITOR_DEFAULTTOPRIMARY: WITH NO WINDOW IN FRONT, THE MAIN DISPLAY.
+    if not user.GetMonitorInfoW(user.MonitorFromWindow(user.GetForegroundWindow(), 1), ctypes.byref(info)):
+        return 0, 0, user.GetSystemMetrics(0), user.GetSystemMetrics(1)
+    left, top, right, bottom = info.rcMonitor
+    return left, top, right - left, bottom - top
+
+
+def stack():
+    """Every window on screen but Happy's own, front to back: its handle, its box in pixels, and its title."""
+    import os
+
+    user, found = ctypes.WinDLL("user32"), []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
+    def each(window, _):
+        window, owner, box, title = ctypes.c_void_p(window), ctypes.c_uint32(), (ctypes.c_long * 4)(), ctypes.create_unicode_buffer(256)
+        user.GetWindowThreadProcessId(window, ctypes.byref(owner))
+        if user.IsWindowVisible(window) and not user.IsIconic(window) and owner.value != os.getpid():
+            user.GetWindowRect(window, ctypes.byref(box))
+            user.GetWindowTextW(window, title, 256)
+            found.append((window.value, (box[0], box[1], box[2] - box[0], box[3] - box[1]), title.value))
+        return 1
+
+    user.EnumWindows(each, None)
+    return found
+
+
+def pointer():
+    """Where the mouse is, in pixels."""
+    here = (ctypes.c_long * 2)()
+    ctypes.WinDLL("user32").GetCursorPos(ctypes.byref(here))
+    return here[0], here[1]
+
+
+def glide(spot, start=None):
+    """Moves the mouse to a spot and rests there. It always arrives by moving, from a little aside when it is already there:
+    much of what is on a screen shows only under a pointer that moves."""
+    user, start = ctypes.WinDLL("user32"), start or pointer()
+    if max(abs(a - b) for a, b in zip(start, spot)) < ASIDE:
+        start = spot[0] - ASIDE, spot[1] - ASIDE
+    for step in range(1, GLIDE + 1):
+        user.SetCursorPos(*(round(a + (b - a) * step / GLIDE) for a, b in zip(start, spot)))
+        time.sleep(0.02)
+    time.sleep(ARRIVE)
+
+
+def mouse(action, spot, to=None, seconds=0):
+    """Works the mouse where it rests: click, double_click, right_click, hold for some seconds, drag to another spot once held for
+    them, scroll_up, scroll_down."""
+    user = ctypes.WinDLL("user32")
+    left, right, wheel = (0x0002, 0x0004), (0x0008, 0x0010), 0x0800
+
+    def send(*flags):
+        for flag in flags:
+            user.mouse_event(flag, 0, 0, 0, 0)
+            time.sleep(0.02)
+
+    if action in ("click", "double_click"):
+        send(*left * (2 if action == "double_click" else 1))
+    elif action == "right_click":
+        send(*right)
+    elif action == "hold":
+        send(left[0])
+        time.sleep(seconds)
+        send(left[1])
+    elif action == "drag":
+        send(left[0])
+        time.sleep(max(seconds, ARRIVE))
+        glide(to, spot)
+        send(left[1])
+    elif action in ("scroll_up", "scroll_down"):
+        user.mouse_event(wheel, 0, 0, 5 * (120 if action == "scroll_up" else -120), 0)
+
+
+def screenshot(box=None):
+    """The main display as a PNG, or the part of the screen in a box given in pixels."""
+    from PySide6.QtCore import QBuffer
+    from PySide6.QtGui import QImage
+
+    user, gdi = libraries()
+    left, top, wide, tall = (round(v) for v in box or (0, 0, user.GetSystemMetrics(0), user.GetSystemMetrics(1)))
+    screen = user.GetDC(None)
+    memory, bitmap = gdi.CreateCompatibleDC(screen), gdi.CreateCompatibleBitmap(screen, wide, tall)
+    before = gdi.SelectObject(memory, bitmap)
+    try:
+        copied = gdi.BitBlt(memory, 0, 0, wide, tall, screen, left, top, 0x00CC0020)
+        gdi.SelectObject(memory, before)
+        # A NEGATIVE HEIGHT ASKS FOR THE ROWS FROM THE TOP DOWN.
+        head = BITMAPINFOHEADER(biSize=ctypes.sizeof(BITMAPINFOHEADER), biWidth=wide, biHeight=-tall, biPlanes=1, biBitCount=32)
+        held = ctypes.create_string_buffer(wide * tall * 4)
+        if not copied or not gdi.GetDIBits(memory, bitmap, 0, tall, held, ctypes.byref(head), 0):
+            raise Failed("Windows gave no picture of the screen; it may be locked")
+    finally:
+        gdi.DeleteObject(bitmap)
+        gdi.DeleteDC(memory)
+        user.ReleaseDC(None, screen)
+    buffer = QBuffer()
+    buffer.open(QBuffer.OpenModeFlag.WriteOnly)
+    QImage(held.raw, wide, tall, wide * 4, QImage.Format.Format_RGB32).save(buffer, "PNG")
+    return bytes(buffer.data())
 
 
 def selected_text():

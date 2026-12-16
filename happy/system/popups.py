@@ -130,6 +130,15 @@ def guarded(window):
     return window["owner"] in GUARDED and window["box"][2] > 40 and window["box"][3] > 40
 
 
+def guarding(spot):
+    """The macOS permission or security prompt that covers a spot on screen, read, or None."""
+    for wid, window in windows().items():
+        x, y, w, h = window["box"]
+        if guarded(window) and x <= spot[0] <= x + w and y <= spot[1] <= y + h:
+            return {**read(window), "guarded": True, "id": wid}
+    return None
+
+
 def prompt(before=None, known=()):
     """A macOS permission prompt on screen, read, or None. With before, only one that appeared since, or one in known:
     a prompt left from earlier is not taken for what a new step is stuck on, unless it was already holding a step up."""

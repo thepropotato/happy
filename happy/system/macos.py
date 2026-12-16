@@ -82,6 +82,8 @@ def set_muted(muted):
     osascript(f"set volume output muted {'true' if muted else 'false'}")
 
 
+# THE MOUSE GLIDES IN THIS MANY STEPS, THEN RESTS BEFORE IT PRESSES: WHAT ONLY SHOWS UNDER A POINTER NEEDS A MOMENT TO.
+GLIDE, ARRIVE, ASIDE = 8, 0.25, 12
 MEDIA_KEYS = {"toggle": 16, "next": 17, "previous": 18}
 
 
@@ -229,16 +231,111 @@ def spotlight(query, folders_only=False, limit=12):
     return hits[:200]
 
 
-def screenshot():
+def display():
+    """Where the display holding the window in front is, as left, top, width and height in points."""
+    from AppKit import NSWorkspace
+    from Quartz import (CGDisplayBounds, CGGetDisplaysWithPoint, CGMainDisplayID, CGWindowListCopyWindowInfo, kCGNullWindowID,
+                        kCGWindowListOptionOnScreenOnly)
+
+    front, held = NSWorkspace.sharedWorkspace().frontmostApplication(), CGMainDisplayID()
+    for each in CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, kCGNullWindowID) or []:
+        if front is not None and each.get("kCGWindowOwnerPID") == front.processIdentifier() and each.get("kCGWindowLayer") == 0:
+            box = each["kCGWindowBounds"]
+            error, found, _ = CGGetDisplaysWithPoint((box["X"] + box["Width"] / 2, box["Y"] + box["Height"] / 2), 1, None, None)
+            held = found[0] if not error and found else held
+            break
+    bounds = CGDisplayBounds(held)
+    return bounds.origin.x, bounds.origin.y, bounds.size.width, bounds.size.height
+
+
+def stack():
+    """Every window on screen but Happy's own, front to back: its number, its box in points, and its title."""
+    import os
+
+    from Quartz import CGWindowListCopyWindowInfo, kCGNullWindowID, kCGWindowListOptionOnScreenOnly
+
+    found = []
+    for each in CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, kCGNullWindowID) or []:
+        # THE POINTER ITSELF IS A WINDOW OF THE WINDOW SERVER'S.
+        if each.get("kCGWindowOwnerPID") != os.getpid() and each.get("kCGWindowOwnerName") != "Window Server":
+            box = each["kCGWindowBounds"]
+            found.append((int(each["kCGWindowNumber"]), (box["X"], box["Y"], box["Width"], box["Height"]), str(each.get("kCGWindowName") or "")))
+    return found
+
+
+def pointer():
+    """Where the mouse is, in points."""
+    from Quartz import CGEventCreate, CGEventGetLocation
+
+    here = CGEventGetLocation(CGEventCreate(None))
+    return here.x, here.y
+
+
+def mouse_event(kind, at, right=False, clicks=0):
+    from Quartz import (CGEventCreateMouseEvent, CGEventPost, CGEventSetIntegerValueField, kCGHIDEventTap, kCGMouseButtonLeft,
+                        kCGMouseButtonRight, kCGMouseEventClickState)
+
+    event = CGEventCreateMouseEvent(None, kind, at, kCGMouseButtonRight if right else kCGMouseButtonLeft)
+    if clicks:
+        CGEventSetIntegerValueField(event, kCGMouseEventClickState, clicks)
+    CGEventPost(kCGHIDEventTap, event)
+    time.sleep(0.02)
+
+
+def glide(spot, start=None, kind=None):
+    """Moves the mouse to a spot and rests there. It always arrives by moving, from a little aside when it is already there:
+    much of what is on a screen shows only under a pointer that moves."""
+    from Quartz import kCGEventMouseMoved
+
+    start = start or pointer()
+    if max(abs(a - b) for a, b in zip(start, spot)) < ASIDE:
+        start = spot[0] - ASIDE, spot[1] - ASIDE
+    for step in range(1, GLIDE + 1):
+        mouse_event(kind or kCGEventMouseMoved, tuple(a + (b - a) * step / GLIDE for a, b in zip(start, spot)))
+    time.sleep(ARRIVE)
+
+
+def mouse(action, spot, to=None, seconds=0):
+    """Works the mouse where it rests: click, double_click, right_click, hold for some seconds, drag to another spot once held for
+    them, scroll_up, scroll_down."""
+    from Quartz import (CGEventCreateScrollWheelEvent, CGEventPost, kCGEventLeftMouseDown, kCGEventLeftMouseDragged, kCGEventLeftMouseUp,
+                        kCGEventRightMouseDown, kCGEventRightMouseUp, kCGHIDEventTap, kCGScrollEventUnitPixel)
+
+    if action in ("click", "double_click"):
+        for clicks in range(1, 3 if action == "double_click" else 2):
+            mouse_event(kCGEventLeftMouseDown, spot, clicks=clicks)
+            mouse_event(kCGEventLeftMouseUp, spot, clicks=clicks)
+    elif action == "right_click":
+        mouse_event(kCGEventRightMouseDown, spot, right=True, clicks=1)
+        mouse_event(kCGEventRightMouseUp, spot, right=True, clicks=1)
+    elif action == "hold":
+        mouse_event(kCGEventLeftMouseDown, spot, clicks=1)
+        time.sleep(seconds)
+        mouse_event(kCGEventLeftMouseUp, spot, clicks=1)
+    elif action == "drag":
+        mouse_event(kCGEventLeftMouseDown, spot, clicks=1)
+        time.sleep(max(seconds, ARRIVE))
+        glide(to, spot, kCGEventLeftMouseDragged)
+        mouse_event(kCGEventLeftMouseUp, to, clicks=1)
+    elif action in ("scroll_up", "scroll_down"):
+        CGEventPost(kCGHIDEventTap, CGEventCreateScrollWheelEvent(None, kCGScrollEventUnitPixel, 1, 600 if action == "scroll_up" else -600))
+
+
+def screenshot(box=None):
+    """The main display as a PNG, or the part of the screen in a box given in points, which leaves the pointer out."""
     import tempfile
 
+    from Quartz import CGPreflightScreenCaptureAccess
+
+    part = ["-R", ",".join(f"{v:.0f}" for v in box)] if box else ["-C"]
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as file:
         path = file.name
-    done = subprocess.run(["screencapture", "-x", "-C", "-t", "png", path], capture_output=True)
+    done = subprocess.run(["screencapture", "-x", *part, "-t", "png", path], capture_output=True)
     data = Path(path).read_bytes() if done.returncode == 0 and Path(path).exists() else b""
     Path(path).unlink(missing_ok=True)
-    if not data:
-        raise Failed("could not take a screenshot; give the terminal Screen Recording permission")
+    # WITHOUT THE PERMISSION macOS MAY STILL HAND OVER A PICTURE, OF THE BARE DESKTOP.
+    if not data or not CGPreflightScreenCaptureAccess():
+        raise Failed("the screen could not be pictured: Happy needs Screen Recording, in System Settings under Privacy & Security")
     return data
 
 

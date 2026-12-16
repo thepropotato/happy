@@ -189,13 +189,11 @@ def bring_forward(win):
 
 
 def mouse_click(box):
-    from Quartz import (CGEventCreateMouseEvent, CGEventPost, kCGEventLeftMouseDown, kCGEventLeftMouseUp,
-                        kCGHIDEventTap, kCGMouseButtonLeft)
+    from happy.system import macos
 
-    centre = (box[0] + box[2] / 2, box[1] + box[3] / 2)
-    for kind in (kCGEventLeftMouseDown, kCGEventLeftMouseUp):
-        CGEventPost(kCGHIDEventTap, CGEventCreateMouseEvent(None, kind, centre, kCGMouseButtonLeft))
-        time.sleep(0.03)
+    centre = box[0] + box[2] / 2, box[1] + box[3] / 2
+    macos.glide(centre)
+    macos.mouse("click", centre)
 
 
 def set_text(control, text, win, add=False):
