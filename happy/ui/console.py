@@ -29,6 +29,12 @@ class ConsoleFace:
         self.finished.clear()
         self.out(f"\033[2myou ›\033[0m {text}")
 
+    def notice(self, text, about=None):
+        """What a turn Happy starts himself is about."""
+        self.finished.clear()
+        self.close_line()
+        self.out(f"\033[2m{text}\033[0m")
+
     def reply(self, text):
         if text:
             self.close_line()

@@ -329,6 +329,24 @@
   opacity: 0.8;
 }
 
+/* HAPPY'S OWN NOTICE WEARS A BELL WHERE A CALL HAS ITS DOT: A DOT SAYS HOW A CALL WENT,
+   AND NOTHING RAN HERE. THE MARGINS GIVE IT A DOT'S WIDTH, SO THE SENTENCES LINE UP. */
+.call .bell {
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+  margin: 0 -4px;
+  color: var(--glow);
+}
+
+.call .bell svg {
+  display: block;
+}
+
+.call.open > .face .bell {
+  margin-top: 2px;
+}
+
 /* WHY IT RAN, IN THE MODEL'S OWN WORDS: THE HALF OF THE SHUT ROW A PERSON READS,
    SO IT TAKES THE WIDTH. ONE LINE — WRAPPED SENTENCES DO NOT SKIM. */
 .call > .face .why {

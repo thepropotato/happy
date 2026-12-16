@@ -5,6 +5,7 @@ import difflib
 import logging
 import re
 import sys
+import textwrap
 import threading
 import time
 
@@ -21,6 +22,7 @@ FOLLOW_SECONDS = 4.0
 CORRECTION_SECONDS = 8.0
 # THE CLOCK IS READ, NOT SLEPT ON: A TIMER SET FOR THREE HOURS DOES NOT SURVIVE THE LID GOING DOWN.
 TICK = 20
+ABOUT_KEPT = 4000  # CHARACTERS OF EACH THING A NOTICE OPENS TO.
 CHAT_EVERY = 3
 EVENTS_EVERY = 1.5
 # A QUESTION ABOUT A PROMPT ON SCREEN IS NO USE ON THEIR PHONE ONCE THE PROMPT IS LONG GONE.
@@ -642,7 +644,8 @@ class Happy:
             self.asked = {**came["asked"], "later": True} if came.get("asked") else None
             note += PHONE
         heading = {"asks": "has a question", "failed": "could not do it", "closed": "was closed"}.get(what, "has finished")
-        self.begin(note, "whatsapp" if phone else "resumed", shown=f"{job.agent} {heading}: {job.task[:80]}", as_is=True, words=theirs)
+        self.begin(note, "whatsapp" if phone else "resumed", shown=f"{job.agent} {heading}: {textwrap.shorten(job.task, 80, placeholder='…')}",
+                   unasked=True, words=theirs, about={"you asked": theirs, "the job": job.task, "it said": text})
 
     def keep_time(self):
         """Fires reminders as they come due; the ones missed while Happy was off are said together, once."""
@@ -705,12 +708,13 @@ class Happy:
             self.loop.call_later(5, self.run_routine, name, place)
             return
         shown = f"Running your {routine['name']} routine"
+        about = {"steps": "\n".join(routine["steps"])}
         if place == own_chat.PHONE and self.chat:
             # ITS STEPS ARE THEIR OWN WORDS, SAID EARLIER; THE ANSWER IS WRITTEN IN THE CHAT, AS A MESSAGE OF ITS OWN.
             self.asked = None
-            self.begin(routines.request(routine) + PHONE, "whatsapp", shown=shown, as_is=True, words="\n".join(routine["steps"]))
+            self.begin(routines.request(routine) + PHONE, "whatsapp", shown=shown, unasked=True, words="\n".join(routine["steps"]), about=about)
             return
-        self.begin(routines.request(routine), "routine", shown=shown)
+        self.begin(routines.request(routine), "routine", shown=shown, unasked=True, about=about)
 
     def barged(self):
         """The person started talking over Happy: he pauses, and what they said decides what happens next."""
@@ -923,13 +927,15 @@ class Happy:
             if self.backend:
                 asyncio.ensure_future(self.backend.interrupt())
 
-    def begin(self, text, how, shown=None, as_is=False, words=None):
+    def begin(self, text, how, shown=None, unasked=False, words=None, about=None):
+        """Starts a turn. An unasked one is Happy's own doing, like news of a job: shown as a notice, never as something they said,
+        which opens to what it is about."""
         if self.speaker and self.speaker.speaking and self.speed_command(text):
             return
-        shown, text, how = shown or text, *((text, how) if as_is else self.corrected(text, how))
+        shown, text, how = shown or text, *((text, how) if unasked else self.corrected(text, how))
         self.interrupt()
         previous = self.task
-        self.task = asyncio.create_task(self.turn(text, how, previous, shown, words))
+        self.task = asyncio.create_task(self.turn(text, how, previous, shown, words, unasked, about))
 
     def corrected(self, text, how):
         """A spoken fix of what was just said becomes one request carrying both, so the model acts on the fix."""
@@ -968,7 +974,7 @@ class Happy:
             self.spoken_at = time.monotonic()
             self.said_for = self.record
 
-    async def turn(self, text, how, previous, shown=None, words=None):
+    async def turn(self, text, how, previous, shown=None, words=None, unasked=False, about=None):
         shown = shown or text
         self.words = words
         if previous and not previous.done():
@@ -983,7 +989,11 @@ class Happy:
         self.record = None
         # WHOEVER ASKED FROM THE PHONE IS NOT IN THE ROOM, SO THE ANSWER IS WRITTEN BACK, NOT SPOKEN.
         self.quiet = how == "whatsapp"
-        self.face.user(shown)
+        about = {name: str(value)[:ABOUT_KEPT] for name, value in (about or {}).items() if value}
+        if unasked:
+            self.face.notice(shown, about)
+        else:
+            self.face.user(shown)
         # WHAT THEY ACTUALLY WROTE, WITHOUT THE NOTE A PHONE REQUEST CARRIES FOR THE MODEL.
         bare = shown if how == "whatsapp" else text
         rest = [] if how in ("whatsapp", "routine", "resumed") else self.picked_up(bare)
@@ -1037,7 +1047,7 @@ class Happy:
         self.unread = None
         quick_failed = ""
         record = await asyncio.to_thread(history.begin, shown, how, "quick" if found else "learned" if plan else
-                                         self.backend.name if self.backend else "")
+                                         self.backend.name if self.backend else "", unasked, about)
         self.record = record
         try:
             if found:
@@ -1382,7 +1392,8 @@ class Happy:
         if origin["how"] == "whatsapp":
             self.asked = origin["asked"]
         self.begin(origin["text"] + note, "whatsapp" if origin["how"] == "whatsapp" else "resumed",
-                   shown=f"Carrying on: {origin['shown']}", as_is=True, words=origin.get("words", origin["shown"]))
+                   shown=f"Carrying on: {origin['shown']}", unasked=True, words=origin.get("words", origin["shown"]),
+                   about={"waited on": described, "it said": came})
 
     def narrate(self, line):
         """Says what Happy is doing once per turn; the same words again are noise, not news."""

@@ -23,7 +23,7 @@ def routine(
         return "Say which routine."
     if action == "save":
         if not steps:
-            earlier = [t["request"] for t in history.recent(limit=5) if t["request"] and t["how"] not in ("reminder", "routine")]
+            earlier = [t["request"] for t in history.recent(limit=5) if t["request"] and not t["unasked"] and t["how"] not in ("reminder", "routine")]
             # THE NEWEST TURN IS THIS VERY REQUEST TO SAVE, SO THE ONE BEFORE IT IS WHAT WAS DONE.
             steps = earlier[1:2]
         if not steps:

@@ -202,7 +202,7 @@ def happy():
         reply=lambda t: None, reply_add=lambda t: None, began=lambda *a: None, ended=lambda *a: None, state=lambda s: None,
         announce=lambda t: None))
     begun = []
-    one.begin = lambda text, how, shown=None, as_is=False, words=None: begun.append((text, how, words))
+    one.begin = lambda text, how, shown=None, unasked=False, words=None, about=None: begun.append((text, how, words))
     one.busy = lambda: False
     return one, begun
 
@@ -227,6 +227,8 @@ def test_nothing_in_a_jobs_news_counts_as_their_yes(monkeypatch):
 
 class Brain:
     """A brain that says and does a fixed script."""
+
+    name = "scripted"
 
     def __init__(self, script):
         self.script = script
@@ -371,3 +373,49 @@ def test_a_page_is_sent_with_its_own_pictures_inside_and_no_others(tmp_path):
     assert "../secret.png" in text and "https://x.y/z.png" in text
     page.write_text("<p>none</p>")
     assert files.whole_page(page) == page
+
+
+def test_a_turn_happy_starts_himself_is_never_shown_or_kept_as_their_words():
+    from happy import history
+    from happy.agent import claude
+    from happy.ui.overlay import past
+
+    one = app.Happy(types.SimpleNamespace(get=lambda key, default=None: default), None)
+    shown = []
+
+    class Face:
+        def __getattr__(self, name):
+            return lambda *given: shown.append((name, *given))
+
+    one.face, one.backend, one.turns = Face(), Brain([]), 0
+
+    async def run():
+        one.begin("(news)", "resumed", shown="Claude has finished: plan a trip", unasked=True, words="plan a trip",
+                  about={"the job": "plan a trip", "it said": ""})
+        await one.task
+
+    async def think(*given):
+        one.reply = "Seven steps."
+
+    one.think = think
+    asyncio.run(run())
+    assert ("notice", "Claude has finished: plan a trip", {"the job": "plan a trip"}) in shown and not [s for s in shown if s[0] == "user"]
+    assert past()[-1]["about"] == {"the job": "plan a trip"}
+    assert past()[-1]["unasked"] and past()[-1]["message"] == "Claude has finished: plan a trip"
+    history.finish(history.recent(1)[0]["id"], "Seven steps.", [], 0.1)
+    assert "They said" not in claude.carried() and "Without being asked (Claude has finished" in claude.carried()
+
+
+def test_history_kept_by_an_older_happy_knows_which_turns_were_his_own():
+    import sqlite3
+
+    from happy import history
+
+    db = sqlite3.connect(history.FILE)
+    db.executescript(history.SCHEMA.replace(",\n    unasked INTEGER NOT NULL DEFAULT 0,\n    about   TEXT NOT NULL DEFAULT '{}'", ""))
+    for how, request in [("typed", "hello"), ("resumed", "Claude has finished: x"), ("routine", "start my day"), ("routine", "Running your day routine")]:
+        db.execute("INSERT INTO turns (at, how, request) VALUES (1, ?, ?)", (how, request))
+    db.commit()
+    db.close()
+    assert {t["request"]: t["unasked"] for t in history.recent()} == {
+        "hello": 0, "Claude has finished: x": 1, "start my day": 0, "Running your day routine": 1}

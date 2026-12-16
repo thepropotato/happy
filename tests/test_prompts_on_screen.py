@@ -129,7 +129,7 @@ def test_stopping_a_request_stops_its_step(registered, monkeypatch):
 def bare_happy():
     one = app.Happy(types.SimpleNamespace(get=lambda key, default=None: default), types.SimpleNamespace())
     begun = []
-    one.begin = lambda text, how, shown=None, as_is=False, words=None: begun.append((text, how, shown, as_is))
+    one.begin = lambda text, how, shown=None, unasked=False, words=None, about=None: begun.append((text, how, shown, unasked))
     return one, begun
 
 
@@ -147,8 +147,8 @@ def test_once_the_prompt_is_answered_the_request_carries_on():
         await asyncio.sleep(0.05)
 
     asyncio.run(run())
-    text, how, shown, as_is = begun[0]
-    assert how == "resumed" and as_is and shown == "Carrying on: close my youtube tab"
+    text, how, shown, unasked = begun[0]
+    assert how == "resumed" and unasked and shown == "Carrying on: close my youtube tab"
     assert text.startswith("close my youtube tab\n\n(This request was held up by a macOS permission prompt")
     assert "browser_tabs came back with: Closed 1 tab: YouTube." in text
 

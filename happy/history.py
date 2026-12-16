@@ -21,7 +21,9 @@ CREATE TABLE IF NOT EXISTS turns (
     model   TEXT NOT NULL DEFAULT '',
     seconds REAL,
     failed  INTEGER NOT NULL DEFAULT 0,
-    unsaid  TEXT NOT NULL DEFAULT ''
+    unsaid  TEXT NOT NULL DEFAULT '',
+    unasked INTEGER NOT NULL DEFAULT 0,
+    about   TEXT NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS turns_at ON turns(at);
 CREATE TABLE IF NOT EXISTS trashed (
@@ -40,20 +42,27 @@ def connect():
     db.row_factory = sqlite3.Row
     db.executescript(SCHEMA)
     column(db, "turns", "unsaid", "TEXT NOT NULL DEFAULT ''")
+    if column(db, "turns", "unasked", "INTEGER NOT NULL DEFAULT 0"):
+        db.execute("UPDATE turns SET unasked = 1 WHERE how = 'resumed' OR (how = 'routine' AND request LIKE 'Running your % routine')")
+        db.commit()
+    column(db, "turns", "about", "TEXT NOT NULL DEFAULT '{}'")
     return db
 
 
 def column(db, table, name, kind):
-    """Adds a column to a table made by an older Happy, which did not have it."""
-    if name not in {row["name"] for row in db.execute(f"PRAGMA table_info({table})")}:
+    """Adds a column to a table made by an older Happy, which did not have it; True when it was added."""
+    missing = name not in {row["name"] for row in db.execute(f"PRAGMA table_info({table})")}
+    if missing:
         db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
+    return missing
 
 
-def begin(request, how, model=""):
-    """Starts a turn and returns its id."""
+def begin(request, how, model="", unasked=False, about=None):
+    """Starts a turn and returns its id. The request of an unasked one is the notice it was shown under, not their words, and
+    about is what that notice opens to."""
     with lock, connect() as db:
-        return db.execute("INSERT INTO turns (at, how, request, model) VALUES (?, ?, ?, ?)",
-                          (time.time(), how, request, model)).lastrowid
+        return db.execute("INSERT INTO turns (at, how, request, model, unasked, about) VALUES (?, ?, ?, ?, ?, ?)",
+                          (time.time(), how, request, model, int(unasked), json.dumps(about or {}, ensure_ascii=False))).lastrowid
 
 
 def finish(turn, reply, steps, seconds, failed=False):
@@ -69,7 +78,7 @@ def unsaid(turn, sentence):
 
 
 def recent(limit=200, search=""):
-    """Newest first, each with its steps decoded."""
+    """Newest first, each with its steps and what it is about decoded."""
     with lock, connect() as db:
         if search:
             like = f"%{search}%"
@@ -77,7 +86,7 @@ def recent(limit=200, search=""):
                               (like, like, limit)).fetchall()
         else:
             rows = db.execute("SELECT * FROM turns ORDER BY at DESC LIMIT ?", (limit,)).fetchall()
-    return [{**dict(row), "steps": json.loads(row["steps"] or "[]")} for row in rows]
+    return [{**dict(row), "steps": json.loads(row["steps"] or "[]"), "about": json.loads(row["about"] or "{}")} for row in rows]
 
 
 def took(model, limit=20):

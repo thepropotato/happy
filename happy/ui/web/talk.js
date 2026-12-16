@@ -15,6 +15,10 @@ const FOLD_MS = 16
 // WORDS ARE ALREADY ARRIVING.
 const BUSY = { hearing: true, thinking: true, listening: true }
 
+const BELL =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9" /><path d="M10.2 20.5a2 2 0 0 0 3.6 0" /></svg>'
+
 const Talk = (() => {
   let stream = null
   let turn = null // THE EXCHANGE EVERYTHING IS LANDING IN.
@@ -380,6 +384,31 @@ const Talk = (() => {
     return row
   }
 
+  // WHAT HAPPY STARTED BY HIMSELF, LIKE NEWS OF A JOB. NOBODY SAID IT, SO IT IS A ROW LIKE
+  // A CALL'S AND NOT A BUBBLE. IT ALWAYS OPENS: THAT IS ALSO HOW A LONG LINE IS READ WHOLE.
+  function notice(text, about) {
+    const row = element('div', 'call notice')
+    const face = element('button', 'face')
+
+    const bell = element('span', 'bell')
+
+    bell.innerHTML = BELL
+    face.append(bell, element('span', 'why', text), element('span', 'go', '›'))
+    face.onclick = () => row.classList.toggle('open')
+    row.append(face)
+
+    const held = Object.entries(about || {})
+
+    if (held.length) {
+      const inside = element('div', 'inside')
+
+      for (const [key, value] of held) line(inside, key, homed(value), 'back')
+      row.append(inside)
+    }
+
+    return row
+  }
+
   // ── CALLS THAT ARE STILL GOING ──
 
   function tick() {
@@ -425,7 +454,7 @@ const Talk = (() => {
   function replay(each) {
     const box = begun()
 
-    if (each.message) box.append(make('you', each.message).line)
+    if (each.message) box.append(each.unasked ? notice(each.message, each.about) : make('you', each.message).line)
 
     const reply = each.reply || ''
     let at = 0
@@ -500,9 +529,10 @@ const Talk = (() => {
     message(word) {
       bare()
 
-      if (word.who === 'you' || word.unprompted) begun()
+      if (word.who !== 'happy' || word.unprompted) begun()
 
-      add(word.who, word.text)
+      if (word.who === 'notice') land(notice(word.text, word.about))
+      else add(word.who, word.text)
 
       if (word.who === 'you') bottom()
     },

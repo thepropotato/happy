@@ -861,6 +861,10 @@ class Face(QObject):
     def user(self, text):
         self.emit({"is": "message", "who": "you", "text": text})
 
+    def notice(self, text, about=None):
+        """What a turn Happy starts himself is about, shown apart from what the person says: one line that opens to the rest."""
+        self.emit({"is": "message", "who": "notice", "text": text, "about": about or {}})
+
     def reply(self, text):
         if text:
             self.emit({"is": "message", "who": "happy", "text": text})
@@ -932,7 +936,8 @@ def past(limit=40):
     rows = []
     for turn in reversed(history.recent(limit=limit)):
         rows.append({
-            "message": turn["request"], "reply": turn["reply"], "seconds": turn["seconds"], "unsaid": turn.get("unsaid") or "",
+            "message": turn["request"], "unasked": bool(turn["unasked"]), "about": turn["about"],
+            "reply": turn["reply"], "seconds": turn["seconds"], "unsaid": turn.get("unsaid") or "",
             "tools": [{"name": step.get("tool"), "why": step.get("label"), "args": step.get("args"),
                        "result": step.get("result"), "failed": step.get("ok") is False} for step in turn["steps"]],
         })

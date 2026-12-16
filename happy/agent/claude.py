@@ -65,7 +65,10 @@ def carried():
         return ""
     lines = []
     for turn in turns:
-        lines.append(f"They said: {turn['request'][:600]}" if turn["request"] else "Without being asked:")
+        if turn["request"] and not turn["unasked"]:
+            lines.append(f"They said: {turn['request'][:600]}")
+        else:
+            lines.append(f"Without being asked{' (' + turn['request'][:600] + ')' if turn['request'] else ''}:")
         if turn is turns[-1]:
             lines += [f"  {step['label']}: {' '.join(str(step.get('result') or '').split())[:500]}" for step in turn["steps"][-6:]]
         lines.append(f"You said: {turn['reply'][:800]}")
