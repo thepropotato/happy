@@ -323,15 +323,6 @@ const Chat = (() => {
     recorder.start()
   }
 
-  // ── THE SCREEN THE KEYBOARD LEAVES ──
-
-  function fit() {
-    const tall = window.visualViewport ? visualViewport.height : innerHeight
-    document.documentElement.style.setProperty('--tall', `${tall}px`)
-    document.body.classList.toggle('typing', document.activeElement === $('typed'))
-    scrollTo(0, 0)
-  }
-
   window.happy = {
     hears(heardBy) {
       hear = heardBy
@@ -360,9 +351,5 @@ const Chat = (() => {
     draw()
     $('mic').onclick = record
     $('mic').hidden = !navigator.mediaDevices || !window.MediaRecorder
-    fit()
-    if (window.visualViewport) visualViewport.addEventListener('resize', fit)
-    $('typed').addEventListener('focus', fit)
-    $('typed').addEventListener('blur', fit)
   }
 })()
