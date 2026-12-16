@@ -114,11 +114,12 @@ def allowed():
     return debugging()[0] == "on"
 
 
-def not_let_in(app):
-    """One line, once a run, when a page in Chrome went through accessibility only because Chrome has not let Happy in."""
+def not_let_in(app, stuck=False):
+    """One line when a page in Chrome went through accessibility only because Chrome has not let Happy in: once a run, and
+    every time that left Happy stuck."""
     global told
     state = debugging()[0]
-    if told or not binary() or not is_browser(app) or state == "on":
+    if told and not stuck or not binary() or not is_browser(app) or state == "on":
         return ""
     told = True
     if state == "blocked":

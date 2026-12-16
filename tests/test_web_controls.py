@@ -179,3 +179,12 @@ def test_media_results_are_said_without_the_app():
     assert spoken_media("Playing Google Chrome.") == "Playing."
     assert spoken_media("Playing the video.") == "Playing."
     assert spoken_media("Google Chrome is already playing.") == "It's already playing."
+
+
+def test_a_missing_permission_is_said_every_time_it_leaves_him_stuck(monkeypatch):
+    monkeypatch.setattr(web_controls, "told", False)
+    monkeypatch.setattr(web_controls, "binary", lambda: "agent-browser")
+    monkeypatch.setattr(web_controls, "debugging", lambda: ("blocked", None))
+    assert "Full Disk Access" in web_controls.not_let_in("Google Chrome")
+    assert web_controls.not_let_in("Google Chrome") == ""
+    assert "Full Disk Access" in web_controls.not_let_in("Google Chrome", stuck=True)
