@@ -131,6 +131,23 @@ async function connecting(code) {
 }
 
 let camera = null
+let reader = null
+
+// WHAT READS A CODE IS LARGE, AND WANTED ONLY HERE.
+function reading() {
+  reader = reader || new Promise((resolve, reject) => {
+    const script = document.createElement('script')
+    script.src = 'vendor/jsQR.js'
+    script.onload = resolve
+    script.onerror = () => {
+      reader = null
+      script.remove()
+      reject(new Error('offline'))
+    }
+    document.head.append(script)
+  })
+  return reader
+}
 
 async function scan() {
   only('scan')
@@ -138,6 +155,13 @@ async function scan() {
   const canvas = document.createElement('canvas')
   const sight = canvas.getContext('2d', { willReadFrequently: true })
 
+  try {
+    await reading()
+  } catch (error) {
+    ask({ title: 'Couldn\'t open the scanner', say: 'Check that this phone is online, then try again.', go: ['Try again', scan], other: ['Back', start] })
+    return
+  }
+  if (node('scan').hidden) return
   try {
     camera = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
   } catch (error) {
@@ -193,8 +217,7 @@ function start() {
     return
   }
   if (rooms.length) {
-    if (rooms.length === 1 && location.hash !== '#home') location.replace(`chat.html?c=${rooms[0]}`)
-    else home()
+    if (!straight()) home()
     return
   }
   ask({
@@ -218,4 +241,4 @@ addEventListener('hashchange', start)
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && !node('home').hidden) home()
 })
-start()
+if (!leaving) start()
