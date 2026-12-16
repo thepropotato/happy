@@ -12,6 +12,7 @@ https://github.com/user-attachments/assets/1dd26595-ba60-4191-a712-92f5a7c52670
 - "Pause the video." "Next song." "Close this tab." "Switch to the Gmail tab."
 - "Open the happy project in VS Code." "Show my resume in Finder."
 - "Click Send in Mail." "Type hello into the search box in Spotify." "In Finder, choose View, as List." Happy works the buttons, fields and menus inside an app by their names, even when the app is behind other windows, and says when it could not see the result.
+- What has no name to go by, like a video player's icons, a map or a canvas, Happy works with the mouse, at the spot it sees on the screen (with Claude). It looks again the moment before it presses: if a window, the page or your own hand has moved since, it presses nothing. Permission prompts stay yours.
 - "Do I have unread WhatsApp messages?" "Find the address I sent my dad." "Tell mom I'll be late."
 - "Read my latest emails." (through whichever email MCP server you add) "Summarise this article." "What's on my screen?"
 - "Build me a snake game." Happy opens a coding agent in a Terminal window with the task typed in, so you watch it work.

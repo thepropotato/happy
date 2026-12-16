@@ -1244,6 +1244,7 @@ class Happy:
         tools.unprompted.set(self.words is not None)
         tools.seen.set([])
         tools.handed.set({})
+        tools.stage.set(None)
         try:
             final = await self.backend.turn(text, emit)
         except Exception as error:

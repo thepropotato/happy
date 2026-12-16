@@ -1,11 +1,9 @@
 """Seeing what is on screen, and pressing, typing and clicking in the front app."""
 
 import re
-import subprocess
 import sys
-import tempfile
 import time
-from pathlib import Path
+from dataclasses import dataclass, field
 from typing import Annotated, Literal
 
 from happy.system import Failed, native
@@ -13,17 +11,80 @@ from happy import tools
 from happy.tools import Image, tool
 
 
-def shrink(png, longest=1440):
-    """Scales a Retina screenshot down so it costs fewer tokens to look at, as a JPEG, since a
-    brain's connection limits how big one message can be."""
-    if sys.platform != "darwin":
+UNTRUSTED = ("Happy needs Accessibility permission for that: turn on Happy in System Settings, Privacy & Security, "
+             "Accessibility. If it is already on, turn it off and on again, then quit and reopen Happy.")
+# A PICTURE BIGGER THAN THIS IS SHRUNK AGAIN BEFORE A MODEL SEES IT, AND ITS SPOTS WOULD NO LONGER BE WHERE THEY LOOK.
+LONGEST, MOST = 1440, 1_150_000
+# A SPOT IN A PICTURE OLDER THAN THIS MAY HOLD SOMETHING ELSE BY NOW.
+FRESH = 90
+# WHAT SURROUNDS A SPOT, IN PIXELS OF THE PICTURE, HAS TO BE AS IT WAS: AT MOST THIS SHARE OF IT MAY HAVE CHANGED, A PIXEL
+# COUNTING AS CHANGED ONCE IT IS THIS MUCH BRIGHTER OR DARKER, OUT OF 255. A BUTTON LIGHTING UP UNDER THE POINTER IS LESS.
+PATCH, SHARE, CHANGED = 36, 0.05, 40
+# THE LONGEST THE BUTTON IS EVER KEPT DOWN, IN SECONDS.
+HELD = 10
+# HOW FAR THE POINTER MAY BE FROM WHERE IT WAS PUT BEFORE IT COUNTS AS MOVED BY THE PERSON.
+STEADY = 3
+# A CLOSER LOOK SHOWS THIS MUCH OF THE SCREEN'S WIDTH AND HEIGHT.
+CLOSER = 1 / 3
+
+
+@dataclass
+class View:
+    """The latest picture of the screen: the part it shows, in the system's own units, and how big the picture is."""
+
+    box: tuple
+    size: tuple
+    at: float
+    # THE PICTURE ITSELF AND THE WINDOWS THAT WERE UP, TO TELL WHETHER A SPOT IN IT STILL HOLDS WHAT IT SHOWED.
+    shot: bytes = b""
+    windows: list = field(default_factory=list)
+
+    def spot(self, x, y):
+        """Where on the screen a spot in the picture is."""
+        left, top, wide, tall = self.box
+        return left + (x + 0.5) * wide / self.size[0], top + (y + 0.5) * tall / self.size[1]
+
+
+view: View | None = None
+
+
+def fitted(wide, tall):
+    """The size a picture of something this shape is shown at."""
+    scale = min(LONGEST / max(wide, tall), (MOST / (wide * tall)) ** 0.5)
+    return max(1, int(wide * scale)), max(1, int(tall * scale))
+
+
+def shrink(png, size=None):
+    """The picture at a size, as a JPEG: a screenshot costs fewer tokens to look at, and a brain's connection limits how
+    big one message can be."""
+    from PySide6.QtCore import QBuffer, Qt
+    from PySide6.QtGui import QImage
+
+    picture = QImage.fromData(png)
+    if picture.isNull():
         return png
-    with tempfile.TemporaryDirectory() as tmp:
-        path, out = Path(tmp) / "shot", Path(tmp) / "shot.jpg"
-        path.write_bytes(png)
-        subprocess.run(["sips", "-Z", str(longest), "-s", "format", "jpeg", "-s", "formatOptions", "75", str(path), "--out", str(out)],
-                       capture_output=True)
-        return out.read_bytes() if out.exists() and out.stat().st_size else png
+    out = QBuffer()
+    out.open(QBuffer.OpenModeFlag.WriteOnly)
+    picture.scaled(*(size or fitted(picture.width(), picture.height())), Qt.AspectRatioMode.IgnoreAspectRatio,
+                   Qt.TransformationMode.SmoothTransformation).save(out, "JPEG", 80)
+    return bytes(out.data()) or png
+
+
+def picture(box):
+    """That part of the screen, pictured, which the mouse then finds its spots in."""
+    global view
+    size, windows = fitted(*box[2:]), native.stack()
+    shot = shrink(native.screenshot(box), size)
+    view = View(box, size, time.monotonic(), shot, windows)
+    tools.stage.set(native.frontmost())
+    return shot
+
+
+def around(spot):
+    """The part of the display in front that a closer look at a spot shows, kept inside the display."""
+    left, top, wide, tall = native.display()
+    w, h = wide * CLOSER, tall * CLOSER
+    return min(max(spot[0] - w / 2, left), left + wide - w), min(max(spot[1] - h / 2, top), top + tall - h), w, h
 
 
 def describe():
@@ -51,14 +112,135 @@ def describe():
     return "\n".join(lines)
 
 
+def greys(png, part=None, size=None):
+    """A picture, or a part of it, as rows of brightness, 0 to 255; None when it cannot be read."""
+    import numpy
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QImage
+
+    seen = QImage.fromData(png)
+    if seen.isNull():
+        return None
+    if part:
+        seen = seen.copy(*part)
+    if size:
+        seen = seen.scaled(*size, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+    seen = seen.convertToFormat(QImage.Format.Format_Grayscale8)
+    rows = numpy.frombuffer(seen.constBits(), numpy.uint8).reshape(seen.height(), seen.bytesPerLine())
+    return rows[:, :seen.width()].astype(float)
+
+
+def strayed(one, other):
+    """Whether two pictures of one place show different things."""
+    return one is None or other is None or one.shape != other.shape or (abs(one - other) > CHANGED).mean() > SHARE
+
+
+def moved_on(x, y):
+    """What is no longer as the latest picture showed it at a spot, in words, or "": the window there, or what it shows."""
+    def there(windows):
+        return [(number, box, title) for number, box, title in windows
+                if box[0] <= spot[0] < box[0] + box[2] and box[1] <= spot[1] < box[1] + box[3]]
+
+    spot = view.spot(x, y)
+    then, now = there(view.windows), there(native.stack())
+    if [each[:2] for each in then] != [each[:2] for each in now]:
+        return "another window is there, or the window moved"
+    left, top = (min(max(0, at - PATCH // 2), most - PATCH) for at, most in zip((x, y), view.size))
+    scale = view.box[2] / view.size[0], view.box[3] / view.size[1]
+    box = view.box[0] + left * scale[0], view.box[1] + top * scale[1], PATCH * scale[0], PATCH * scale[1]
+    seen = greys(native.screenshot(box), size=(PATCH, PATCH))
+    if not strayed(greys(view.shot, (left, top, PATCH, PATCH)), seen):
+        return ""
+    # WHAT NEVER STANDS STILL, LIKE A VIDEO, IS NOT ASKED TO LOOK THE SAME, ONLY TO BE IN THE SAME WINDOW ON THE SAME PAGE.
+    if strayed(seen, greys(native.screenshot(box), size=(PATCH, PATCH))) and then == now:
+        return ""
+    return "it looks different there"
+
+
+def placed(x, y):
+    """A spot in the latest picture as a place on the screen; Failed says why it cannot be told."""
+    if view is None or time.monotonic() - view.at > FRESH:
+        raise Failed("there is no recent picture to find that spot in. Call look_at_screen, then give the spot in its picture")
+    if not (0 <= x < view.size[0] and 0 <= y < view.size[1]):
+        raise Failed(f"{x}, {y} is outside the latest picture, which is {view.size[0]} wide and {view.size[1]} high")
+    return view.spot(x, y)
+
+
 @tool(label="Looking at the screen")
-def look_at_screen():
-    """See what is on the screen right now: the app and window in front, the browser tab, any selected text, and a picture when the brain can see."""
+def look_at_screen(
+    x: Annotated[int, "for a closer look, the spot to look at, from the left of the latest picture"] = None,
+    y: Annotated[int, "for a closer look, the spot to look at, from the top of the latest picture"] = None,
+):
+    """See what is on the screen right now: the app and window in front, the browser tab, any selected text, and a picture when the brain can see. With x and y, a closer look at that spot of the latest picture, for small things."""
     note = describe()
     try:
-        return Image(shrink(native.screenshot()), note)
-    except Failed:
-        return note
+        closer = x is not None and y is not None
+        shot = picture(around(placed(x, y)) if closer else native.display())
+        return Image(shot, f"{note}\n{'A closer look' if closer else 'The picture'}, {view.size[0]} wide and {view.size[1]} high.")
+    except Failed as error:
+        return f"{note}\nNo picture: {error}."
+
+
+MOUSE = {"click": "Clicking", "double_click": "Double-clicking", "right_click": "Right-clicking", "move": "Pointing at", "hold": "Holding down",
+         "drag": "Dragging", "scroll_up": "Scrolling up over", "scroll_down": "Scrolling down over"}
+
+
+@tool(label=lambda args: f"{MOUSE.get(args.get('action'), 'Using the mouse on')} {args.get('what') or 'a spot on the screen'}", looks=True, sees=True, front=True)
+def mouse(
+    action: Literal["click", "double_click", "right_click", "move", "hold", "drag", "scroll_up", "scroll_down"],
+    what: Annotated[str, "what is at that spot, in a few words, like the volume icon"],
+    x: Annotated[int, "the middle of it, in pixels from the left of the latest picture"],
+    y: Annotated[int, "the middle of it, in pixels from the top of the latest picture"],
+    to_x: Annotated[int, "for drag, where to let go"] = None,
+    to_y: Annotated[int, "for drag, where to let go"] = None,
+    seconds: Annotated[float, "for hold, how long to keep it pressed, 1 if not said; for drag, how long to hold before moving, for what is picked up by a long press"] = None,
+):
+    """Use the mouse on anything the latest picture of the screen shows, in any app: icons, players, canvases, maps, games, whatever use_app has no name for. Look at the screen first; a closer look makes small things sure. move rests on a spot, for what only shows under the pointer. It comes back with a new picture of the same part of the screen, to see what it did and to take the next spot from. When the screen has changed since the latest picture, nothing is pressed and the new picture says so."""
+    if not native.trusted():
+        return f"Error: {UNTRUSTED}"
+    from happy.system import popups
+
+    try:
+        spot = placed(x, y)
+        if action == "drag" and (to_x is None or to_y is None):
+            return "Error: nothing was dragged: say where to, with to_x and to_y."
+        ends = [(x, y)] + ([(to_x, to_y)] if action == "drag" else [])
+        to = placed(to_x, to_y) if action == "drag" else None
+        part, changed = view.box, ""
+        native.glide(spot)
+        if action != "move":
+            # THE SCREEN IS THEIRS TOO: EVERYTHING IS LOOKED AT AGAIN WITH THE POINTER THERE, THE MOMENT BEFORE IT PRESSES.
+            asking = next(filter(None, (popups.guarding(view.spot(*end)) for end in ends)), None)
+            if asking:
+                return f"Error: nothing was pressed: that spot is on {popups.described(asking)}."
+            changed = next(filter(None, (moved_on(*end) for end in ends)), "")
+            # LAST, SINCE LOOKING TAKES A MOMENT: A POINTER THAT IS NOT WHERE IT WAS PUT IS IN THEIR HAND.
+            if max(abs(a - b) for a, b in zip(native.pointer(), spot)) > STEADY:
+                changed = "they are moving the mouse themselves"
+            if not changed:
+                native.mouse(action, spot, to, min(max(seconds if seconds is not None else action == "hold", 0), HELD))
+                time.sleep(0.5)
+    except Failed as error:
+        return f"Error: nothing was pressed: {error}."
+    if changed:
+        said = (f"Nothing was pressed on {what}: since the last picture, {changed}. This is how it is now. Go on from here if it "
+                "still makes sense; if they are doing something else, leave it and say so.")
+    else:
+        said = f"{MOUSE[action]} {what}: done. This is how it looks now; check that it did what was wanted."
+    try:
+        return Image(picture(part), said)
+    except Failed as error:
+        return f"{said} It could not be pictured: {error}."
+
+
+def elsewhere():
+    """Why keys must not go to the app in front: it is not the one Happy last saw or worked in. "" when it is."""
+    before, now = tools.stage.get(), native.frontmost()
+    tools.stage.set(now)
+    if not before or before == now:
+        return ""
+    return (f"Error: nothing was pressed: {now or 'nothing'} is in front now, where {before} was. They may have switched to it "
+            "themselves. Look at the screen, and go on only if it still makes sense.")
 
 
 # KEYS THAT TAKE WHATEVER IS MARKED OR IN FRONT, SO WHAT THEY DO CANNOT BE KNOWN FROM THE KEY ALONE.
@@ -101,20 +283,25 @@ def screen_now():
     return front, native.front_window_title(), front_terminal() if front == "Terminal" else ""
 
 
-@tool(label="Pressing {keys}", looks=True)
+@tool(label="Pressing {keys}", looks=True, front=True)
 def press_keys(keys: Annotated[str, "like cmd+t, ctrl+shift+tab, escape or return"]):
     """Press a key or shortcut the person asked for in the app in front. Never use it to answer a dialog or a question on screen: use_app presses a button by its name, and tell_coding_agent picks a coding agent's answer. Never use it to run commands, do coding work or take a screenshot."""
-    stopped = in_the_way(keys)
+    stopped = in_the_way(keys) or elsewhere()
     if stopped:
         return stopped
     before = screen_now()
     for combo in re.split(r",\s+|\s+then\s+", keys.strip()):
         native.press(combo.strip())
         time.sleep(0.05)
+    if re.search(r"cmd|command|alt|opt|win", keys, re.I):
+        # A SHORTCUT CAN BRING ANOTHER APP FORWARD, WHICH TAKES A MOMENT.
+        time.sleep(0.3)
+    tools.stage.set(native.frontmost())
     if not {part.strip().lower() for part in re.split(r",\s+|\s+then\s+", keys)} & TAKES:
         return f"Pressed {keys}."
     time.sleep(0.5)
     after = screen_now()
+    tools.stage.set(after[0])
     if after[0] != before[0]:
         return f"Pressed {keys}. {after[0] or 'Nothing'} is in front now, instead of {before[0] or 'nothing'}."
     if after == before:
@@ -137,9 +324,12 @@ def take_screenshot(
     return f"Saved the screenshot at {path}."
 
 
-@tool(label="Typing", looks=True)
+@tool(label="Typing", looks=True, front=True)
 def type_text(text: Annotated[str, "exactly what to type"], then_enter: bool = False):
     """Type text the person dictated into the field they have focused. Never use it to run commands, write code or work in a terminal."""
+    stopped = elsewhere()
+    if stopped:
+        return stopped
     native.paste(text)
     if then_enter:
         native.press("return")
@@ -206,12 +396,13 @@ def pick(win, target, fields=False, found=None):
     found = found if found is not None else all_controls(win)
     if not found:
         raise Failed(f"{win.app} does not show its controls to other apps, so nothing in it can be named. "
-                     "Keyboard shortcuts or a look at the screen are the way in.")
+                     "Keyboard shortcuts, or the screen itself and the mouse, are the way in.")
     hits = ranked(found, target, fields)
     if not hits:
         kinds = "fields" if fields else "controls"
         near = ", ".join(c.label[:40] for c in found if (c.field if fields else c.listed))[:500]
-        raise Failed(f"Nothing called {target} in {win.app}. Its {kinds} include: {near or 'none with names'}.")
+        raise Failed(f"Nothing called {target} in {win.app}. Its {kinds} include: {near or 'none with names'}. "
+                     "What has no name here may still show on the screen, for the mouse.")
     return hits[0]
 
 
@@ -240,7 +431,7 @@ def look(win):
     listing.update(pid=win.pid, items=items)
     if not items:
         return (f"{win.app} does not show its controls to other apps, so nothing in it can be named. "
-                "Keyboard shortcuts or a look at the screen are the way in.")
+                "Keyboard shortcuts, or the screen itself and the mouse, are the way in.")
     lines = []
     for n, c in enumerate(items[:80], 1):
         held = f": {c.value[:60]!r}" if c.field and c.value and c.value != c.label else ""
@@ -258,7 +449,7 @@ def labelled(args):
             "scroll": f"Scrolling {target or 'down'}{where}"}.get(action, "Using the app")
 
 
-@tool(label=labelled, looks=True)
+@tool(label=labelled, looks=True, front=True)
 def use_app(
     action: Literal["look", "click", "type", "menu", "scroll"],
     target: Annotated[str, "the words on the control, its number from look, a menu path like View > as List, or top, bottom, up or down"] = "",
@@ -272,78 +463,81 @@ def use_app(
     if controls is None:
         return "Working inside apps needs a Mac or Windows."
     if not native.trusted():
-        return ("Happy needs Accessibility permission for that: turn on Happy in System Settings, Privacy & Security, "
-                "Accessibility. If it is already on, turn it off and on again, then quit and reopen Happy.")
+        return UNTRUSTED
+    stopped = "" if app else elsewhere()
+    if stopped:
+        return stopped
     front = app or native.frontmost()
     # A PAGE IN THE PERSON'S CHROME GOES THROUGH agent-browser WHEN IT IS CONNECTED; MENUS STAY WITH THE OS.
     via = web_controls if action != "menu" and web_controls.usable(front) else controls
-    said = act(via, action, target, text, app, then_enter)
-    return said + ("" if via is web_controls or action == "menu" else web_controls.not_let_in(front))
+    stuck = False
+    try:
+        said = act(via, action, target, text, app, then_enter)
+    except Failed as error:
+        said, stuck = str(error), True
+    tools.stage.set(native.frontmost())
+    return said + ("" if via is web_controls or action == "menu" else web_controls.not_let_in(front, stuck))
 
 
 def act(controls, action, target, text, app, then_enter):
-    from happy.system import Failed
-
-    try:
-        win = controls.window(app)
-        win.via = controls
-        if action == "click" and re.search(r"\S\s*(?:>|→)\s*\S", target):
-            # "VIEW > AS LIST" IS A MENU PATH, WHATEVER THE ACTION SAID.
-            action = "menu"
-        if action == "look":
-            return look(win)
-        if action == "menu":
-            path = [p.strip() for p in re.split(r"\s*(?:>|→|/|,)\s*", target) if p.strip()]
-            if not path:
-                return "Say which menu item, like File > Export."
-            # AN APP GREYS OUT ITS MENUS WHILE IT IS NOT THE ONE IN FRONT.
-            controls.bring_forward(win)
-            walked = controls.menu(win, path)
-            return f"Chose {' > '.join(walked)} in {win.app}."
-        if action == "scroll":
-            where = next((w for w in ("top", "bottom", "up", "down") if w in target.lower()), "down")
-            said = " ".join(words_of(tools.asked.get() or ""))
-            # "SCROLL TO THE BOTTOM" SENT AS "DOWN" WOULD MOVE A QUARTER AND BE CALLED THE BOTTOM.
-            if where == "down" and re.search(r"\b(bottom|end)\b", said):
-                where = "bottom"
-            elif where == "up" and re.search(r"\b(top|beginning|start)\b", said):
-                where = "top"
-            spot = controls.scroll(win, where)
-            at = "" if spot is None else " It is at the top." if spot <= 0.01 else " It is at the bottom." if spot >= 0.99 else ""
-            return f"Scrolled {where} in {win.app}.{at}"
-        if not target.strip():
-            return f"Say which {'field' if action == 'type' else 'control'} in {win.app}, by its words or its number from look."
-        if action == "type":
-            field = pick(win, target, fields=True)
-            if not field.field:
-                # A SEARCH BUTTON THAT OPENS INTO A FIELD, AS IN FINDER: PRESS IT, THEN THE FIELD IS THERE.
-                controls.press(field, win)
-                time.sleep(0.4)
-                opened = controls.focused_field(win)
-                if opened is None:
-                    return f"{field.label} in {win.app} is a {field.kind}, not somewhere to type, and pressing it opened no field."
-                field = opened
-            if not controls.set_text(field, text, win):
-                return f"Typed into {field.label} in {win.app}, but it does not show the text back, so it could not be checked."
-            if then_enter:
-                if hasattr(controls, "enter"):
-                    controls.enter(win)
-                else:
-                    controls.bring_forward(win)
-                    native.press("return")
-            return f"{field.label} in {win.app} now says {text[:200]!r}{' and Return was pressed' if then_enter else ''}."
-        found = all_controls(win)
-        control = pick(win, target, found=found)
-        if not control.enabled:
-            return f"The {control.kind} {control.label} in {win.app} is greyed out, so it cannot be pressed right now."
-        before = state(win, found)
-        how = controls.press(control, win)
-        time.sleep(0.4)
-        seen = change(before, state(win), control, win)
-        done = f"{how.capitalize()} the {control.kind} {control.label[:80]} in {win.app}."
-        return f"{done} {seen}" if seen else f"{done} Nothing in the window changed that could be seen, so check before saying it worked."
-    except Failed as error:
-        return str(error)
+    """Does one thing in an app and says what came of it; Failed says what was in the way."""
+    win = controls.window(app)
+    win.via = controls
+    if action == "click" and re.search(r"\S\s*(?:>|→)\s*\S", target):
+        # "VIEW > AS LIST" IS A MENU PATH, WHATEVER THE ACTION SAID.
+        action = "menu"
+    if action == "look":
+        return look(win)
+    if action == "menu":
+        path = [p.strip() for p in re.split(r"\s*(?:>|→|/|,)\s*", target) if p.strip()]
+        if not path:
+            return "Say which menu item, like File > Export."
+        # AN APP GREYS OUT ITS MENUS WHILE IT IS NOT THE ONE IN FRONT.
+        controls.bring_forward(win)
+        walked = controls.menu(win, path)
+        return f"Chose {' > '.join(walked)} in {win.app}."
+    if action == "scroll":
+        where = next((w for w in ("top", "bottom", "up", "down") if w in target.lower()), "down")
+        said = " ".join(words_of(tools.asked.get() or ""))
+        # "SCROLL TO THE BOTTOM" SENT AS "DOWN" WOULD MOVE A QUARTER AND BE CALLED THE BOTTOM.
+        if where == "down" and re.search(r"\b(bottom|end)\b", said):
+            where = "bottom"
+        elif where == "up" and re.search(r"\b(top|beginning|start)\b", said):
+            where = "top"
+        spot = controls.scroll(win, where)
+        at = "" if spot is None else " It is at the top." if spot <= 0.01 else " It is at the bottom." if spot >= 0.99 else ""
+        return f"Scrolled {where} in {win.app}.{at}"
+    if not target.strip():
+        return f"Say which {'field' if action == 'type' else 'control'} in {win.app}, by its words or its number from look."
+    if action == "type":
+        field = pick(win, target, fields=True)
+        if not field.field:
+            # A SEARCH BUTTON THAT OPENS INTO A FIELD, AS IN FINDER: PRESS IT, THEN THE FIELD IS THERE.
+            controls.press(field, win)
+            time.sleep(0.4)
+            opened = controls.focused_field(win)
+            if opened is None:
+                return f"{field.label} in {win.app} is a {field.kind}, not somewhere to type, and pressing it opened no field."
+            field = opened
+        if not controls.set_text(field, text, win):
+            return f"Typed into {field.label} in {win.app}, but it does not show the text back, so it could not be checked."
+        if then_enter:
+            if hasattr(controls, "enter"):
+                controls.enter(win)
+            else:
+                controls.bring_forward(win)
+                native.press("return")
+        return f"{field.label} in {win.app} now says {text[:200]!r}{' and Return was pressed' if then_enter else ''}."
+    found = all_controls(win)
+    control = pick(win, target, found=found)
+    if not control.enabled:
+        return f"The {control.kind} {control.label} in {win.app} is greyed out, so it cannot be pressed right now."
+    before = state(win, found)
+    how = controls.press(control, win)
+    time.sleep(0.4)
+    seen = change(before, state(win), control, win)
+    done = f"{how.capitalize()} the {control.kind} {control.label[:80]} in {win.app}."
+    return f"{done} {seen}" if seen else f"{done} Nothing in the window changed that could be seen, so check before saying it worked."
 
 
 YES = re.compile(r"\b(yes|yeah|yep|yup|sure|ok|okay|allow|allowed|grant|give it|go ahead|do it|fine|let it|please do)\b", re.I)

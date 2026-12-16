@@ -64,6 +64,8 @@ class Tool:
     needs: Callable | None = None
     check: Callable | None = None
     looks: bool = False
+    sees: bool = False
+    front: bool = False
     wait: float = WAIT
     watch: Watch | None = None
     params: dict = field(default_factory=dict)
@@ -118,6 +120,8 @@ asked = ThisTurn()
 seen = ThisTurn()
 # WHAT TOOLS PUT IN FRONT OF THE PERSON WORD FOR WORD THIS TURN: IT GOES UNDER THE ANSWER AS IT IS, AND IS NOT READ ALOUD.
 handed = ThisTurn()
+# THE APP IN FRONT WHEN HAPPY LAST SAW OR WORKED THE SCREEN THIS TURN; None WHEN A STEP MAY HAVE BROUGHT ANOTHER FORWARD.
+stage = ThisTurn()
 GENERIC = {"the", "a", "an", "my", "this", "that", "file", "folder", "document", "doc", "of", "in", "on", "for", "and",
            "pdf", "txt", "docx", "xlsx", "pptx", "png", "jpg", "jpeg", "md", "csv", "zip", "json"}
 
@@ -203,9 +207,10 @@ def schema_of(fn):
     return {"type": "object", "properties": props, "required": required}
 
 
-def tool(say="", label="", local_only=False, needs=None, check=None, looks=False, wait=WAIT, watch=None):
+def tool(say="", label="", local_only=False, needs=None, check=None, looks=False, sees=False, front=False, wait=WAIT, watch=None):
     """Registers a function as a tool; its docstring is what the model reads. looks: it works the screen or another
-    app, so what pops up after it is checked and told. wait: how long it may take before Happy stops waiting for it.
+    app, so what pops up after it is checked and told. sees: it is of use only to a brain that can see pictures. front: it acts on whatever app is in
+    front, and keeps track of which one that is. wait: how long it may take before Happy stops waiting for it.
     watch: how a reminder can watch it."""
 
     def wrap(fn):
@@ -213,7 +218,7 @@ def tool(say="", label="", local_only=False, needs=None, check=None, looks=False
         schema = schema_of(fn)
         REGISTRY[fn.__name__] = Tool(
             name=fn.__name__, fn=fn, description=doc, schema=schema, say=say, label=label,
-            local_only=local_only, needs=needs, check=check, looks=looks, wait=wait, watch=watch, params=schema["properties"],
+            local_only=local_only, needs=needs, check=check, looks=looks, sees=sees, front=front, wait=wait, watch=watch, params=schema["properties"],
         )
         return fn
 
@@ -301,6 +306,8 @@ async def call(name, args):
     from happy.system import popups
 
     before = await asyncio.to_thread(popups.snapshot)
+    if tool_.looks and not tool_.front:
+        stage.set(None)
     job = asyncio.ensure_future(tool_.fn(**clean) if inspect.iscoroutinefunction(tool_.fn) else asyncio.to_thread(tool_.fn, **clean))
     started = time.monotonic()
     while not job.done():
@@ -399,7 +406,7 @@ def changed(before, now):
 def available(local=True):
     """The tools that can run right now, for the given kind of brain."""
     load()
-    return [t for t in REGISTRY.values() if t.ready() and (local or not t.local_only)]
+    return [t for t in REGISTRY.values() if t.ready() and not (t.sees if local else t.local_only)]
 
 
 def load():
