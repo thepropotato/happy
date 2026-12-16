@@ -57,6 +57,14 @@ jobs:
           & "$data\app\.venv\Scripts\python.exe" -c "import happy.cli, happy.app; print('Happy imports on Windows')"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Happy sees the screen and works a window with the mouse
+        shell: powershell
+        run: |
+          $app = Join-Path $env:USERPROFILE ".happy\app"
+          $env:PYTHONPATH = $app
+          & "$app\.venv\Scripts\python.exe" tests\mouse_for_real.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: An update runs its installer and opens Happy again after he has quit
         shell: powershell
         run: |
