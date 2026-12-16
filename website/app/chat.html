@@ -30,9 +30,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
         </a>
         <canvas class="small" id="small"></canvas>
-        <span class="who"><span class="name" id="name">Happy</span><span class="on" id="on"></span></span>
-        <span class="spacer"></span>
-        <span class="status" id="status"><span class="beat"></span><span id="mood">connecting</span></span>
+        <span class="who">
+          <span class="name" id="name">Happy</span>
+          <span class="status" id="status"><span class="beat"></span><span class="on" id="on"></span><span id="mood">connecting</span></span>
+        </span>
       </header>
 
       <div class="amiss" id="amiss" hidden>
@@ -49,6 +50,9 @@
 
       <main class="panes">
         <div class="stream" id="stream"></div>
+        <button class="down" id="down" type="button" aria-label="Go to the latest" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 10 6 6 6-6" /></svg>
+        </button>
         <div id="settings" hidden></div>
         <div class="waiting" id="waiting"></div>
 
@@ -63,9 +67,13 @@
         </form>
 
         <div class="recording" id="recording" hidden>
-          <button class="quiet" id="unrecord" type="button">Cancel</button>
+          <button class="composer-action" id="unrecord" type="button" aria-label="Cancel">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
           <span class="clock"><span class="beat"></span><span id="clock">0:00</span></span>
-          <button class="main" id="sendnote" type="button">Send</button>
+          <button class="composer-action send" id="sendnote" type="button" aria-label="Send">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 14 0 m-6 -6 6 6 -6 6" /></svg>
+          </button>
         </div>
       </main>
     </div>
@@ -83,6 +91,7 @@
     <script src="../face/life.js"></script>
     <script src="ui/ideas.js"></script>
     <script src="ui/talk.js"></script>
+    <script src="badge.js"></script>
     <script src="line.js"></script>
     <script src="chat.js"></script>
     <script src="ui/app.js"></script>

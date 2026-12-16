@@ -185,66 +185,170 @@ const Chat = (() => {
     line.expect()
   }
 
-  // ── FILES HAPPY SENT ──
+  // ── WHAT HAPPY SENT: WORDS AS WORDS, PICTURES AS PICTURES, ANY OTHER FILE AS A CARD ──
 
   const Files = (() => {
+    const PICTURE = /\.(png|jpe?g|gif|webp|heic|bmp)$/i
+    const MOST_KEPT = 40
+    const PAPER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></svg>'
     const asked = new Map()
+    const named = (path) => path.split(/[\\/]/).pop()
+    const place = (path) => `file?${new URLSearchParams({ room, path })}`
+    const shelf = () => caches.open('happy-files')
+
+    // KEPT ON THE PHONE ONCE FETCHED, SO IT OPENS AT ONCE NEXT TIME, AND WHILE THE COMPUTER SLEEPS.
+    async function kept(path) {
+      const held = await (await shelf()).match(place(path)).catch(() => null)
+      return held ? new File([await held.blob()], named(path), { type: held.headers.get('Content-Type') }) : null
+    }
+
+    async function keepFile(path, file) {
+      const on = await shelf()
+      await on.put(place(path), new Response(file, { headers: { 'Content-Type': file.type || 'application/octet-stream' } }))
+      const all = await on.keys()
+      for (const old of all.slice(0, Math.max(0, all.length - MOST_KEPT))) await on.delete(old)
+    }
+
+    function fetched(path) {
+      if (asked.has(path)) return asked.get(path).wait
+      const held = {}
+      held.wait = new Promise((resolve, reject) => Object.assign(held, { resolve, reject }))
+      asked.set(path, held)
+      line.say({ do: 'file', path })
+      held.slow = setTimeout(() => came({ path, error: `${computer()} didn't answer` }), 60_000)
+      return held.wait
+    }
+
+    function came(said) {
+      const held = asked.get(said.path)
+      if (!held) return
+      asked.delete(said.path)
+      clearTimeout(held.slow)
+      if (said.error) return held.reject(new Error(said.error))
+      const file = new File([Uint8Array.from(atob(said.data), (c) => c.charCodeAt(0))], said.name, { type: said.type })
+      keepFile(said.path, file).catch(() => {})
+      held.resolve(file)
+    }
+
+    async function share(file) {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {})
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(file)
+      link.download = file.name
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+    }
+
+    // A TAP FETCHES IT, AND A PHONE WANTS A TAP OF ITS OWN BEHIND SHARING, SO ONCE IT IS HERE THE CARD SAYS TO TAP AGAIN.
+    function card(path, fresh) {
+      const made = element('button', 'paper')
+      const words = element('span', 'paper-words')
+      const kind = (named(path).match(/\.(\w{1,5})$/) || [, 'file'])[1].toUpperCase()
+      const under = element('span', 'paper-kind', kind)
+      let file = null
+
+      made.type = 'button'
+      made.innerHTML = PAPER
+      words.append(element('span', 'paper-name', named(path)), under)
+      made.append(words)
+      const here = (found) => {
+        file = found
+        under.textContent = `${kind} · Tap to open`
+      }
+      if (!fresh) kept(path).then((found) => found && here(found)).catch(() => {})
+      made.onclick = async () => {
+        if (file) return share(file)
+        under.textContent = `${kind} · Getting it…`
+        try {
+          here(await fetched(path))
+        } catch (error) {
+          under.textContent = `${kind} · ${error.message}`
+        }
+      }
+      return made
+    }
+
+    function picture(path, fresh) {
+      const made = element('button', 'picture')
+
+      made.type = 'button'
+      made.setAttribute('aria-label', `Open ${named(path)}`)
+      const show = (file) => {
+        const image = document.createElement('img')
+        image.alt = named(path)
+        image.onload = () => {
+          const low = $('stream').scrollHeight - $('stream').scrollTop - $('stream').clientHeight < 120
+          made.replaceChildren(image)
+          if (low) Talk.latest()
+        }
+        // ONE THIS PHONE CANNOT DRAW IS STILL A FILE.
+        image.onerror = () => made.replaceWith(card(path))
+        image.src = URL.createObjectURL(file)
+        made.onclick = () => share(file)
+      }
+      const get = async () => {
+        try {
+          show((!fresh && (await kept(path))) || (await fetched(path)))
+        } catch (error) {
+          made.replaceWith(card(path))
+        }
+      }
+      // ONLY ONES SCROLLED TO ARE FETCHED.
+      new IntersectionObserver((seen, watch) => {
+        if (!seen.some((each) => each.isIntersecting)) return
+        watch.disconnect()
+        get()
+      }, { rootMargin: '200px' }).observe(made)
+      return made
+    }
 
     return {
-      button(path) {
-        const made = element('button', 'main file', `Open ${path.split(/[\\/]/).pop()}`)
-        made.type = 'button'
-        made.onclick = () => {
-          made.disabled = true
-          const words = made.textContent
-          made.textContent = 'Getting it…'
-          asked.set(path, { made, words })
-          line.say({ do: 'file', path })
-          setTimeout(() => {
-            if (asked.has(path)) Files.came({ path, error: `${computer()} didn't answer. Try again.` })
-          }, 60_000)
+      came,
+      // fresh IS ONE SENT JUST NOW, WHICH MAY DIFFER FROM A COPY KEPT UNDER THE SAME NAME.
+      shown({ message, file }, fresh) {
+        const parts = []
+        if (message && message.trim()) {
+          const bubble = element('div', 'line happy')
+          const words = element('div', 'words')
+          Prose.write(words, message)
+          bubble.append(words)
+          parts.push(bubble)
         }
-        return made
-      },
-      // A TAP HAS TO BE BEHIND SHARING ON A PHONE, AND THE FIRST ONE WAS SPENT FETCHING, SO THE BUTTON ASKS FOR ANOTHER.
-      came(said) {
-        const held = asked.get(said.path)
-        if (!held) return
-        asked.delete(said.path)
-        held.made.disabled = false
-        if (said.error) {
-          held.made.textContent = said.error
-          setTimeout(() => (held.made.textContent = held.words), 4000)
-          return
-        }
-        const bytes = Uint8Array.from(atob(said.data), (c) => c.charCodeAt(0))
-        const file = new File([bytes], said.name, { type: said.type })
-        held.made.textContent = `Save ${said.name}`
-        held.made.onclick = async () => {
-          if (navigator.canShare && navigator.canShare({ files: [file] })) {
-            await navigator.share({ files: [file] }).catch(() => {})
-            return
-          }
-          const link = document.createElement('a')
-          link.href = URL.createObjectURL(file)
-          link.download = said.name
-          link.click()
-          setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
-        }
+        if (file) parts.push(PICTURE.test(file) ? picture(file, fresh) : card(file, fresh))
+        return parts
       },
     }
   })()
 
   // ── VOICE NOTES ──
 
+  const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10.5-6.5z" /></svg>'
+  const REST = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 6h3.5v12H7zM13.5 6H17v12h-3.5z" /></svg>'
+  const timed = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
+
   function voice(said) {
     const bytes = Uint8Array.from(atob(said.data), (c) => c.charCodeAt(0))
-    const player = document.createElement('audio')
-    player.className = 'voice'
-    player.controls = true
-    player.src = URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' }))
+    const sound = new Audio(URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' })))
+    const made = element('button', 'voice')
+    const icon = element('span', 'voice-icon')
+    const track = element('span', 'voice-track')
+    const gone = element('span', 'voice-gone')
+    const clock = element('span', 'voice-clock', timed(said.seconds))
+    const draw = () => {
+      icon.innerHTML = sound.paused ? PLAY : REST
+      gone.style.width = `${Math.min(100, (100 * sound.currentTime) / (sound.duration || said.seconds || 1))}%`
+      clock.textContent = timed(sound.currentTime && !sound.ended ? sound.currentTime : said.seconds)
+    }
+
+    made.type = 'button'
+    made.setAttribute('aria-label', 'Play the answer')
+    track.append(gone)
+    made.append(icon, track, clock)
+    made.onclick = () => (sound.paused ? sound.play() : sound.pause())
+    for (const each of ['play', 'pause', 'timeupdate', 'ended']) sound.addEventListener(each, draw)
+    draw()
     const turns = document.querySelectorAll('#stream .turn')
-    if (turns.length) turns[turns.length - 1].append(player)
+    if (turns.length) turns[turns.length - 1].append(made)
     Talk.latest()
   }
 
@@ -294,7 +398,7 @@ const Chat = (() => {
     let wanted = false
     const tick = setInterval(() => {
       const seconds = Math.floor((Date.now() - began) / 1000)
-      $('clock').textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+      $('clock').textContent = timed(seconds)
       if (seconds >= NOTE_SECONDS) finish(true)
     }, 250)
     const finish = (send) => {
@@ -333,7 +437,7 @@ const Chat = (() => {
       else if (order.do === 'stop') line.say({ do: 'stop' })
     },
     open: (url) => window.open(url, '_blank', 'noopener'),
-    file: Files.button,
+    sent: Files.shown,
     async allow() {
       hear({ is: 'amiss', amiss: '' })
       await hello(true)
@@ -349,6 +453,14 @@ const Chat = (() => {
     hear({ is: 'tint', colour: known.colour || '#658761' })
     line = new Line(room, { heard, there, opened: () => hello(false) })
     draw()
+    const seen = () => !document.hidden && Badge.clear(room).catch(() => {})
+    seen()
+    document.addEventListener('visibilitychange', seen)
+    const stream = $('stream')
+    stream.addEventListener('scroll', () => {
+      $('down').hidden = stream.scrollHeight - stream.scrollTop - stream.clientHeight < 300
+    }, { passive: true })
+    $('down').onclick = () => stream.scrollTo({ top: stream.scrollHeight, behavior: 'smooth' })
     $('mic').onclick = record
     $('mic').hidden = !navigator.mediaDevices || !window.MediaRecorder
   }

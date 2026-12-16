@@ -381,10 +381,14 @@ const Talk = (() => {
     face.onclick = () => row.classList.toggle('open')
     row.append(face, inside)
 
-    // A FILE HE SENT TO THEIR PHONE, TO OPEN ON IT.
-    const file = !live && !each.failed && window.happy.file && /(^|__)send_to_phone$/.test(each.name || '') && (each.args || {}).file
+    // WHAT HE SENT TO THEIR PHONE IS SHOWN THERE AS WHAT IT IS, UNDER THE ROW THAT SENT IT.
+    if (!live && !each.failed && window.happy.sent && /(^|__)send_to_phone$/.test(each.name || '')) {
+      const given = element('div', 'given')
 
-    if (file) row.append(window.happy.file(file))
+      given.append(row, ...window.happy.sent(each.args || {}, Boolean(each.id)))
+
+      return given
+    }
 
     return row
   }

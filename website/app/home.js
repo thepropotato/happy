@@ -38,6 +38,9 @@ function ask({ title, say, steps, go, other, mood = 'idle' }) {
   }
 }
 
+// ONE LINE OF AN ANSWER, WITHOUT THE MARKS THAT SHAPE IT IN THE CONVERSATION.
+const plain = (text) => (text || '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*`#]+|(^|\s)[-•](?=\s)/g, ' ').replace(/\s+([.,!?])/g, '$1').replace(/\s+/g, ' ').trim()
+
 // ── THE COMPUTERS ──
 
 function home() {
@@ -50,12 +53,18 @@ function home() {
     const name = element('b', '', known.computer)
     const how = element('span', 'how')
     const word = element('span', '', 'Connecting')
-    const last = element('span', 'last', known.last || '')
+    const last = element('span', 'last', plain(known.last))
 
     card.href = `chat.html?c=${room}`
     card.style.setProperty('--colour', known.colour || '#658761')
     how.append(element('span', 'dot'), word)
-    card.append(name, how, last)
+    const unread = element('span', 'unread')
+    unread.hidden = true
+    Badge.read().then((counts) => {
+      unread.hidden = !counts[room]
+      unread.textContent = counts[room] || ''
+    }).catch(() => {})
+    card.append(name, how, last, unread)
     node('computers').append(card)
 
     const line = new Line(room, {
@@ -78,7 +87,7 @@ function home() {
         }
         if (said.is !== 'look') return
         name.textContent = said.computer
-        last.textContent = said.last
+        last.textContent = plain(said.last)
         Kept.update(room, { last: said.last })
       },
     })
@@ -205,4 +214,8 @@ node('unscan').onclick = () => {
 Aurora.start(node('aurora'))
 Smile.start(node('face'))
 addEventListener('hashchange', start)
+// BACK TO THE LIST FROM ELSEWHERE, WHAT IS UNREAD MAY HAVE CHANGED.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && !node('home').hidden) home()
+})
 start()
