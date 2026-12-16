@@ -114,7 +114,47 @@ const Chat = (() => {
         if (first) drop([first.id])
       }
       hear(word)
+      Past.add(word)
     }
+  }
+
+  // ── THE CONVERSATION AS LAST SEEN, SHOWN WHILE THE COMPUTER IS STILL BEING REACHED ──
+
+  const Past = (() => {
+    const KINDS = ['tint', 'history', 'message', 'piece', 'unsaid', 'began', 'step', 'stats', 'done']
+    const place = `past?${new URLSearchParams({ room })}`
+    const shelf = () => caches.open('happy-past')
+    let said = []
+
+    // UP TO THE LAST FINISHED TURN: HALF OF ONE WOULD LOOK STILL AT WORK.
+    function keep() {
+      const whole = said.slice(0, said.findLastIndex((word) => word.is === 'history' || word.is === 'done') + 1)
+      if (whole.length) shelf().then((on) => on.put(place, new Response(JSON.stringify(whole)))).catch(() => {})
+    }
+
+    return {
+      begin: () => (said = []),
+      add(word) {
+        if (!KINDS.includes(word.is)) return
+        const last = said[said.length - 1]
+        if (word.is === 'piece' && last && last.is === 'piece') last.text += word.text
+        else said.push({ ...word })
+        if (word.is === 'done' || word.is === 'history') keep()
+      },
+      async show() {
+        const held = await (await shelf()).match(place)
+        const kept = held ? await held.json() : []
+        // THE COMPUTER ANSWERED FIRST.
+        if (shown !== null || !kept.length) return
+        for (const word of kept) hear(word)
+        settled()
+      },
+    }
+  })()
+
+  // WHAT WAS ALREADY SAID STANDS THERE; ONLY WHAT IS NEW MOVES IN.
+  function settled() {
+    for (const turn of $('stream').children) turn.classList.add('still')
   }
 
   // HOW LOUD HE IS STAYS ON THE COMPUTER, SO HERE HIS MOUTH MOVES TO A BEAT OF ITS OWN.
@@ -153,15 +193,25 @@ const Chat = (() => {
     MOODS.loading.word = 'starting up'
     $('on').textContent = said.computer
     const same = JSON.stringify(said.words.filter((word) => word.is !== 'state'))
-    words(same === shown ? said.words.filter((word) => word.is === 'state') : said.words)
+    if (same === shown) words(said.words.filter((word) => word.is === 'state'))
+    else {
+      Past.begin()
+      Talk.quiet('')
+      words(said.words)
+      settled()
+    }
     shown = same
+    document.body.classList.remove('opening')
     hear({ is: 'hint', text: `Ask me anything. I'll do it on ${said.computer}.` })
     drop(said.took)
+    Files.again()
     for (const each of waiting) if (!each.taken && !missed(each)) pass(each)
     ring()
   }
 
   function there(awake) {
+    if (awake === false) Files.asleep()
+    if (awake === false && shown === null) $('greeting').textContent = 'Asleep'
     document.body.classList.toggle('asleep', awake !== true)
     if (awake === false) hear({ is: 'gone', reason: `${computer()} is asleep or offline. What you send waits ten minutes for it.` })
     else if (awake === null) {
@@ -190,7 +240,8 @@ const Chat = (() => {
   const Files = (() => {
     const PICTURE = /\.(png|jpe?g|gif|webp|heic|bmp)$/i
     const MOST_KEPT = 40
-    const PAPER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></svg>'
+    const KINDS = { pdf: 'pdf', doc: 'doc', docx: 'doc', pages: 'doc', txt: 'doc', md: 'doc', rtf: 'doc', xls: 'sheet', xlsx: 'sheet', csv: 'sheet', numbers: 'sheet', ppt: 'slides', pptx: 'slides', key: 'slides' }
+    const ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v13m-5-5 5 5 5-5" /></svg>'
     const asked = new Map()
     const named = (path) => path.split(/[\\/]/).pop()
     const place = (path) => `file?${new URLSearchParams({ room, path })}`
@@ -211,12 +262,19 @@ const Chat = (() => {
 
     function fetched(path) {
       if (asked.has(path)) return asked.get(path).wait
+      if (line.awake === false) return Promise.reject(new Error(`${computer()} is asleep`))
       const held = {}
       held.wait = new Promise((resolve, reject) => Object.assign(held, { resolve, reject }))
       asked.set(path, held)
-      line.say({ do: 'file', path })
-      held.slow = setTimeout(() => came({ path, error: `${computer()} didn't answer` }), 60_000)
+      // NOT REACHED YET, IT IS ASKED ONCE IT IS.
+      if (line.awake) ask(path)
       return held.wait
+    }
+
+    function ask(path) {
+      line.say({ do: 'file', path })
+      clearTimeout(asked.get(path).slow)
+      asked.get(path).slow = setTimeout(() => came({ path, error: `${computer()} didn't answer` }), 60_000)
     }
 
     function came(said) {
@@ -239,32 +297,40 @@ const Chat = (() => {
       setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
     }
 
-    // A TAP FETCHES IT, AND A PHONE WANTS A TAP OF ITS OWN BEHIND SHARING, SO ONCE IT IS HERE THE CARD SAYS TO TAP AGAIN.
+    const sized = (bytes) => (bytes < 1000 ? `${bytes} bytes` : bytes < 999_500 ? `${Math.round(bytes / 1000)} KB` : `${(bytes / 1e6).toFixed(1)} MB`)
+
+    // ONE SENT JUST NOW IS FETCHED BY ITSELF; AN OLDER ONE ON A TAP. A PHONE WANTS A TAP OF ITS OWN BEHIND SHARING, SO ONCE IT IS HERE
+    // THE ARROW GOES, AND THE NEXT TAP OPENS IT.
     function card(path, fresh) {
       const made = element('button', 'paper')
       const words = element('span', 'paper-words')
-      const kind = (named(path).match(/\.(\w{1,5})$/) || [, 'file'])[1].toUpperCase()
-      const under = element('span', 'paper-kind', kind)
+      const type = (named(path).match(/\.(\w{1,5})$/) || [, 'file'])[1]
+      const under = element('span', 'paper-kind', type.toUpperCase())
+      const arrow = element('span', 'paper-get')
       let file = null
 
       made.type = 'button'
-      made.innerHTML = PAPER
+      arrow.innerHTML = ARROW
       words.append(element('span', 'paper-name', named(path)), under)
-      made.append(words)
+      made.append(element('span', `paper-icon ${KINDS[type.toLowerCase()] || ''}`, type.slice(0, 4).toUpperCase()), words, arrow)
       const here = (found) => {
         file = found
-        under.textContent = `${kind} · Tap to open`
+        made.classList.remove('getting')
+        made.classList.add('got')
+        under.textContent = `${sized(file.size)} · ${type.toUpperCase()}`
       }
-      if (!fresh) kept(path).then((found) => found && here(found)).catch(() => {})
-      made.onclick = async () => {
-        if (file) return share(file)
-        under.textContent = `${kind} · Getting it…`
+      const get = async () => {
+        made.classList.add('getting')
         try {
           here(await fetched(path))
         } catch (error) {
-          under.textContent = `${kind} · ${error.message}`
+          made.classList.remove('getting')
+          under.textContent = error.message
         }
       }
+      if (fresh) get()
+      else kept(path).then((found) => found && here(found)).catch(() => {})
+      made.onclick = () => (file ? share(file) : made.classList.contains('getting') || get())
       return made
     }
 
@@ -304,18 +370,20 @@ const Chat = (() => {
 
     return {
       came,
-      // fresh IS ONE SENT JUST NOW, WHICH MAY DIFFER FROM A COPY KEPT UNDER THE SAME NAME.
+      again: () => [...asked.keys()].forEach(ask),
+      asleep: () => [...asked.keys()].forEach((path) => came({ path, error: `${computer()} is asleep` })),
+      // ONE BUBBLE: THE FILE, AND ITS WORDS UNDER IT. fresh IS ONE SENT JUST NOW, WHICH MAY DIFFER FROM A COPY KEPT UNDER THE SAME NAME.
       shown({ message, file }, fresh) {
-        const parts = []
+        const bubble = element('div', 'sent')
+        if (file) bubble.append(PICTURE.test(file) ? picture(file, fresh) : card(file, fresh))
         if (message && message.trim()) {
-          const bubble = element('div', 'line happy')
+          const line = element('div', 'line happy')
           const words = element('div', 'words')
           Prose.write(words, message)
-          bubble.append(words)
-          parts.push(bubble)
+          line.append(words)
+          bubble.append(line)
         }
-        if (file) parts.push(PICTURE.test(file) ? picture(file, fresh) : card(file, fresh))
-        return parts
+        return bubble.children.length ? [bubble] : []
       },
     }
   })()
@@ -453,6 +521,7 @@ const Chat = (() => {
     hear({ is: 'tint', colour: known.colour || '#658761' })
     line = new Line(room, { heard, there, opened: () => hello(false) })
     draw()
+    Past.show().catch(() => {})
     const seen = () => !document.hidden && Badge.clear(room).catch(() => {})
     seen()
     document.addEventListener('visibilitychange', seen)

@@ -49,10 +49,38 @@ const Kept = {
     Kept.change((held) => delete held.computers[room])
     localStorage.removeItem(`happy.waiting.${room}`)
     Badge.clear(room).catch(() => {})
-    caches.open('happy-files').then(async (shelf) => {
-      for (const each of await shelf.keys()) if (new URL(each.url).searchParams.get('room') === room) await shelf.delete(each)
-    }).catch(() => {})
+    for (const name of ['happy-files', 'happy-past']) {
+      caches.open(name).then(async (shelf) => {
+        for (const each of await shelf.keys()) if (new URL(each.url).searchParams.get('room') === room) await shelf.delete(each)
+      }).catch(() => {})
+    }
   },
+}
+
+// ── THE APP ITSELF, KEPT ON THE PHONE BY sw.js ──
+
+if ('serviceWorker' in navigator) {
+  const workers = navigator.serviceWorker
+  let renewed = false
+  workers.register('sw.js').catch((error) => console.warn(error))
+  // THE VERY FIRST OPENING CAME STRAIGHT FROM THE SITE, SO ITS FILES ARE PUT BY FOR THE NEXT.
+  if (!workers.controller) {
+    addEventListener('load', () => {
+      const own = [location.href, ...performance.getEntriesByType('resource').map((each) => each.name)]
+        .map((each) => new URL(each)).filter((each) => each.origin === location.origin).map((each) => each.origin + each.pathname)
+      caches.open('happy-app').then((shelf) => shelf.addAll([...new Set(own)])).catch(() => {})
+    })
+  }
+  workers.addEventListener('message', (event) => {
+    if (event.data === 'renewed') renewed = true
+  })
+  // A NEWER APP TAKES OVER AS THIS ONE IS COME BACK TO, NEVER WHILE IT IS BEING USED.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return
+    const writing = document.getElementById('typed')
+    if (renewed && !(writing && writing.value)) location.reload()
+    else if (workers.controller) workers.controller.postMessage('renew')
+  })
 }
 
 // ── SEALING ──
@@ -113,8 +141,7 @@ const Ring = {
     if (!Ring.possible()) return undefined
     if (Notification.permission !== 'granted' && (!asking || (await Notification.requestPermission()) !== 'granted')) return undefined
     const { pub, d } = await Ring.signer()
-    const worker = await navigator.serviceWorker.register('sw.js')
-    await navigator.serviceWorker.ready
+    const worker = await navigator.serviceWorker.ready
     const sub = (await worker.pushManager.getSubscription()) ||
       (await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Bytes.from(pub) }))
     const { endpoint, keys } = sub.toJSON()
