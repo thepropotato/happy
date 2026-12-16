@@ -20,7 +20,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QVBoxLayout,
 
 from happy import history, paths
 from happy.config import SMILE_SIZES, Config
-from happy.integrations import own_chat, phone, push
+from happy.integrations import outbox, phone, push
 
 log = logging.getLogger("happy.ui")
 # HOW OFTEN THE PERMISSIONS ARE LOOKED AT, SO A SWITCH TURNED IN SYSTEM SETTINGS SHOWS IN HAPPY AT ONCE.
@@ -748,7 +748,7 @@ class Face(QObject):
         elif kind == "look":
             latest = past(1)
             self.phone.send(which, {"is": "look", **self.phone.card(),
-                                    "last": push.preview(own_chat.plain(latest[0]["reply"] or latest[0]["message"])) if latest else ""})
+                                    "last": push.preview(outbox.plain(latest[0]["reply"] or latest[0]["message"])) if latest else ""})
         elif kind == "say" and self.happy and str(order.get("text") or "").strip():
             self.happy.wrote({"id": order["id"], "phone": which, "text": str(order["text"]).strip()})
         elif kind == "voice" and self.happy:

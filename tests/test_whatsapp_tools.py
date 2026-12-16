@@ -49,10 +49,9 @@ class Sends:
         from happy import history, tools
         from happy.integrations import whatsapp as bridge
 
-        self.sent, self.posted, self.noted = [], [], []
+        self.sent, self.noted = [], []
         tools.asked.set(said)
         monkeypatch.setattr(history, "recent", lambda limit=200: [{"request": r, "reply": a} for r, a in earlier])
-        monkeypatch.setattr("happy.integrations.own_chat.group", lambda: "123@g.us")
 
         async def ask(name, **args):
             self.sent.append((name, args))
@@ -64,7 +63,6 @@ class Sends:
         monkeypatch.setattr(whatsapp, "ask", ask)
         monkeypatch.setattr(whatsapp, "recipients", lambda name: people if people is not None else [person(name)])
         monkeypatch.setattr(whatsapp, "waiting", dict(waiting) if waiting else {"words": None, "jids": set()})
-        monkeypatch.setattr(whatsapp, "post", lambda path, body: self.posted.append((path, body)) or {"success": True})
         monkeypatch.setattr(whatsapp.hub, "call", call)
         monkeypatch.setattr("happy.tools.notes.note", lambda fact: self.noted.append(fact))
         monkeypatch.setattr("whatsapp_server.contacts.loaded_facts", lambda: {"sis": {"whatsapp": "Jane Doe"}})
@@ -88,21 +86,13 @@ def test_a_name_from_the_turn_before_or_a_kept_nickname_is_enough(monkeypatch):
     assert len(sends.sent) == 1
 
 
-def test_here_sends_the_file_to_their_own_chat(monkeypatch, tmp_path):
-    resume = tmp_path / "resume.pdf"
-    resume.write_bytes(b"%PDF")
-    sends = Sends(monkeypatch, "send it here")
-    send(to="me", file=str(resume))
-    assert sends.posted == [("/send-media", {"to": "123@g.us", "url": str(resume), "caption": "", "filename": "resume.pdf"})]
-
-
-def test_words_sent_to_their_own_chat_are_written_like_his_answers(monkeypatch):
-    from happy.integrations import own_chat
-
-    sends = Sends(monkeypatch, "send me the list on whatsapp")
-    send(to="me", message="**Groceries**\n\n* milk")
-    assert sends.posted == [("/send-group", {"groupId": "123@g.us",
-                                             "message": f"> *Groceries* {own_chat.SIGN}\n> {own_chat.BLANK}\n> • milk"})]
+def test_what_is_for_their_own_phone_goes_through_the_app(monkeypatch):
+    sends = Sends(monkeypatch, "send me the list")
+    for added, way in ((True, "send_to_phone"), (False, "Settings > Phone")):
+        monkeypatch.setattr("happy.integrations.phone.paired", lambda: added)
+        said = send(to="me", message="milk")
+        assert said.startswith("Error") and way in said
+    assert sends.sent == []
 
 
 def test_only_a_relationship_they_said_is_remembered(monkeypatch):

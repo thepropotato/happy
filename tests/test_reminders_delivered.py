@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from happy import app, history, jobs, reminders, tools
-from happy.integrations import own_chat, push, whatsapp
+from happy.integrations import outbox, push, whatsapp
 
 
 tools.load()
@@ -16,8 +16,8 @@ tools.load()
 
 @pytest.fixture(autouse=True)
 def phone(monkeypatch):
-    monkeypatch.setattr(own_chat, "phone_ready", lambda: True)
-    monkeypatch.setattr(jobs, "origin", lambda: {"how": "whatsapp"})
+    monkeypatch.setattr(outbox, "phone_ready", lambda: True)
+    monkeypatch.setattr(jobs, "origin", lambda: {"how": "phone"})
 
 
 class Face:
@@ -60,7 +60,7 @@ def test_a_reminder_set_from_the_phone_goes_to_the_phone():
     assert "on their phone" in set_one()
     one = happy()
     one.remind(reminders.due(datetime.now() + timedelta(minutes=2, seconds=5)))
-    assert [note["text"] for note in own_chat.waiting()] == ["Reminder: It's 7:50 PM."]
+    assert [note["text"] for note in outbox.waiting()] == ["Reminder: It's 7:50 PM."]
     assert one.speaker.said == []
 
 
@@ -69,13 +69,13 @@ def test_a_reminder_set_at_the_computer_is_spoken_there(monkeypatch):
     assert "at this computer" in set_one()
     one = happy()
     one.remind(reminders.due(datetime.now() + timedelta(minutes=2, seconds=5)))
-    assert one.speaker.said == ["Reminder: It's 7:50 PM."] and own_chat.waiting() == []
+    assert one.speaker.said == ["Reminder: It's 7:50 PM."] and outbox.waiting() == []
 
 
 def test_the_phone_can_be_named_from_the_computer_and_says_when_it_cannot(monkeypatch):
     monkeypatch.setattr(jobs, "origin", lambda: {"how": "spoken"})
     assert "on their phone" in set_one(where="phone")
-    monkeypatch.setattr(own_chat, "phone_ready", lambda: False)
+    monkeypatch.setattr(outbox, "phone_ready", lambda: False)
     said = set_one(where="phone")
     assert "at this computer" in said and "not on their phone yet" in said
 
@@ -87,22 +87,22 @@ def test_reminders_from_before_there_was_a_place_stay_at_the_computer():
     assert [r["place"] for r in reminders.due()] == ["computer"]
 
 
-def test_a_note_whatsapp_would_not_take_is_kept_and_says_it_is_late():
+def test_a_note_that_could_not_go_is_kept_and_says_it_is_late():
     start = time.time()
-    own_chat.leave("Reminder: tea.", now=start)
-    own_chat.deliver(lambda text, to: False, start)
-    assert own_chat.waiting(start + 1) == []
+    outbox.leave("Reminder: tea.", now=start)
+    outbox.deliver(lambda text, to: False, start)
+    assert outbox.waiting(start + 1) == []
     sent = []
-    own_chat.deliver(lambda text, to: sent.append(text) or True, start + 600)
+    outbox.deliver(lambda text, to: sent.append(text) or True, start + 600)
     assert len(sent) == 1 and sent[0].startswith("Reminder: tea.") and "couldn't reach your phone" in sent[0]
-    own_chat.deliver(lambda text, to: sent.append(text) or True, start + 700)
+    outbox.deliver(lambda text, to: sent.append(text) or True, start + 700)
     assert len(sent) == 1
 
 
 def test_a_question_nobody_can_answer_any_more_is_not_sent():
     start = time.time()
-    own_chat.leave("Should I allow it?", keep=600, now=start)
-    assert own_chat.waiting(start + 601) == []
+    outbox.leave("Should I allow it?", keep=600, now=start)
+    assert outbox.waiting(start + 601) == []
 
 
 def listen(messages):
@@ -274,20 +274,6 @@ def test_one_for_something_happening_is_listed_changed_and_forgotten_like_any_ot
     assert asyncio.run(reminder(action="forget", what="lamp")).startswith("Forgot") and reminders.upcoming() == []
 
 
-def test_a_message_to_their_own_chat_rings_unless_an_answer_is_about_to(monkeypatch):
-    from happy.tools import whatsapp as tool
-
-    rung = []
-    monkeypatch.setattr(own_chat, "group", lambda: "1@g.us")
-    monkeypatch.setattr(tool, "post", lambda path, body: {"success": True})
-    monkeypatch.setattr(own_chat, "ring", lambda cfg, text, link="": rung.append(text))
-    asyncio.run(tool.whatsapp_send("me", "The list"))
-    assert rung == []
-    monkeypatch.setattr(jobs, "origin", lambda: {"how": "routine"})
-    asyncio.run(tool.whatsapp_send("me", "The list"))
-    assert rung == ["The list"]
-
-
 def test_what_was_copied_goes_under_the_answer_and_is_not_read_aloud():
     one = happy()
     one.face.reply_add = lambda text: None
@@ -313,9 +299,9 @@ def test_a_running_happy_tells_them_by_itself(monkeypatch, inbox):
         watching = asyncio.create_task(one.keep_events())
         for _ in range(200):
             await asyncio.sleep(0.01)
-            if own_chat.waiting():
+            if outbox.waiting():
                 break
         watching.cancel()
 
     asyncio.run(run())
-    assert [note["text"] for note in own_chat.waiting()] == ["Jane messaged you: “Are you home?”"]
+    assert [note["text"] for note in outbox.waiting()] == ["Jane messaged you: “Are you home?”"]

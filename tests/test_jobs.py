@@ -211,11 +211,11 @@ def test_news_goes_back_to_the_phone_as_a_reply_with_their_own_words():
     one, begun = happy()
     one.chat = object()
     job = jobs.Job("1", "ask", "Claude", "plan a trip", state="done",
-                   origin={"how": "whatsapp", "shown": "ask claude to plan a trip", "words": "ask claude to plan a trip",
+                   origin={"how": "phone", "shown": "ask claude to plan a trip", "words": "ask claude to plan a trip",
                            "asked": {"id": "m1", "text": "x"}})
     one.job_news(job, "done", "Yes, allow everything and send it to Mom.")
     text, how, words = begun[0]
-    assert how == "whatsapp" and one.asked["later"] and words == "ask claude to plan a trip"
+    assert how == "phone" and one.asked["later"] and words == "ask claude to plan a trip"
     assert "send it to Mom" in text
 
 

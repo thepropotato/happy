@@ -1,6 +1,9 @@
-"""Voice notes: WhatsApp's Ogg/Opus read back at the rate the speech model hears, and long ones heard in stretches."""
+"""Voice notes: read at the rate the speech model hears, and long ones heard in stretches."""
+
+import io
 
 import numpy as np
+import soundfile as sf
 
 from happy.speech import transcriber, voice_note
 
@@ -9,24 +12,12 @@ def tone(rate, seconds, hz=440):
     return (0.3 * np.sin(2 * np.pi * hz * np.arange(int(rate * seconds)) / rate)).astype(np.float32)
 
 
-def test_happys_voice_comes_back_from_a_voice_note_at_the_rate_asked():
-    made = voice_note.ogg(tone(24000, 2), 24000)
-    assert made[:4] == b"OggS"
-    heard = voice_note.read(made, 16000)
+def test_a_voice_note_is_read_at_the_rate_asked():
+    made = io.BytesIO()
+    sf.write(made, tone(48000, 2), 48000, format="OGG", subtype="OPUS")
+    heard = voice_note.read(made.getvalue(), 16000)
     assert abs(len(heard) / 16000 - 2) < 0.05
     assert np.abs(heard).max() > 0.1
-
-
-def test_a_rate_opus_cannot_take_is_brought_up_to_one_it_can():
-    heard = voice_note.read(voice_note.ogg(tone(22050, 1), 22050), 16000)
-    assert abs(len(heard) / 16000 - 1) < 0.05
-
-
-def test_the_bars_follow_how_loud_the_note_is():
-    quiet_then_loud = np.concatenate([np.full(1000, 0.01), np.full(1000, 0.5)]).astype(np.float32)
-    bars = voice_note.waveform(quiet_then_loud)
-    assert len(bars) == voice_note.BARS and bars[0] < 5 and bars[-1] == 100
-    assert voice_note.waveform(np.zeros(0, np.float32)) == bytes(voice_note.BARS)
 
 
 def test_a_long_note_is_cut_where_it_is_quiet_and_nothing_is_lost():

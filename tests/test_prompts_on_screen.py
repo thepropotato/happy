@@ -175,14 +175,14 @@ def test_a_phone_request_carries_on_as_a_phone_request():
     async def run():
         one.loop = asyncio.get_running_loop()
         one.requests = 1
-        origin = {"text": "close my tab" + app.PHONE["whatsapp"], "how": "whatsapp", "shown": "close my tab", "asked": asked, "n": 1,
+        origin = {"text": "close my tab" + app.FROM_PHONE, "how": "phone", "shown": "close my tab", "asked": asked, "n": 1,
                   "at": time.monotonic()}
         job = asyncio.get_running_loop().create_future()
         job.set_result("Closed.")
         one.unblocked(origin, "browser_tabs", "a prompt", job)
 
     asyncio.run(run())
-    assert begun[0][1] == "whatsapp" and one.asked is asked
+    assert begun[0][1] == "phone" and one.asked is asked
 
 
 def test_a_prompt_reads_out_plainly():

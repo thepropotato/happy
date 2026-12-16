@@ -35,7 +35,9 @@ from neonize import NewClient
 from whatsapp_server import key as bridge_key
 from whatsapp_server import recipients
 from neonize.utils.jid import build_jid, Jid2String
+from neonize.exc import GetGroupInfoError
 from neonize.proto.Neonize_pb2 import (
+    MutationInfo, PatchInfo,
     Message as MessageEv, Connected as ConnectedEv, Disconnected as DisconnectedEv,
     HistorySync as HistorySyncEv, LoggedOut as LoggedOutEv,
     OfflineSyncPreview as OfflineSyncPreviewEv, OfflineSyncCompleted as OfflineSyncCompletedEv,
@@ -48,8 +50,7 @@ from neonize.proto.Neonize_pb2 import (
 )
 from neonize.utils.enum import ParticipantChange
 from neonize.proto.waCompanionReg.WAWebProtobufsCompanionReg_pb2 import DeviceProps
-from neonize.proto.waE2E.WAWebProtobufsE2E_pb2 import AudioMessage, ContextInfo, ExtendedTextMessage, Message as E2EMessage
-from neonize.utils.enum import MediaType
+from neonize.proto.waSyncAction.WAWebProtobufSyncAction_pb2 import DeleteChatAction, SyncActionMessageRange, SyncActionValue
 
 # WITHOUT ASKING FOR THE FULL HISTORY THE PHONE SENDS ONLY A RECENT SLICE OF EACH CHAT.
 # IT IS READ ONCE, WHEN THE QR IS SCANNED, SO A DEVICE LINKED BEFORE THIS HAS TO LINK AGAIN.
@@ -152,7 +153,6 @@ CACHE = "cache.json"
 RECENT_SENT = 50
 
 # AND HOW MANY OF OUR OWN SENDS. ONLY THIS TURN'S ARE EVER ASKED FOR.
-PUSHED = 50
 
 # raw_messages IS NOT IN HERE AND CANNOT BE: THEY ARE LIVE PROTOBUFS.
 KEPT = (
@@ -370,7 +370,6 @@ class Session:
         self.latest_received_message = None
         self.latest_sent_message = None
         self.recent_sent = []  # THE OWNER'S OWN, ANY CHAT, OLDEST FIRST. THIS RUN ONLY.
-        self.pushed = []  # WHAT THIS DEVICE SENT ITSELF, WHICH NO CHAT EVER SHOWS BACK.
         self.downloaded_media = {}
         self.raw_messages = {}
         self.failed_downloads = set()
@@ -901,20 +900,7 @@ work_queue = queue.Queue()
 threading.Thread(target=working, name="events", daemon=True).start()
 
 
-def note_receipt(session, evt):
-    """Records on what this device sent each receipt that came back for it, so a send can be checked for arrival."""
-    name = _RECEIPT_RECEIPTTYPE.values_by_number[evt.Type].name if evt.Type in _RECEIPT_RECEIPTTYPE.values_by_number else str(evt.Type)
-    ids = set(evt.MessageIDs)
-    with session.lock:
-        for sent in session.pushed:
-            if sent["id"] in ids and name not in sent.setdefault("receipts", []):
-                sent["receipts"].append(name)
-    if name == "RETRY":
-        logger.info(f"[receipt] user={session.username} a device asked for {len(ids)} message(s) again")
-
-
 def read_receipt(session, evt):
-    note_receipt(session, evt)
     if evt.Type not in RECEIPTS_THAT_CLEAR_UNREAD:
         return
     chat_jid = resolve_lid(session, evt.MessageSource.Chat)
@@ -2104,10 +2090,6 @@ def posted(session, result, jid_val, target, **extra):
             "messageId": ident, "jid": jid_val, "sentTo": target, **extra,
         }), 502
 
-    with session.lock:
-        session.pushed.append({"chatJid": jid_val, "id": ident, "at": time.time(), "receipts": []})
-        del session.pushed[:-PUSHED]
-
     return jsonify({"success": True, "messageId": ident, "jid": jid_val, "sentTo": target,
                     "timestamp": stamp, **extra})
 
@@ -2722,159 +2704,6 @@ def send(username):
         return jsonify({"error": str(e)}), 500
 
 
-def quoted(to):
-    """What a reply shows of the message it answers, `to` being {id, sender, body} and, for a voice note, voice: its seconds."""
-    if to.get("voice"):
-        shown = E2EMessage(audioMessage=AudioMessage(PTT=True, seconds=int(to["voice"]), mimetype="audio/ogg; codecs=opus"))
-    else:
-        shown = E2EMessage(conversation=to.get("body") or "")
-    return ContextInfo(stanzaID=to["id"], participant=to.get("sender") or "", quotedMessage=shown)
-
-
-def replying(text, to):
-    """The text as a reply to an earlier message, quoting it, when `to` names one."""
-    if not to or not to.get("id"):
-        return text
-    return E2EMessage(extendedTextMessage=ExtendedTextMessage(text=text, contextInfo=quoted(to)))
-
-
-@app.post("/<username>/react")
-def react(username):
-    """Puts an emoji on a message, or takes it off with an empty one; a new one replaces the old.
-    Without a sender the message is taken as this account's own."""
-    body = request.json or {}
-    chat, ident = (body.get("chat") or "").strip(), (body.get("messageId") or "").strip()
-    s = get_session(username)
-    if not chat or not ident:
-        return jsonify({"error": "chat and messageId are required"}), 400
-    if not s.client or not s.connected:
-        return jsonify({"error": "Not connected"}), 503
-    try:
-        sender = make_jid(body["sender"]) if body.get("sender") else s.client.get_me().JID
-        result = s.client.send_message(make_jid(chat), s.client.build_reaction(make_jid(chat), sender, ident, body.get("emoji") or ""))
-        return posted(s, result, chat, chat)
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
-@app.post("/<username>/reset-group-key")
-def reset_group_key(username):
-    """Forgets this device's own encryption key for a group, so the next message there carries a fresh one to every device.
-    A phone that fell out of step with the old key silently drops everything sent to the group; this brings it back."""
-    group = ((request.json or {}).get("group") or "").strip()
-    s = get_session(username)
-    if not group.endswith("@g.us"):
-        return jsonify({"error": "a group is required"}), 400
-    try:
-        import sqlite3
-        conn = sqlite3.connect(s.db_path, timeout=10)
-        try:
-            pn, lid = conn.execute("SELECT jid, lid FROM whatsmeow_device").fetchone()
-            # THE KEY IS FILED UNDER THIS DEVICE'S SIGNAL ADDRESS: user:device BY NUMBER, user_1:device BY LID.
-            names = []
-            for jid, agent in ((pn, ""), (lid, "_1")):
-                if jid and ":" in jid.split("@")[0]:
-                    user, device = jid.split("@")[0].split(":")
-                    names.append(f"{user}{agent}:{device}")
-            if not names:
-                return jsonify({"error": "this device has no address yet"}), 409
-            gone = conn.execute(f"DELETE FROM whatsmeow_sender_keys WHERE chat_id = ? AND sender_id IN ({','.join('?' * len(names))})",
-                                [group, *names]).rowcount
-            conn.commit()
-        finally:
-            conn.close()
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-    logger.info(f"[keys] user={username} forgot its key for a group ({gone}), so the next message hands out a new one")
-    return jsonify({"success": True, "forgot": gone})
-
-
-@app.post("/<username>/edit-message")
-def edit_message(username):
-    """Replaces the text of a message this account sent; WhatsApp allows it for 15 minutes after sending."""
-    body = request.json or {}
-    chat, ident, text = (body.get("chat") or "").strip(), (body.get("messageId") or "").strip(), body.get("message") or ""
-    s = get_session(username)
-    if not chat or not ident or not text:
-        return jsonify({"error": "chat, messageId and message are required"}), 400
-    if not s.client or not s.connected:
-        return jsonify({"error": "Not connected"}), 503
-    try:
-        result = s.client.edit_message(make_jid(chat), ident, E2EMessage(conversation=text))
-        return posted(s, result, chat, chat)
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
-@app.post("/<username>/delete-message")
-def delete_message(username):
-    """Deletes a message for everyone. Without a sender it is taken as this account's own, the only kind one may delete."""
-    body = request.json or {}
-    chat, ident = (body.get("chat") or "").strip(), (body.get("messageId") or "").strip()
-    s = get_session(username)
-    if not chat or not ident:
-        return jsonify({"error": "chat and messageId are required"}), 400
-    if not s.client or not s.connected:
-        return jsonify({"error": "Not connected"}), 503
-    try:
-        sender = make_jid(body["sender"]) if body.get("sender") else s.client.get_me().JID
-        result = s.client.revoke_message(make_jid(chat), sender, ident)
-        return posted(s, result, chat, chat)
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
-@app.post("/<username>/send-group")
-def send_group(username):
-    body = request.json
-    group_id, message = body.get("groupId", ""), body.get("message", "")
-    s = get_session(username)
-    if not s.client or not s.connected:
-        return jsonify({"error": "Not connected"}), 503
-    try:
-        jid_val = resolve_recipient(s, group_id)
-        parts = jid_val.split("@")
-        result = s.client.send_message(build_jid(parts[0], parts[1] if len(parts) > 1 else "g.us"),
-                                       replying(message, body.get("replyTo")))
-        return posted(s, result, jid_val, jid_val)
-    except ValueError as e:
-        return jsonify({"error": str(e), "contact_not_found": True}), 404
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
-@app.post("/<username>/send-voice")
-def send_voice(username):
-    """Sends a voice note to a group: Ogg/Opus audio in base64, its length in seconds, the bars WhatsApp draws for it,
-    and replyTo to answer a message. Built here rather than by neonize, whose own way needs ffmpeg to time the sound."""
-    body = request.json or {}
-    group_id = body.get("groupId", "")
-    s = get_session(username)
-    if not s.client or not s.connected:
-        return jsonify({"error": "Not connected"}), 503
-    try:
-        sound = base64.b64decode(body.get("audio") or "")
-        if not sound:
-            return jsonify({"error": "audio is required"}), 400
-        jid_val = resolve_recipient(s, group_id)
-        parts = jid_val.split("@")
-        upload = s.client.upload(sound, MediaType.MediaAudio)
-        note = AudioMessage(
-            URL=upload.url, directPath=upload.DirectPath, mediaKey=upload.MediaKey,
-            fileEncSHA256=upload.FileEncSHA256, fileSHA256=upload.FileSHA256, fileLength=upload.FileLength,
-            seconds=int(body.get("seconds") or 1), PTT=True, mimetype="audio/ogg; codecs=opus",
-            waveform=base64.b64decode(body.get("waveform") or ""),
-        )
-        if (body.get("replyTo") or {}).get("id"):
-            note.contextInfo.MergeFrom(quoted(body["replyTo"]))
-        result = s.client.send_message(build_jid(parts[0], parts[1] if len(parts) > 1 else "g.us"), E2EMessage(audioMessage=note))
-        return posted(s, result, jid_val, jid_val, mediaType="ptt")
-    except ValueError as e:
-        return jsonify({"error": str(e), "contact_not_found": True}), 404
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
 @app.post("/<username>/send-media")
 def send_media(username):
     body = request.json
@@ -3024,6 +2853,45 @@ def download_media(username):
 
 
 
+@app.post("/<username>/delete-group")
+def delete_group(username):
+    """Deletes a group nobody but this account is in: leaving ends it, then its chat goes from the phone and every linked device.
+    One with other people in it is left as it is."""
+    group = ((request.json or {}).get("group") or "").strip()
+    s = get_session(username)
+    if not group.endswith("@g.us"):
+        return jsonify({"error": "a group is required"}), 400
+    if not s.client or not s.connected:
+        return jsonify({"error": "Not connected"}), 503
+    jid = make_jid(group)
+    try:
+        try:
+            inside = len(s.client.get_group_info(jid).Participants)
+        except GetGroupInfoError as e:
+            # ALREADY LEFT, OR GONE.
+            if not any(words in str(e) for words in ("not participating", "does not exist")):
+                raise
+            inside = 0
+        if inside > 1:
+            return jsonify({"error": "other people are in this group", "shared": True}), 409
+        if inside:
+            s.client.leave_group(jid)
+            time.sleep(2)  # THE PHONE NOTES THE LEAVING IN THE CHAT FIRST, AND THE DELETING COVERS THAT NOTE TOO.
+        now = time.time()
+        upto = SyncActionMessageRange(lastMessageTimestamp=int(now), lastSystemMessageTimestamp=int(now))
+        s.client.send_app_state(PatchInfo(Timestamp=int(now * 1e9), Type=PatchInfo.REGULAR_HIGH, Mutations=[
+            MutationInfo(Index=["deleteChat", group, "1"], Version=6, Value=SyncActionValue(deleteChatAction=DeleteChatAction(messageRange=upto)))]))
+    except Exception as e:
+        return jsonify({"error": str(e)}), 502
+    with s.lock:
+        s.groups = [g for g in s.groups if g["id"] != group]
+        s.chats = [c for c in s.chats if c["id"] != group]
+        s.messages.pop(group, None)
+        s.media.pop(group, None)
+    persist(s)
+    return jsonify({"success": True})
+
+
 @app.get("/<username>/group-participants/<path:group_id>")
 def group_participants(username, group_id):
     s = get_session(username)
@@ -3117,113 +2985,6 @@ def latest_sent_message(username):
     if s.latest_sent_message is None:
         return jsonify({"error": "No sent messages found"}), 404
     return jsonify(clean(s.latest_sent_message))
-
-
-@app.post("/<username>/create-group")
-def create_group(username):
-    """Start a new group with nobody else in it yet, and hand back its id."""
-    name = (request.json or {}).get("name", "").strip()
-    s = get_session(username)
-
-    if not name:
-        return jsonify({"error": "name is required"}), 400
-
-    if not s.client or not s.connected:
-        return jsonify({"error": "Not connected"}), 503
-
-    try:
-        made = s.client.create_group(name)
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-    gid = jid_str(made.JID)
-
-    with s.lock:
-        if not any(g["id"] == gid for g in s.groups):
-            s.groups.append({"id": gid, "name": clean(name), "description": "", "participants": [], "participantCount": 0, "createdAt": None})
-        if not any(c["id"] == gid for c in s.chats):
-            s.chats.append({"id": gid, "name": clean(name), "isGroup": True, "unreadCount": 0, "lastMessage": "", "timestamp": 0, "archived": False})
-
-    persist(s)
-
-    return jsonify({"id": gid, "name": clean(name)})
-
-
-@app.post("/<username>/set-group-name")
-def set_group_name(username):
-    """Rename a group, and the copy of its name kept here, so the two never disagree."""
-    body = request.json or {}
-    group, name = (body.get("group") or "").strip(), (body.get("name") or "").strip()
-    s = get_session(username)
-
-    if not group or not name:
-        return jsonify({"error": "group and name are required"}), 400
-
-    if not s.client or not s.connected:
-        return jsonify({"error": "Not connected"}), 503
-
-    try:
-        s.client.set_group_name(make_jid(group), name)
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-    with s.lock:
-        for each in s.groups + s.chats:
-            if each["id"] == group:
-                each["name"] = clean(name)
-
-    persist(s)
-
-    return jsonify({"id": group, "name": clean(name)})
-
-
-@app.get("/<username>/group-invite")
-def group_invite(username):
-    """A group's invite link; for someone already in it, opening the link opens the group."""
-    group = (request.args.get("group") or "").strip()
-    s = get_session(username)
-    if not group:
-        return jsonify({"error": "group is required"}), 400
-    if not s.client or not s.connected:
-        return jsonify({"error": "Not connected"}), 503
-    try:
-        return jsonify({"link": s.client.get_group_invite_link(make_jid(group))})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
-@app.post("/<username>/set-group-photo")
-def set_group_photo(username):
-    """Put a picture on a group. The photo comes as base64 of a JPEG."""
-    body = request.json or {}
-    group = (body.get("group") or "").strip()
-    photo = body.get("photo") or ""
-    s = get_session(username)
-
-    if not group or not photo:
-        return jsonify({"error": "group and photo are required"}), 400
-
-    if not s.client or not s.connected:
-        return jsonify({"error": "Not connected"}), 503
-
-    try:
-        s.client.set_group_photo(make_jid(group), base64.b64decode(photo))
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-    return jsonify({"id": group})
-
-
-@app.get("/<username>/pushed")
-def pushed(username):
-    """The chats this device has sent something into since a given moment."""
-    s = get_session(username)
-    since = float(request.args.get("since", 0))
-
-    with s.lock:
-        found = [m for m in s.pushed if m["at"] >= since]
-
-    return jsonify(found)
 
 
 @app.get("/<username>/recent-sent")

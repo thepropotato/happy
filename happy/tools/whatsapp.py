@@ -585,8 +585,6 @@ async def whatsapp_send(
     import asyncio
     from pathlib import Path
 
-    from happy.integrations import whatsapp
-
     file = file.strip()
     if file and not Path(file).expanduser().is_file():
         return f"Error: there is no file at {file}. Find it first, then send it with its full path."
@@ -596,29 +594,10 @@ async def whatsapp_send(
         file = str(await asyncio.to_thread(whole_page, Path(file).expanduser()))
     said = said_lately()
     if to.strip().lower() in ME:
-        from happy.integrations import own_chat, phone
+        from happy.integrations import phone
 
-        own = own_chat.group()
-        if phone.paired():
-            return "Error: their own phone has your app, so send it there with send_to_phone."
-        if not own:
-            return "Error: your app is not on their phone yet, so there is nowhere to send it. Settings > Phone adds it."
-        if file:
-            body = {"to": own, "url": str(Path(file).expanduser().resolve()), "caption": message, "filename": Path(file).name}
-            data = await asyncio.to_thread(post, "/send-media", body)
-        else:
-            # WRITTEN LIKE EVERY OTHER WORD OF HIS IN THE GROUP: SIGNED, BARRED, AND IN WHATSAPP'S OWN MARKS.
-            data = await asyncio.to_thread(post, "/send-group", {"groupId": own, "message": own_chat.barred(message)})
-        if isinstance(data, dict) and data.get("success"):
-            # ASKED FROM THE PHONE, THE ANSWER THAT FOLLOWS RINGS IT; FROM ANYWHERE ELSE NOTHING WOULD.
-            if own_chat.asked_from() != own_chat.PHONE:
-                from happy.config import Config
-
-                await asyncio.to_thread(own_chat.ring, Config(), message or f"Sent you {Path(file).name}")
-            # SAID IN WORDS, SINCE THE GROUP'S ID DOES NOT SHOW THAT IT IS THEIRS.
-            return (f"Sent{f' {Path(file).name}' if file else ''} to {me()}'s own chat with you on WhatsApp, the one they write to you "
-                    "in. It went to nobody else.")
-        return data if isinstance(data, str) else json.dumps(data)[:800]
+        return ("Error: what goes to their own phone goes there with send_to_phone." if phone.paired() else
+                "Error: your app is not on their phone yet, so there is nowhere to send it. Settings > Phone adds it.")
     from whatsapp_server import contacts
 
     looked = contacts.recall(to.strip(), "whatsapp") or to.strip()
@@ -659,18 +638,6 @@ async def whatsapp_send(
         note(f"'{word}' means {to.strip()} (their name in WhatsApp)")
         await hub.call("whatsapp", "remember_contact", {"said": word, "means": to.strip()})
     return data if isinstance(data, str) else json.dumps(data)[:800]
-
-
-def post(path, body):
-    """A send straight through the WhatsApp bridge, for Happy's own chat, which is not a contact."""
-    import httpx
-
-    from happy.integrations import whatsapp
-
-    try:
-        return httpx.post(f"{whatsapp.BASE}{path}", json=body, headers=whatsapp.headers(), timeout=60).json()
-    except (httpx.HTTPError, ValueError) as error:
-        return f"Error: could not reach WhatsApp: {error}"
 
 
 @tool(label="Remembering {said}", needs=connected)

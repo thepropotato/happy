@@ -2,6 +2,7 @@
 while it is fresh, and the app is shown exactly what the panel is."""
 
 import asyncio
+import io
 import json
 import os
 import time
@@ -9,11 +10,12 @@ import types
 
 import numpy as np
 import pytest
+import soundfile as sf
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.asymmetric import ec
 
 from happy import app, jobs
-from happy.integrations import own_chat, phone, push
+from happy.integrations import outbox, phone, push
 from happy.ui import overlay
 
 
@@ -235,21 +237,20 @@ def test_what_the_app_asks_is_a_request_from_the_phone(line):
 
 
 def test_a_voice_note_from_the_app_is_heard_into_words(line):
-    from happy.speech import voice_note
-
     one = happy(line)
     one.listener = types.SimpleNamespace(stt=lambda samples: "what's the weather")
-    one.wrote({"id": "a", "phone": "phone-one", "sound": voice_note.ogg(np.zeros(16000, np.float32), 16000)})
+    made = io.BytesIO()
+    sf.write(made, np.zeros(16000, np.float32), 16000, format="OGG", subtype="OPUS")
+    one.wrote({"id": "a", "phone": "phone-one", "sound": made.getvalue()})
     assert one.begun[0][1] == "what's the weather" and one.asked["voice"]
 
 
 def test_the_phone_is_reached_through_the_app_once_it_has_it(line, monkeypatch):
-    monkeypatch.setattr(own_chat, "group", lambda cfg=None: None)
-    assert not own_chat.phone_ready()
+    assert not outbox.phone_ready()
     paired(line)
-    assert own_chat.phone_ready()
+    assert outbox.phone_ready()
     monkeypatch.setattr(jobs, "origin", lambda: {"how": "phone"})
-    assert own_chat.asked_from() == own_chat.PHONE
+    assert outbox.asked_from() == outbox.PHONE
 
 
 def test_a_turn_from_the_phone_reads_back_like_any_other():

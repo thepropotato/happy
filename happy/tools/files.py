@@ -262,7 +262,7 @@ async def send_to_phone(
     file: Annotated[str, "full path of a file on this computer, like a document or photo; empty for only words"] = "",
 ):
     """Send the person you are talking with a message or a file on their own phone, in your app there. An answer to a request from their phone gets there by itself."""
-    from happy.integrations import own_chat, phone
+    from happy.integrations import outbox, phone
 
     if not message.strip() and not file.strip():
         return "Error: there is nothing to send. Give the words, or a file's full path."
@@ -278,6 +278,6 @@ async def send_to_phone(
             return f"Error: {name} is over {phone.BIGGEST_FILE // 1024 // 1024} MB, too big to send to the phone."
         await asyncio.to_thread(phone.give, file, path.resolve())
     # ASKED FROM THE PHONE, THE ANSWER THAT FOLLOWS RINGS IT; FROM THE COMPUTER, THIS DOES.
-    if phone.line and own_chat.asked_from() != own_chat.PHONE:
+    if phone.line and outbox.asked_from() != outbox.PHONE:
         await asyncio.to_thread(phone.line.answer, message or f"Sent you {name}")
     return f"Sent{f' {name}' if name else ''} to their phone, in your app."

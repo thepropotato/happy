@@ -16,8 +16,6 @@ from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from happy import usage
-
 log = logging.getLogger("happy.push")
 
 # THE PUSH SERVICES CUT A PAYLOAD AT ABOUT 4KB; A NOTIFICATION SHOWS A FEW LINES ANYWAY.
@@ -44,18 +42,6 @@ def signer(held):
     return ec.derive_private_key(int.from_bytes(unb64(held), "big"), ec.SECP256R1())
 
 
-def keys(cfg):
-    """This computer's signing key, made the first time it is needed and kept with Happy's other secrets."""
-    from happy.config import save_secret, secrets
-
-    held = secrets().get("push_key")
-    if held:
-        return signer(held)
-    key = ec.generate_private_key(ec.SECP256R1())
-    save_secret("push_key", b64(key.private_numbers().private_value.to_bytes(32, "big")))
-    return key
-
-
 def qr_image(link):
     """The link as a QR code, ready to show as an image."""
     import segno
@@ -70,15 +56,6 @@ def service(endpoint):
         if sign in host:
             return name
     return "other"
-
-
-def phones(cfg):
-    return list(cfg.get("notify.phones") or [])
-
-
-def forget(cfg):
-    cfg.set("notify.phones", [])
-    cfg.save()
 
 
 def encrypt(subscription, payload, mine=None, salt=None):
@@ -119,32 +96,3 @@ def post(phone, key, payload):
     if reply.status_code >= 300:
         log.warning("a phone's push service said %s: %s", reply.status_code, reply.text[:200])
     return reply.status_code
-
-
-def tell(cfg, title, text, link=""):
-    """Notifies every paired phone; how many took it. A phone that unsubscribed is forgotten."""
-    listed = phones(cfg)
-    if not listed or not preview(text):
-        return 0
-    key = keys(cfg)
-    payload = {"title": title, "body": preview(text), "url": link or "https://wa.me/"}
-    took, gone = 0, []
-    for phone in listed:
-        try:
-            status = post(phone, key, payload)
-        except (httpx.HTTPError, KeyError, ValueError) as error:
-            log.warning("could not notify a phone: %s", error)
-            usage.event(cfg, "push_failed", service=service(phone.get("endpoint")), status=0, error=type(error).__name__)
-            continue
-        if status in (404, 410):
-            # THE PHONE UNSUBSCRIBED OR ITS BROWSER DATA WAS CLEARED; IT HAS TO BE PAIRED AGAIN.
-            gone.append(phone["endpoint"])
-            usage.event(cfg, "push_failed", service=service(phone["endpoint"]), status=status, gone=True)
-        elif status < 300:
-            took += 1
-        else:
-            usage.event(cfg, "push_failed", service=service(phone["endpoint"]), status=status, gone=False)
-    if gone:
-        cfg.set("notify.phones", [p for p in listed if p["endpoint"] not in gone])
-        cfg.save()
-    return took

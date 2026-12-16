@@ -7,7 +7,7 @@ import time
 from datetime import datetime
 
 from happy import history, timing, tools
-from happy.integrations import own_chat
+from happy.integrations import outbox
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS reminders (
@@ -55,7 +55,7 @@ def shaped(row):
     return out
 
 
-def add(what, due, rule=None, routine="", place=own_chat.COMPUTER, event=None):
+def add(what, due, rule=None, routine="", place=outbox.COMPUTER, event=None):
     with history.lock, connect() as db:
         made = db.execute("INSERT INTO reminders (what, due, rule, routine, made, place, event) VALUES (?, ?, ?, ?, ?, ?, ?)",
                           (what, due.timestamp(), json.dumps(rule) if rule else "", routine, time.time(), place, json.dumps(event) if event else "")).lastrowid

@@ -1,4 +1,4 @@
-"""Notifying the phone: the sealing matches RFC 8291's own example, and a gone phone is forgotten."""
+"""Notifying the phone: the sealing matches RFC 8291's own example, and the signature can be checked."""
 
 import json
 
@@ -7,7 +7,6 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 
 from happy.integrations import push
-from tests.test_own_chat import Settings, bridge, chat_for  # noqa: F401
 
 
 def test_sealing_matches_the_rfc_example():
@@ -30,58 +29,3 @@ def test_the_signature_checks_out_against_the_public_key():
                             f"{head}.{body}".encode(), ec.ECDSA(hashes.SHA256()))
     assert json.loads(push.unb64(body))["aud"] == "https://fcm.googleapis.com"
     assert header.endswith(push.b64(push.point(key.public_key())))
-
-
-class Pushed:
-    def __init__(self, status):
-        self.status_code, self.is_success, self.text = status, 200 <= status < 300, ""
-
-    def json(self):
-        return {"success": self.is_success}
-
-
-def phone(endpoint):
-    key = ec.generate_private_key(ec.SECP256R1())
-    return {"endpoint": endpoint, "p256dh": push.b64(push.point(key.public_key())), "auth": push.b64(b"0123456789abcdef")}
-
-
-def test_a_phone_that_unsubscribed_is_forgotten(monkeypatch):
-    monkeypatch.setattr(push, "keys", lambda cfg: ec.generate_private_key(ec.SECP256R1()))
-    answers = {"https://push.example/kept": 201, "https://push.example/gone": 410}
-    monkeypatch.setattr(push.httpx, "post", lambda url, **_: Pushed(answers[url]))
-    settings = Settings(**{"notify.phones": [phone("https://push.example/kept"), phone("https://push.example/gone")]})
-    assert push.tell(settings, "Happy", "Battery is at 80%.") == 1
-    assert [p["endpoint"] for p in push.phones(settings)] == ["https://push.example/kept"]
-
-
-def test_an_answer_in_the_group_notifies_the_phone_with_a_link_to_the_group(monkeypatch, bridge):  # noqa: F811
-    told = []
-    monkeypatch.setattr(push, "tell", lambda cfg, title, text, link="": told.append((title, text, link)) or 1)
-    settings = Settings(**{"notify.phones": [phone("https://push.example/kept")],
-                           "whatsapp.own_chat_link": "1@g.us|https://chat.whatsapp.com/abc"})
-    chat = chat_for(settings)
-    chat.find()
-    assert chat.answer("Done, I'll remind you at 4.")
-    assert told == [("Happy", "Done, I'll remind you at 4.", "https://chat.whatsapp.com/abc")]
-
-
-def test_nothing_is_sent_without_a_paired_phone(monkeypatch, bridge):  # noqa: F811
-    monkeypatch.setattr(push, "tell", lambda *a, **k: (_ for _ in ()).throw(AssertionError("notified")))
-    chat = chat_for(Settings())
-    chat.find()
-    assert chat.answer("Done.")
-
-
-def test_a_phone_that_went_away_is_reported_in_the_group(monkeypatch, bridge):  # noqa: F811
-    settings = Settings(**{"notify.phones": [phone("https://push.example/gone")],
-                           "whatsapp.own_chat_link": "1@g.us|https://chat.whatsapp.com/abc"})
-
-    def gone(cfg, title, text, link=""):
-        cfg.set("notify.phones", [])
-        return 0
-
-    monkeypatch.setattr(push, "tell", gone)
-    chat = chat_for(settings)
-    chat.find()
-    chat.answer("Done.")
-    assert "stopped getting my notifications" in bridge["sent"][-1]

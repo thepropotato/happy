@@ -3,7 +3,7 @@
 from typing import Annotated, Literal
 
 from happy import reminders, timing
-from happy.integrations import own_chat
+from happy.integrations import outbox
 from happy.tools import tool
 
 When = Annotated[str, "the time in their own words, like 'at four', 'in ten minutes', 'tomorrow at nine', 'every weekday at 8'"]
@@ -30,9 +30,9 @@ async def on_event(what, on, args, only_if, every, until, routine, where):
         event, stands = await reminders.subscribe(on, args or {}, only_if, every, end)
     except (timing.Unclear, LookupError) as problem:
         return f"Not set: {str(problem).rstrip('.')}."
-    place, missing = own_chat.chosen(where)
+    place, missing = outbox.chosen(where)
     made = reminders.add(what, end or timing.datetime.now(), None, routine, place, event)
-    return (f"Reminder set: {reminders.described(made)}. It will reach them {own_chat.said(place)}."
+    return (f"Reminder set: {reminders.described(made)}. It will reach them {outbox.said(place)}."
             + (f" Say so, because {missing}." if missing else "")
             + (f"\nAs it stands now, which is not news; if it already is what they want, tell them:\n{stands[:1500]}" if stands else ""))
 
@@ -75,10 +75,10 @@ async def reminder(
             moment, rule = timing.when(when)
         except timing.Unclear as problem:
             return f"Not set: {problem}."
-        place, problem = own_chat.chosen(where)
+        place, problem = outbox.chosen(where)
         made = reminders.add(what.strip() or f"run {routine}", moment, rule, routine, place)
         # THE TIME SAID BACK IN FULL IS THE WHOLE SAFETY NET, SO A WRONG GUESS IS HEARD AND CORRECTED.
-        return (f"Reminder set: {reminders.described(made)}. It will reach them {own_chat.said(place)}."
+        return (f"Reminder set: {reminders.described(made)}. It will reach them {outbox.said(place)}."
                 + (f" Say so, because {problem}." if problem else ""))
     if action == "snooze":
         row = reminders.last_fired() if not what else which(what)[0]
@@ -104,7 +104,7 @@ async def reminder(
         return f"Forgot the reminder: {reminders.described(row)}." if row["event"] else f"Forgot the reminder to {row['what']}."
     fields = {}
     if where:
-        fields["place"], problem = own_chat.chosen(where)
+        fields["place"], problem = outbox.chosen(where)
         if problem:
             return f"Not changed: {problem}."
     if new_what.strip():
@@ -128,4 +128,4 @@ async def reminder(
     if not fields:
         return "Say the new time, the new words for it, or where to tell them."
     changed = reminders.update(row["id"], **fields)
-    return f"Changed: {reminders.described(changed)}. It will reach them {own_chat.said(changed['place'])}."
+    return f"Changed: {reminders.described(changed)}. It will reach them {outbox.said(changed['place'])}."

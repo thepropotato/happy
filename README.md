@@ -49,7 +49,7 @@ git clone https://github.com/thepropotato/happy.git && cd happy
 
 First, two things that are easier or only possible while Happy is still installed:
 
-- **WhatsApp**, if you linked it: press **Unlink** in the settings. If Happy is already gone, remove it on your phone under **Linked devices**. If Happy had a group of its own there, it stays until you delete it.
+- **WhatsApp**, if you linked it: press **Unlink** in the settings. If Happy is already gone, remove it on your phone under **Linked devices**.
 - **Usage already shared**: to have it deleted, copy the ID in `~/.happy/usage-id` and follow the [privacy policy](website/privacy.html).
 
 **Mac**: open Happy's settings, then **Updates → Uninstall…**, turn on **Also delete my data**, and press **Uninstall and delete my data**. This moves the app to the Trash and deletes `~/.happy`, the login item and the `happy` command. With the switch off, your settings, keys, history, memory and linked WhatsApp stay in `~/.happy` for next time.

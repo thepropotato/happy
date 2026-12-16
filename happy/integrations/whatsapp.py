@@ -218,6 +218,29 @@ def status():
             "name": data.get("name") or "", "phone": data.get("phone") or "", "problem": data.get("problem") or ""}
 
 
+def end_own_group(cfg, rest=time.sleep):
+    """Deletes the WhatsApp group Happy made for himself, once WhatsApp is connected, and forgets it: he is reached in his app."""
+    from happy.config import Config
+
+    group, tries = cfg.get("whatsapp.own_chat_id"), 0
+    while group:
+        if (status() or {}).get("connected"):
+            try:
+                done = httpx.post(f"{BASE}/delete-group", json={"group": group}, headers=headers(), timeout=60).json()
+            except (httpx.HTTPError, ValueError) as error:
+                done = {"error": type(error).__name__}
+            if done.get("success") or done.get("shared"):
+                log.info("Happy's own WhatsApp group: %s", "left as it is, with other people in it" if done.get("shared") else "deleted")
+                fresh = Config()
+                for each in (fresh, cfg):
+                    each.set("whatsapp.own_chat_id", "")
+                fresh.save()
+                return
+            tries += 1
+            log.warning("could not delete Happy's own WhatsApp group: %s", done.get("error"))
+        rest(min(30 * 2 ** tries, 3600))
+
+
 def sync():
     """How far the phone has got sending its history: {'complete', 'percent', 'text'}, or None when the bridge is not up."""
     try:

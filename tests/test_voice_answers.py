@@ -1,4 +1,4 @@
-"""A voice note from their phone is heard before it is acted on, and answered with a voice note when that is wanted."""
+"""A voice note from their phone is answered with one, when that is wanted."""
 
 import asyncio
 import threading
@@ -7,17 +7,13 @@ import types
 import numpy as np
 
 from happy import app, config
-from happy.speech import voice_note
 
 
 class Chat:
-    def __init__(self, voice_replies=None, path="note.ogg"):
+    def __init__(self, voice_replies=None):
         self.settings = {} if voice_replies is None else {"whatsapp.voice_replies": voice_replies}
-        self.path, self.answers, self.spoken = path, [], []
+        self.answers, self.spoken = [], []
         self.said = threading.Event()
-
-    def sound(self, request):
-        return self.path
 
     def answer(self, text, to=None, failed=False):
         self.answers.append((text, to and to["id"], failed))
@@ -35,41 +31,17 @@ class Voice:
         return np.zeros(24000, np.float32), 24000
 
 
-def happy(chat, heard="what's the weather"):
+def happy(chat):
     one = app.Happy(types.SimpleNamespace(get=lambda key, default=None: default), types.SimpleNamespace())
-    one.chat, one.speaker = chat, Voice()
-    one.listener = types.SimpleNamespace(stt=lambda samples: heard)
+    one.phone, one.speaker = chat, Voice()
     return one
-
-
-def test_a_voice_note_is_heard_into_words(monkeypatch):
-    monkeypatch.setattr(voice_note, "read", lambda path: np.zeros(16000 * 3, np.float32))
-    chat = Chat()
-    one = happy(chat)
-    request = {"id": "v1", "voice": True, "text": ""}
-    assert one.voice_note_heard(request)
-    assert request["text"] == "what's the weather" and request["seconds"] == 3
-    assert chat.answers == []
-
-
-def test_a_voice_note_with_no_words_in_it_is_said_so_and_not_acted_on(monkeypatch):
-    monkeypatch.setattr(voice_note, "read", lambda path: np.zeros(16000, np.float32))
-    chat = Chat()
-    assert not happy(chat, heard="").voice_note_heard({"id": "v1", "voice": True, "text": ""})
-    assert chat.answers[0][1:] == ("v1", True) and "couldn't make out" in chat.answers[0][0]
-
-
-def test_a_voice_note_that_could_not_be_fetched_is_said_so():
-    chat = Chat(path=None)
-    assert not happy(chat).voice_note_heard({"id": "v1", "voice": True, "text": ""})
-    assert "couldn't get that voice note" in chat.answers[0][0]
 
 
 def answered(monkeypatch, chat, request, failed=False):
     monkeypatch.setattr(config, "Config", lambda: types.SimpleNamespace(get=lambda key, default=None: chat.settings.get(key, default)))
     one = happy(chat)
     one.asked = request
-    asyncio.run(one.answer_phone("It's 22 degrees.", "whatsapp", failed))
+    asyncio.run(one.answer_phone("It's 22 degrees.", failed))
     return one
 
 

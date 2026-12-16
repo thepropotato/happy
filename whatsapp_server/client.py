@@ -1,6 +1,5 @@
 """THE MCP SIDE'S WAY OF ASKING THE BRIDGE THINGS."""
 import asyncio
-import base64
 import os
 import re
 import sys
@@ -507,25 +506,6 @@ class WhatsAppClient:
         try:
             groups_param = "?groups=true" if include_groups else ""
             return await self.get(f"/latest-received-message{groups_param}")
-        except Exception as e:
-            return {"error": str(e)}
-
-    async def get_pushed(self, since: float) -> list[dict[str, Any]]:
-        try:
-            return await self.get(f"/pushed?since={since}")
-        except Exception:
-            return []
-
-    async def create_group(self, name: str) -> dict[str, Any]:
-        try:
-            return await self.post("/create-group", {"name": name}, timeout=30.0)
-        except Exception as e:
-            return {"error": str(e)}
-
-    async def set_group_photo(self, group: str, photo: bytes) -> dict[str, Any]:
-        try:
-            body = {"group": group, "photo": base64.b64encode(photo).decode()}
-            return await self.post("/set-group-photo", body, timeout=30.0)
         except Exception as e:
             return {"error": str(e)}
 
