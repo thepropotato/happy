@@ -398,7 +398,7 @@ const Chat = (() => {
   const REST = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 6h3.5v12H7zM13.5 6H17v12h-3.5z" /></svg>'
   const timed = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
 
-  // AN ANSWER THAT IS ALSO HEARD IS ONE BOX, THE VOICE ABOVE ITS WORDS. KEPT BY THE QUESTION IT ANSWERS, SO IT IS BACK IN ITS PLACE
+  // AN ANSWER THAT IS ALSO HEARD HAS ITS VOICE IN A BAR RIGHT ABOVE ITS WORDS. KEPT BY THE QUESTION IT ANSWERS, SO IT IS BACK IN ITS PLACE
   // WHENEVER THE CONVERSATION IS DRAWN AGAIN.
   const Voices = (() => {
     const MOST_KEPT = 20
@@ -432,10 +432,7 @@ const Chat = (() => {
 
     function put(turn, blob, seconds) {
       const answer = [...turn.children].filter((each) => each.matches('.line.happy')).pop()
-      if (!answer || turn.querySelector('.voice')) return
-      const box = element('div', 'sent spoken')
-      answer.before(box)
-      box.append(player(blob, seconds), answer)
+      if (answer && !turn.querySelector('.voice')) answer.before(player(blob, seconds))
     }
 
     return {
