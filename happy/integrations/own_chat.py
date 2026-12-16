@@ -1,4 +1,8 @@
-"""Happy's own WhatsApp group: what the person writes there from their phone is a request, and the answer goes back there."""
+"""What reaches the person on their phone, and Happy's own WhatsApp group for those who have one.
+
+Happy's app (integrations/phone.py) is how a phone talks to Happy. A group made before there was an app goes on working,
+what is written there a request and the answer going back there, until the app is set up, which ends it.
+"""
 
 import base64
 import json
@@ -14,9 +18,6 @@ from happy.integrations import whatsapp
 
 log = logging.getLogger("happy.whatsapp")
 
-WORDS = re.compile(r"[^\W_]+", re.UNICODE)
-# A GROUP WHATSAPP REFUSED TO MAKE IS NOT ASKED FOR AGAIN EVERY FEW SECONDS.
-AGAIN_SECONDS = 600
 # HOW OFTEN THE GROUP'S NAME AND PICTURE ARE CHECKED AGAINST THE SETTINGS.
 SYNC_SECONDS = 60
 # BUMPED WHEN THE DRAWING ITSELF CHANGES, SO EVERY GROUP GETS THE NEW PICTURE.
@@ -38,13 +39,10 @@ TRIES = 3
 # AN ANSWER IS WRITTEN INTO THE PERSON'S OWN MESSAGE, UNDER THEIR QUESTION, SO EACH EXCHANGE IS ONE BUBBLE. WHATSAPP
 # ALLOWS AN EDIT FOR 15 MINUTES; PAST THIS, OR FOR A VOICE NOTE OR A PICTURE, THE ANSWER IS A REPLY INSTEAD.
 EDIT_SECONDS = 14 * 60
-# "MESSAGE YOURSELF" IS LOOKED AT THIS OFTEN FOR A PHONE SENDING ITSELF FROM HAPPY'S PAGE: THE PAGE CAN BE OPENED ANY TIME,
-# NOT ONLY WHILE THE SETTINGS SHOW ITS CODE. ONE SENT WHILE HAPPY WAS OFF IS TAKEN TOO, IF IT IS NO OLDER THAN A DAY.
-PAIR_SECONDS = 10
-PAIR_BACK = 24 * 3600
-
-# WHERE THEY ARE TOLD SOMETHING THEY ARE NOT SITTING WAITING FOR: IN THIS CHAT ON THEIR PHONE, OR OUT LOUD AT THE COMPUTER.
+# WHERE THEY ARE TOLD SOMETHING THEY ARE NOT SITTING WAITING FOR: ON THEIR PHONE, OR OUT LOUD AT THE COMPUTER.
 PHONE, COMPUTER = "phone", "computer"
+# HOW A REQUEST CAME WHEN WHOEVER MADE IT IS AWAY FROM THE COMPUTER: FROM HAPPY'S APP, OR HIS WHATSAPP GROUP.
+AWAY = ("phone", "whatsapp")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS outbox (
@@ -157,28 +155,35 @@ def ring(cfg, text, link=""):
 
 def asked_from():
     """Where the request under way was made: on their phone, or at the computer."""
-    return PHONE if (jobs.origin() or {}).get("how") == "whatsapp" else COMPUTER
+    return PHONE if (jobs.origin() or {}).get("how") in AWAY else COMPUTER
+
+
+def group(cfg=None):
+    """The id of Happy's WhatsApp group while it is still in use, else None."""
+    from happy.config import Config
+
+    cfg = cfg or Config()
+    return cfg.get("whatsapp.own_chat_id") or None if cfg.get("whatsapp.own_chat", True) is not False else None
 
 
 def phone_ready():
-    """Whether there is a chat on their phone to write in; read fresh, since the chat can be made while Happy runs."""
-    from happy.config import Config
+    """Whether there is a way to reach their phone; read fresh, since one can be set up while Happy runs."""
+    from happy.integrations import phone
 
-    cfg = Config()
-    return cfg.get("whatsapp.own_chat", True) is not False and bool(cfg.get("whatsapp.own_chat_id"))
+    return phone.paired() or bool(group())
 
 
 def chosen(where):
     """(where to tell them, what is in the way): the place they named, else where they are asking from."""
     place = where or asked_from()
     if place == PHONE and not phone_ready():
-        return COMPUTER, "their chat with you on WhatsApp is not set up, so it cannot go to their phone"
+        return COMPUTER, "your app is not on their phone yet (Settings > Phone adds it), so it cannot go there"
     return place, ""
 
 
 def said(place):
     """Where a note will reach them, for a tool to state, so it is never left to be guessed."""
-    return "on their phone, in their WhatsApp chat with you" if place == PHONE else "out loud at this computer"
+    return "on their phone" if place == PHONE else "out loud at this computer"
 
 
 def connect():
@@ -214,7 +219,7 @@ def deliver(send, now=None):
 
             from happy import timing
 
-            text += f"\n\n(From {timing.spoken(datetime.fromtimestamp(note['made']))}; I couldn't reach WhatsApp until now.)"
+            text += f"\n\n(From {timing.spoken(datetime.fromtimestamp(note['made']))}; I couldn't reach your phone until now.)"
         if send(text, note["asked"]):
             with history.lock, connect() as db:
                 db.execute("UPDATE outbox SET over = 1 WHERE id = ?", (note["id"],))
@@ -231,7 +236,6 @@ class Chat:
         self.cfg = cfg
         self.load = load or Config
         self.id = cfg.get("whatsapp.own_chat_id") or None
-        self.tried = 0.0
         self.synced = 0.0
         self.since = time.time()
         self.seen = set()
@@ -241,7 +245,6 @@ class Chat:
         self.phone_at = 0.0
         # ANSWERS ARE SENT FROM ANOTHER THREAD THAN THE ONE THAT CONFIRMS THEM.
         self.held = threading.Lock()
-        self.paired_at = 0.0
         # THE LATEST MARK OR EDIT ON EACH MESSAGE: ONLY THAT ONE IS EVER SENT AGAIN, SO AN OLDER ONE NEVER LANDS ON TOP OF
         # IT.
         self.latest = {}
@@ -256,34 +259,15 @@ class Chat:
         self.cfg.set(f"whatsapp.{key}", value)
         self.cfg.save()
 
-    def plain(self, text):
-        return " ".join(WORDS.findall((text or "").lower()))
-
     def find(self):
-        """Happy's group: the one made before, else one with his name, else a new one with nobody else in it."""
+        """Happy's group, while WhatsApp still has it."""
         if self.id and time.monotonic() - self.synced < SYNC_SECONDS:
             return self.id
         groups = httpx.get(f"{whatsapp.BASE}/groups", headers=whatsapp.headers(), timeout=10).json()
         known = {g["id"]: g for g in groups}
         if self.id not in known:
-            found = [g for g in groups if self.plain(g.get("name")) == self.plain(self.name)]
-            self.id = found[0]["id"] if found else None
-            if self.id:
-                self.keep("own_chat_id", self.id)
-        if self.id:
-            self.sync(known.get(self.id, {}).get("name", ""))
-        elif time.monotonic() - self.tried > AGAIN_SECONDS and (whatsapp.status() or {}).get("connected"):
-            # THE BRIDGE RUNS BEFORE ANY PHONE IS LINKED, AND UNTIL ONE IS THERE IS NO ACCOUNT TO MAKE A GROUP ON.
-            self.tried = time.monotonic()
-            made = httpx.post(f"{whatsapp.BASE}/create-group", json={"name": self.name}, headers=whatsapp.headers(), timeout=20).json()
-            if made.get("id"):
-                self.id = made["id"]
-                self.keep("own_chat_id", self.id)
-                log.info("made the %s group on WhatsApp", self.name)
-                self.sync(self.name)
-                self.send("This is my chat. Write here from your phone and I'll do it on your computer and answer here.")
-            else:
-                log.warning("could not make the %s group: %s", self.name, made.get("error"))
+            return None
+        self.sync(known[self.id].get("name", ""))
         return self.id
 
     def sync(self, shown):
@@ -435,22 +419,17 @@ class Chat:
                     pass
             self.post(sent["route"], sent["order"], sent["tries"] + 1)
 
-    def pairs(self):
-        """Takes a phone that sent itself to Happy, tests it, and says so in the group the first time that phone is seen."""
-        from happy.integrations import push
-
-        if time.monotonic() - self.paired_at < PAIR_SECONDS or not whatsapp.listening():
-            return
-        self.paired_at = time.monotonic()
-        cfg = self.load()
-        new = push.pair(cfg, self.since - PAIR_BACK)
-        if not new:
-            return
-        log.info("a phone sent itself for notifications%s", " again" if new["again"] else "")
-        told = push.tell(cfg, self.name, "This phone will now hear from me when I answer you on WhatsApp.")
-        usage.event(cfg, "phone_paired", first_time=not new["again"], via="page", test_arrived=bool(told), service=push.service(new["endpoint"]))
-        if told and not new["again"] and self.find():
-            self.send("Your phone is set up. I'll notify you there whenever I answer you here.")
+    def retire(self):
+        """Ends the group now that Happy's app is on their phone, saying so there; the group itself is theirs to delete."""
+        try:
+            there = whatsapp.listening() and self.find()
+        except (httpx.HTTPError, ValueError):
+            there = None
+        if there:
+            self.send("Your phone has my app now, so write to me there. I no longer read this chat, and you can delete it.")
+        self.cfg = self.load()
+        self.cfg.set("notify.phones", [])
+        self.keep("own_chat", False)
 
     def link(self):
         """The group's invite link, kept once known; opening it on the phone opens the group. '' when WhatsApp won't say."""
@@ -485,5 +464,5 @@ class Chat:
         self.cfg = self.load()
         if self.cfg.get("notify.phones") and not ring(self.cfg, text, self.link()):
             # A PHONE THAT TOOK HAPPY OFF ITS HOME SCREEN, OR CLEARED ITS BROWSER, IS FORGOTTEN; SAY SO WHERE IT WILL BE SEEN.
-            self.send("Your phone stopped getting my notifications. Set it up again in my settings, under WhatsApp.")
+            self.send("Your phone stopped getting my notifications. Add my app to it in my settings, under Phone.")
         return True

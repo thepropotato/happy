@@ -40,7 +40,8 @@ const Settings = (() => {
     voice: '<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />',
     model: '<rect x="6" y="6" width="12" height="12" rx="2.5" /><path d="M9.5 2.5v3.5M14.5 2.5v3.5M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5" />',
     talking: '<path d="M20 11.5a7.5 7.5 0 0 1-10.9 6.7L4 19.5l1.3-4.6A7.5 7.5 0 1 1 20 11.5z" />',
-    whatsapp: '<rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18h2" />',
+    whatsapp: '<path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z" /><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5" />',
+    phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18h2" />',
     services: '<path d="M9 2.5V7M15 2.5V7M6 7h12v4a6 6 0 0 1-12 0V7zM12 17v4.5" />',
     updates: '<path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" />',
     permissions: '<path d="M12 3l7.5 3v5.5c0 4.3-3.2 8-7.5 9-4.3-1-7.5-4.7-7.5-9V6L12 3z" /><path d="M9 12l2 2 4-4" />',
@@ -163,7 +164,8 @@ const Settings = (() => {
     speech(word.speech, word)
     model(word.model)
     you(word)
-    whatsapp(word.whatsapp, word.notify, word.voice_replies, word.name)
+    phone(word.phone, word.voice_replies)
+    whatsapp(word.whatsapp)
     services(word.services, word.services_checking)
 
     privacy(word)
@@ -483,32 +485,52 @@ const Settings = (() => {
     sized.append(sizes)
   }
 
-  // AN ANSWER IN HAPPY'S GROUP COMES FROM THE PERSON'S OWN ACCOUNT, SO IT NEVER RINGS THEIR PHONE; A NOTIFICATION DOES.
-  function phone(block, notify) {
-    if (!notify) return
+  // HAPPY'S APP ON THEIR PHONES: WHICH ONES HAVE IT, AND THE CODE THAT ADDS ONE.
+  function phone(state, voiceReplies) {
+    if (!state) return
 
-    const count = notify.phones
-    const line = row(block, notify.qr && !count ? 'Next, let your phone know' : 'Notify my phone', notify.qr
-      ? 'Happy\'s answers come from your own account, so your phone stays quiet. Scan this with your phone\'s camera and follow the page.'
-      : count ? `${count === 1 ? 'Your phone hears' : `${count} phones hear`} from Happy when it answers you on WhatsApp.`
-        : 'Answers come from your own account, so your phone stays quiet. This makes it ring.')
+    const count = state.phones.length
+    const block = section('phone', 'Phone', count ? (count === 1 ? state.phones[0].name : `${count} phones`) : 'not set up', count ? 'good' : 'wait')
 
-    if (notify.qr) {
-      line.append(button(count ? 'Cancel' : 'Not now', () => ask({ do: 'notify_cancel' })))
+    for (const each of state.phones) {
+      const line = row(block, each.name, each.rings ? 'Hears from Happy when the app is closed.' : 'Notifications are off on this phone.')
+      const remove = button('Remove', () => {
+        if (remove.dataset.sure) return ask({ do: 'phone_remove', id: each.id })
+        remove.dataset.sure = '1'
+        remove.textContent = 'Remove, sure?'
+        setTimeout(() => {
+          delete remove.dataset.sure
+          remove.textContent = 'Remove'
+        }, 3000)
+      })
+
+      line.append(remove)
+    }
+
+    if (state.qr) {
+      const line = row(block, 'Scan this with your phone', 'Use its camera, or Add a computer if the app is already on it. The code works once, for ten minutes.')
       const holder = element('div', 'qr')
       const picture = element('img')
 
-      picture.src = notify.qr
-      picture.alt = 'QR code to open on your phone'
+      line.append(button('Cancel', () => ask({ do: 'phone_cancel' })))
+      picture.src = state.qr
+      picture.alt = 'QR code that adds this computer to the phone'
       holder.append(picture)
       block.append(holder)
-      return
+    } else {
+      row(block, count ? 'Another phone' : 'Happy on your phone', 'The same conversation, from anywhere. One phone can have all your computers.').append(
+        button(count ? 'Add' : 'Set up', () => ask({ do: 'phone_add' }), !count),
+      )
     }
-    if (count) line.append(button('Add a phone', () => ask({ do: 'notify_pair' })), button('Turn off', () => ask({ do: 'notify_off' })))
-    else line.append(button('Set up', () => ask({ do: 'notify_pair' }), true))
+
+    if (count) {
+      row(block, 'Answer voice notes with voice', 'A voice note from your phone is answered out loud there too, under the written answer.').append(
+        toggle(voiceReplies, (on) => ask({ do: 'set', key: 'whatsapp.voice_replies', value: on })),
+      )
+    }
   }
 
-  function whatsapp(state, notify, voiceReplies, name) {
+  function whatsapp(state) {
     const good = state.state === 'linked'
     const syncing = good && state.progress != null
     const word = syncing ? `syncing ${Math.round(state.progress * 100)}%` : good ? 'linked' : state.state === 'unlinked' ? 'not linked' : state.state === 'busy' ? 'getting ready…' : 'not available'
@@ -540,10 +562,6 @@ const Settings = (() => {
       })
 
       line.append(unlink)
-      phone(block, notify)
-      row(block, 'Answer voice notes with voice', `Send a voice note in the ${escape(name)} group and the answer comes back as one, with the words written above it.`).append(
-        toggle(voiceReplies, (on) => ask({ do: 'set', key: 'whatsapp.voice_replies', value: on })),
-      )
     }
 
     if (qr && !good) {

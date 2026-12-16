@@ -49,7 +49,7 @@ git clone https://github.com/thepropotato/happy.git && cd happy
 
 First, two things that are easier or only possible while Happy is still installed:
 
-- **WhatsApp**, if you linked it: press **Unlink** in the settings. If Happy is already gone, remove it on your phone under **Linked devices**. Happy's own group stays in WhatsApp until you delete it there.
+- **WhatsApp**, if you linked it: press **Unlink** in the settings. If Happy is already gone, remove it on your phone under **Linked devices**. If Happy had a group of its own there, it stays until you delete it.
 - **Usage already shared**: to have it deleted, copy the ID in `~/.happy/usage-id` and follow the [privacy policy](website/privacy.html).
 
 **Mac**: open Happy's settings, then **Updates → Uninstall…**, turn on **Also delete my data**, and press **Uninstall and delete my data**. This moves the app to the Trash and deletes `~/.happy`, the login item and the `happy` command. With the switch off, your settings, keys, history, memory and linked WhatsApp stay in `~/.happy` for next time.
@@ -120,7 +120,8 @@ Everyday commands (brightness, volume, the keyboard light, play and pause, tabs,
 - **Your MCP servers.** Paste the install command a service gives for Claude Code or Codex (or its MCP URL, or its JSON) into Services in the settings. Happy registers it in Claude Code's user list, so it's there for every model. Servers you already set up in Claude Code, Codex, Claude Desktop, Cursor, VS Code or Windsurf show up on their own. Each one shows whether it really answers. Servers that need a sign-in get a **Sign in** button: with Claude as the model it opens Claude Code's MCP screen, otherwise Happy signs in through your browser itself. ChatGPT-authenticated Codex servers only work inside Codex. Local models get a service's tools directly, while they fit.
 - **Email** comes from an email MCP server. With Claude, the claude.ai Gmail connector works as it is. Google's official Gmail server (`gmailmcp.googleapis.com`) is a preset in Setup. Google asks each person to bring their own OAuth client for it and keeps it in a developer preview. It searches, reads, labels and drafts mail, but doesn't send.
 - **WhatsApp** ships with Happy, in `whatsapp_server`, since nobody else serves it. It runs in its own Python environment under `~/.happy/envs` and keeps its data in `~/.happy/whatsapp`. Link it once from Setup by scanning the QR code, like WhatsApp Web.
-- **Happy's own WhatsApp chat**: once WhatsApp is linked, Happy makes a group with its name and nobody else in it. Write there from your phone and Happy does it on the computer and answers in the chat, without speaking aloud. It only takes messages from your own account. Turn it off with `own_chat = false` under `[whatsapp]` in the config.
+- **Happy on your phone** is a page of Happy's website you add to your Home Screen, with no app store. Open **Phone** in the settings and scan the code. It shows the same conversation as the panel, drawn by the same code, and takes typing and voice notes; Happy does it on the computer without speaking aloud and notifies the phone when the app is closed. One phone can have all your computers, each with its own conversation. A request for a computer that is asleep waits ten minutes, then is dropped.
+- **The relay** (`relay/`) is what the phone and the computer meet through, since a phone cannot reach a computer directly. The code on screen carries a one-time secret the two make their own key from, so the relay passes only what it cannot read. Nothing connects to it until you add a phone. To run your own, see `relay/README.md` and set `HAPPY_RELAY`.
 - **Pages in your Chrome.** Setup downloads [agent-browser](https://github.com/vercel-labs/agent-browser) (no Homebrew or Node needed), and Happy works pages through it in your own Chrome, signed in as you. Only Chrome can switch it on: **Open** next to Chrome pages under Privacy in the settings takes you to the switch, then allow the prompt Chrome shows the first time. Until then, pages are worked through accessibility, which reaches less.
 - **Coding** goes to the first agent installed (Claude Code, Codex, Gemini CLI, Cursor Agent, opencode, Qwen Code or Amp), opened in a visible Terminal.
 
@@ -180,6 +181,8 @@ mic ──► Silero VAD ──► Parakeet (speech to text, on the CPU) ──�
 | `happy/integrations` | MCP client with OAuth sign-in, servers found in other apps, adding your own, WhatsApp, connection status |
 | `happy/system` | macOS and Windows system calls, and the controls inside apps: the Accessibility API on macOS, UI Automation on Windows |
 | `happy/ui` | the windows (`overlay.py`), the settings behind the panel, the talk key, and `web/`: the panel and the smile as HTML, CSS and JavaScript, shown in Qt's web view |
+| `relay` | the relay between Happy and its app on a phone, for Cloudflare Workers |
+| `website/app` | Happy's app for the phone; `website/face.sh` copies the panel's own pages into it |
 | `whatsapp_server` | the WhatsApp bridge and MCP server Happy ships with |
 | `evals` | tool-choice benchmark with every tool mocked |
 

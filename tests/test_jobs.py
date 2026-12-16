@@ -209,6 +209,7 @@ def happy():
 
 def test_news_goes_back_to_the_phone_as_a_reply_with_their_own_words():
     one, begun = happy()
+    one.chat = object()
     job = jobs.Job("1", "ask", "Claude", "plan a trip", state="done",
                    origin={"how": "whatsapp", "shown": "ask claude to plan a trip", "words": "ask claude to plan a trip",
                            "asked": {"id": "m1", "text": "x"}})

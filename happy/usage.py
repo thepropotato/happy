@@ -295,15 +295,14 @@ def installed_days():
         return None
 
 
-def started(cfg, whatsapp_linked, services, model=""):
+def started(cfg, whatsapp_linked, services, model="", phones=0):
     """Happy has started: which features this person has set up, so it shows what is used and what is not."""
     event(cfg, "app_started",
           installed_days=installed_days(),
           brain=cfg.get("brain.kind") or "auto",
           model=model_family(model),
           whatsapp=bool(whatsapp_linked),
-          whatsapp_group=cfg.get("whatsapp.own_chat", True) is not False,
-          phone_notifications=len(cfg.get("notify.phones") or []),
+          phone_app=phones,
           wake_word=bool(cfg.get("wake_word")),
           push_to_talk=cfg.get("push_to_talk") or "",
           voice=cfg.get("voice") if cfg.get("voice") in VOICES else "other",

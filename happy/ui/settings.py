@@ -69,7 +69,8 @@ class Settings:
         self.services = remembered_services()
         self.qr_polling = False
         self.sync_watching = False
-        # WHILE A PHONE IS BEING PAIRED: ITS QR CODE, AND WHEN THE PAIRING STARTED.
+        # THE LINE TO HAPPY'S APP ON THEIR PHONES, AND THE CODE ON SCREEN WHILE ONE IS BEING ADDED.
+        self.phone = None
         self.pairing = None
         self.checking = False
         self.checked_at = 0.0
@@ -129,7 +130,7 @@ class Settings:
             "keys": KEYS,
             "whatsapp": self.whatsapp,
             "voice_replies": cfg.get("whatsapp.voice_replies") is not False,
-            "notify": {"phones": len(cfg.get("notify.phones") or []), "qr": (self.pairing or {}).get("qr")},
+            "phone": self.phone_state(),
             "services": self.services,
             "services_checking": self.checking,
             "permissions": self.permissions(),
@@ -369,17 +370,14 @@ class Settings:
             self.later(self.poll_qr)
         elif kind == "whatsapp_unlink":
             self.later(self.unlink_whatsapp)
-        elif kind == "notify_pair":
+        elif kind == "phone_add" and self.phone:
             self.later(self.pair_phone)
-        elif kind == "notify_cancel":
+        elif kind == "phone_cancel" and self.phone:
             self.pairing = None
+            self.phone.close_pairing()
             self.send()
-        elif kind == "notify_off":
-            from happy.integrations import push
-
-            push.forget(cfg)
-            self.pairing = None
-            self.send()
+        elif kind == "phone_remove" and self.phone:
+            self.later(lambda: self.phone.forget(order.get("id")))
         elif kind == "service_add":
             self.later(lambda: self.service_change(*self.add_service(order.get("text", ""))))
         elif kind == "service_remove":
@@ -579,60 +577,35 @@ class Settings:
             self.notice = "WhatsApp would not unlink; the log is in ~/.happy/whatsapp-bridge.log."
         self.send()
 
+    def phone_state(self):
+        """Happy's app on their phones; None when this Happy has no relay to reach them through."""
+        from happy.integrations import phone
+
+        if not self.phone or not phone.RELAY:
+            return None
+        return {"phones": [{"id": p["id"], "name": p["name"], "added": p["added"], "rings": bool(p.get("push"))} for p in self.phone.listed],
+                "qr": self.pairing}
+
     def pair_phone(self):
-        """Shows the code the phone scans, then waits for the phone to send its subscription over WhatsApp."""
+        """Shows the code the phone scans, until a phone has used it or it is too old."""
         from happy.integrations import push
 
-        if self.pairing:
-            return
-        link = None
-        # JUST AFTER LINKING, WHATSAPP TAKES A MOMENT TO SAY WHICH NUMBER IT IS.
-        for _ in range(15):
-            link = push.page_link(Config())
-            if link:
-                break
-            time.sleep(2)
-        if not link:
-            self.notice = "Link WhatsApp first."
-            self.send()
-            return
-        pairing = self.pairing = {"qr": push.qr_image(link), "since": time.time() - 5}
+        opened = self.phone.open_pairing()
+        self.pairing = push.qr_image(opened.link())
         self.send()
-        # TEN MINUTES IS TIME ENOUGH TO ADD THE PAGE TO A HOME SCREEN AND ALLOW NOTIFICATIONS.
-        while self.pairing is pairing and time.time() - pairing["since"] < 600:
-            time.sleep(3)
-            cfg = Config()
-            new = push.pair(cfg, pairing["since"])
-            if new:
-                self.pairing = None
-                told = push.tell(cfg, cfg.get("name") or "Happy", "This phone will now hear from me when I answer you on WhatsApp.")
-                usage.event(cfg, "phone_paired", first_time=not new["again"], via="settings", test_arrived=bool(told),
-                            service=push.service(new["endpoint"]))
-                self.notice = "Your phone is set up." if told else "Your phone is paired, but the test notification did not arrive."
-                self.send()
-                if told:
-                    self.confirm_in_group()
-                return
-            # HAPPY'S OWN WATCH OVER "MESSAGE YOURSELF" MAY HAVE TAKEN IT FIRST, AND TESTED IT ALREADY.
-            if any(p.get("added", 0) > pairing["since"] for p in push.phones(cfg)):
-                self.pairing = None
-                self.notice = "Your phone is set up."
-                self.send()
-                return
-        if self.pairing is pairing:
+        while self.phone.pairing is opened and not opened.over():
+            time.sleep(1)
+        if self.phone.pairing is opened:
             self.pairing = None
+            self.phone.close_pairing()
             self.send()
 
-    def confirm_in_group(self):
-        """Says in Happy's group that the phone is set up, where the person talks to him."""
-        from happy.integrations.own_chat import Chat
-
-        try:
-            chat = Chat(Config())
-            if chat.find():
-                chat.send("Your phone is set up. I'll notify you there whenever I answer you here.")
-        except Exception as error:
-            log.warning("could not confirm the phone in the group: %s", error)
+    def phone_paired(self, new=None):
+        """A phone was added, or taken off."""
+        self.pairing = None
+        if new:
+            self.notice = f"{new['name']} is connected."
+        self.send()
 
     def poll_qr(self):
         """Shows WhatsApp's code in the panel until the phone has scanned it."""
@@ -652,8 +625,6 @@ class Settings:
                     self.send()
                     # A NEW LINK IS WHEN THE PHONE SENDS ITS WHOLE HISTORY, SO THE BAR IS SHOWN FROM THE START.
                     self.later(self.refresh_whatsapp)
-                    # THE NEXT THING TO SEE AFTER LINKING: ANSWERS ON WHATSAPP ARE ONLY USEFUL IF THE PHONE HEARS ABOUT THEM.
-                    self.later(self.pair_phone)
                     return
                 if code:
                     self.emit({"is": "qr", "image": "data:image/png;base64," + base64.b64encode(code).decode()})

@@ -576,7 +576,7 @@ def first_contact(person):
 
 @tool(say="Sending it.", label="Sending to {to} on WhatsApp", needs=connected, check=wordless, wait=240)
 async def whatsapp_send(
-    to: Annotated[str, "the person or group, by name; 'me' for the person you are talking with, which goes to their chat with you"],
+    to: Annotated[str, "the person or group, by name"],
     message: Annotated[str, "the whole message written out: their words, any link, and what they asked you to ask or tell; with a file, a caption or empty"] = "",
     file: Annotated[str, "full path of a file on this computer to send, like a document or photo; empty for only words"] = "",
     relation: Annotated[str, "the relationship word they used for the person, like 'brother', 'mom' or 'boss', never the name; empty if they only gave a name"] = "",
@@ -596,11 +596,13 @@ async def whatsapp_send(
         file = str(await asyncio.to_thread(whole_page, Path(file).expanduser()))
     said = said_lately()
     if to.strip().lower() in ME:
-        from happy.integrations import own_chat
+        from happy.integrations import own_chat, phone
 
-        own = whatsapp.own_chat()
+        own = own_chat.group()
+        if phone.paired():
+            return "Error: their own phone has your app, so send it there with send_to_phone."
         if not own:
-            return "Error: your chat with me on WhatsApp is not set up yet, so there is nowhere to send it."
+            return "Error: your app is not on their phone yet, so there is nowhere to send it. Settings > Phone adds it."
         if file:
             body = {"to": own, "url": str(Path(file).expanduser().resolve()), "caption": message, "filename": Path(file).name}
             data = await asyncio.to_thread(post, "/send-media", body)

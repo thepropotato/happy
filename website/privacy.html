@@ -26,10 +26,10 @@
 
 <main class="wrap legal">
   <h1>Privacy Policy</h1>
-  <p class="legal-date">Effective 11 December 2026</p>
+  <p class="legal-date">Effective 17 December 2026</p>
 
   <div class="legal-short">
-    <p>Happy runs on your computer. There is no Happy account, and no Happy server receives your requests. What you say, what Happy does and what it answers stay on your computer, except for what goes to the services you choose, listed below. The developer gets only anonymous usage, to make Happy better: never your words, replies, files, contacts or messages. Happy tells you this the first time it starts, and one switch turns it off.</p>
+    <p>Happy runs on your computer. There is no Happy account, and no Happy server can read your requests. What you say, what Happy does and what it answers stay on your computer, except for what goes to the services you choose, listed below. The developer gets only anonymous usage, to make Happy better: never your words, replies, files, contacts or messages. Happy tells you this the first time it starts, and one switch turns it off.</p>
   </div>
 
   <nav class="legal-contents" aria-label="On this page">
@@ -50,10 +50,11 @@
     <li><b>Your history.</b> Each request, the steps Happy took with what went in and came back, and its answer, in <code>history.db</code>. This is what the panel shows.</li>
     <li><b>What you told it to keep.</b> Remembered facts in <code>memory.md</code>, the way you asked it to talk in <code>persona.md</code>, your reminders and routines, and your settings in <code>config.toml</code>.</li>
     <li><b>Your keys and sign-ins.</b> API keys in <code>secrets.toml</code> and service sign-ins under <code>oauth</code>, each readable by your account alone. A key you paste is never shown again.</li>
+    <li><b>Your phones.</b> The name you see for each phone you added, its key and where it takes notifications, in <code>secrets.toml</code>. The phone keeps its own keys and the names of your computers in its browser's storage.</li>
     <li><b>Your linked WhatsApp.</b> The linked-device session and the copy of your chats Happy reads from, in <code>whatsapp</code>.</li>
     <li><b>Logs</b> of what Happy did, for fixing problems. They can include the text of requests.</li>
   </ul>
-  <p><b>Your voice.</b> The microphone is turned into text on your computer, and the audio is never saved or sent anywhere. With the wake word on, Happy listens for its name and only acts on speech addressed to it. With it off, it listens only while you hold the talk key. <b>Happy's voice</b> is also made on your computer.</p>
+  <p><b>Your voice.</b> The microphone is turned into text on your computer, and the audio is never saved or sent anywhere. A voice note you record in the app on your phone goes, encrypted, to your own computer and is turned into text there. With the wake word on, Happy listens for its name and only acts on speech addressed to it. With it off, it listens only while you hold the talk key. <b>Happy's voice</b> is also made on your computer.</p>
   <p>These files are as safe as your computer account. They aren't encrypted by Happy, so turn on FileVault on a Mac or BitLocker on Windows if other people could get at your disk.</p>
 
   <h2 id="sent">What leaves your computer, and where it goes</h2>
@@ -64,23 +65,24 @@
     <div><dt>Weather and where you are</dt><dd>A place name or coordinates go to Open-Meteo. To find where you are, Happy asks Location Services on a Mac if you allow it, and works out the town on your computer. Otherwise it asks ipinfo.io or ip-api.com, which see your internet address.</dd></div>
     <div><dt>Distances</dt><dd>When you ask how far something is, the place you name and where you are measuring from, which is your coordinates unless you name somewhere, go to Google Maps.</dd></div>
     <div><dt>WhatsApp</dt><dd>Happy links to your account as a device, the way WhatsApp Web does, so messages you read and send travel through WhatsApp's servers as they would from your phone.</dd></div>
-    <div><dt>Your phone's notifications, if you turn them on</dt><dd>When Happy answers you on WhatsApp, or sends a reminder or word of something you asked to hear about, it notifies your phone through the push service your phone's browser uses: Google's for Chrome on Android, Apple's on iPhone. The notification carries Happy's name and the start of what he wrote, sealed so only your phone can read it; the push service sees only that something was sent, and when. To pair the phone, the page you open on it sends its push address to your own WhatsApp, where Happy reads it. Happy's website is not involved after the page loads.</dd></div>
+    <div><dt>Happy on your phone, if you add one</dt><dd>What you ask from the phone, and the conversation shown there, pass between your computer and your phone through Happy's relay, a small server the developer runs on Cloudflare. All of it is encrypted with a key only your phone and your computer hold, so neither the developer nor Cloudflare can read it. The relay sees that something passed, how big it was, when, and from which internet addresses. A request for a computer that is asleep is held, still encrypted, for up to ten minutes and then deleted; nothing else is stored. Until you add a phone, Happy never contacts the relay.</dd></div>
+    <div><dt>Your phone's notifications, if you allow them</dt><dd>When the app is closed, Happy notifies your phone through the push service your phone's browser uses: Google's for Chrome on Android, Apple's on iPhone. The notification carries Happy's and your computer's names and the start of what he wrote, sealed so only your phone can read it; the push service sees only that something was sent, and when. It goes there straight from your computer.</dd></div>
     <div><dt>Services you add</dt><dd>MCP servers you connect, such as Gmail or Notion, get what Happy sends their tools, like a search or a draft. You sign in on the service's own page.</dd></div>
     <div><dt>Your browser</dt><dd>Pages Happy works in your own Chrome are visited as you, with your sign-ins, like any visit you make.</dd></div>
     <div><dt>Coding agents</dt><dd>When you ask for something to be built, the task is passed to the agent you installed, such as Claude Code or Codex, which sends it to its own provider.</dd></div>
     <div><dt>Setup and downloads</dt><dd>Setup downloads Python packages, speech models and tools from GitHub, Hugging Face, PyPI and Astral. Happy also checks it's online by contacting Google. These see your internet address, as any download does.</dd></div>
     <div><dt>Updates</dt><dd>An installed Happy asks GitHub for the newest version a minute after it starts and every few hours. A newer one is downloaded from GitHub, checked against its published checksum, and installed when Happy has been quiet for a few minutes. GitHub sees your internet address. Updates can be turned off in Settings, under Updates.</dd></div>
   </dl>
-  <p>We don't sell, rent or share your information with anyone, and we don't use it for advertising. None of what's listed above passes through the developer.</p>
+  <p>We don't sell, rent or share your information with anyone, and we don't use it for advertising. Of what's listed above, only the encrypted messages between your phone and your computer pass through a server the developer runs, and they can't be read there.</p>
 
   <h2 id="counts">Help make Happy better (anonymous, and yours to turn off)</h2>
   <p>To learn how Happy is used and what to fix or build next, Happy shares anonymous usage. It is on unless you turn it off, and nothing is sent until Happy has told you, the first time it is ready. Turn it off under Privacy in the settings, or with <code>share_usage = false</code> in <code>~/.happy/config.toml</code>. If you had turned it off before, it stays off. What is sent:</p>
   <ul>
-    <li><b>Each request:</b> how you asked (voice, typing or WhatsApp), what kind of thing it was about, worked out on your computer from the tools it used (such as messages, web, files or reminders), which of Happy's own tools ran and how many failed, how long it took, and whether it failed, went unanswered or was a correction. Services you added are only ever called “mcp”.</li>
-    <li><b>Starting and quitting:</b> which features are set up (WhatsApp linked or not, how many phones get notifications, wake word, voice, face, start at login, automatic updates), how many services you added (never which), how many days Happy has been installed, and how long it ran and how many requests it answered.</li>
+    <li><b>Each request:</b> how you asked (voice, typing or your phone), what kind of thing it was about, worked out on your computer from the tools it used (such as messages, web, files or reminders), which of Happy's own tools ran and how many failed, how long it took, and whether it failed, went unanswered or was a correction. Services you added are only ever called “mcp”.</li>
+    <li><b>Starting and quitting:</b> which features are set up (WhatsApp linked or not, how many phones have the app, wake word, voice, face, start at login, automatic updates), how many services you added (never which), how many days Happy has been installed, and how long it ran and how many requests it answered.</li>
     <li><b>Once a day</b> while Happy runs, that it is still in use.</li>
     <li><b>Settings:</b> which setting changed, and its new value only when it is a switch or one of a fixed few choices (voice, face size, push-to-talk key, speaking speed). Never your name, what Happy calls you, a persona or a model's name.</li>
-    <li><b>Problems:</b> when WhatsApp stays disconnected and for how long, with a fixed kind of cause; when a message to your phone had to be sent again; when a phone was set up for notifications; when a phone's push service refused a notification, by service name (Apple, Google…) only; and Happy's own warnings, errors and crashes, as Happy's fixed wording and the places in Happy's code they came from. A warning's wording is sent only when it matches Happy's source exactly, so the details filled into it, like a name or a message, are always left out.</li>
+    <li><b>Problems:</b> when WhatsApp stays disconnected and for how long, with a fixed kind of cause; when a message to your phone had to be sent again; when a phone was added and whether it allowed notifications; when a phone's push service refused a notification, by service name (Apple, Google…) only; and Happy's own warnings, errors and crashes, as Happy's fixed wording and the places in Happy's code they came from. A warning's wording is sent only when it matches Happy's source exactly, so the details filled into it, like a name or a message, are always left out.</li>
     <li><b>Your thumbs up or down</b>, when you tap one in the settings or under an answer. That is sent even with sharing off, because you sent it. There is nowhere to type, so no words go with it.</li>
     <li>the model's family (such as Claude or Llama), your operating system and its version, and Happy's version</li>
     <li><b>Where Happy is used:</b> the country your computer's region setting names (such as IN) and its time zone (such as Asia/Kolkata), read from your computer's own settings. Never a town, coordinates, or anything worked out from your internet address.</li>
@@ -100,11 +102,11 @@
   <p>Because what Happy keeps is on your computer, you control it directly:</p>
   <ul>
     <li><b>See it.</b> Open the panel, or run <code>happy history</code>.</li>
-    <li><b>Delete it.</b> Quit Happy and delete the <code>.happy</code> folder. To unlink WhatsApp, use Unlink in the settings, or remove the device under Linked devices on your phone.</li>
+    <li><b>Delete it.</b> Quit Happy and delete the <code>.happy</code> folder. To unlink WhatsApp, use Unlink in the settings, or remove the device under Linked devices on your phone. To take a phone off, use Remove under Phone in the settings.</li>
     <li><b>Limit it.</b> Turn the wake word off, choose a model on your own machine so requests never leave your computer, or remove a service you added.</li>
     <li><b>Stop sharing usage</b> with the switch under Privacy, and ask us to delete what was sent.</li>
   </ul>
-  <p>Depending on where you live, laws such as the GDPR or CCPA give you rights to see, correct, delete or move information about you, and to object to how it's used. The only information about you that reaches the developer is the anonymous usage described above, which you can turn off at any time. Contact us to use any of these rights, and you can complain to your local data protection authority.</p>
+  <p>Depending on where you live, laws such as the GDPR or CCPA give you rights to see, correct, delete or move information about you, and to object to how it's used. The only information about you that reaches the developer is the anonymous usage described above, which you can turn off at any time, and, if you add a phone, the encrypted messages the relay passes on. Contact us to use any of these rights, and you can complain to your local data protection authority.</p>
 
   <h2 id="security">Security</h2>
   <p>Happy keeps its folder and keys readable by your account alone, and its WhatsApp bridge answers only Happy on your own computer. If you find a security problem, please <a href="https://github.com/thepropotato/happy/security/advisories/new">report it privately</a>. Our <a href="https://github.com/thepropotato/happy/security/policy">security policy</a> has the details.</p>

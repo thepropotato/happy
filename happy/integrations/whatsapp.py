@@ -260,13 +260,6 @@ def received(since):
     return found if isinstance(found, list) else None
 
 
-def own_chat():
-    """The id of Happy's own WhatsApp group, where the person writes from their phone; None until it is made."""
-    from happy.config import Config
-
-    return Config().get("whatsapp.own_chat_id") or None
-
-
 def spec():
     """How to launch the WhatsApp MCP server, or None until it is installed."""
     if not installed():

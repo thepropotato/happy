@@ -52,7 +52,7 @@ class Sends:
         self.sent, self.posted, self.noted = [], [], []
         tools.asked.set(said)
         monkeypatch.setattr(history, "recent", lambda limit=200: [{"request": r, "reply": a} for r, a in earlier])
-        monkeypatch.setattr(bridge, "own_chat", lambda: "123@g.us")
+        monkeypatch.setattr("happy.integrations.own_chat.group", lambda: "123@g.us")
 
         async def ask(name, **args):
             self.sent.append((name, args))

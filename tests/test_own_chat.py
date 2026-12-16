@@ -19,7 +19,7 @@ class Settings:
     """A config held in memory, so the tests never touch the real one."""
 
     def __init__(self, **values):
-        self.values = {"name": "Happy", "colour": "#658761", **values}
+        self.values = {"name": "Happy", "colour": "#658761", "whatsapp.own_chat_id": "1@g.us", **values}
 
     def get(self, key, default=None):
         return self.values.get(key, default)
@@ -124,28 +124,19 @@ def test_happys_own_answer_is_never_read_back_as_a_request(bridge):
     assert chat.requests() == []
 
 
-def test_no_group_is_made_or_complained_about_until_a_phone_is_linked(bridge, monkeypatch, caplog):
+def test_a_group_is_only_ever_the_one_already_known(bridge):
+    chat = chat_for(Settings(**{"whatsapp.own_chat_id": ""}))
+    assert chat.find() is None and chat.requests() == [] and not bridge["made"]
     bridge["groups"] = []
-    chat = chat_for(Settings())
-    for state in (None, {"linked": False, "connected": False}):
-        monkeypatch.setattr(whatsapp, "status", lambda state=state: state)
-        assert chat.find() is None
-    assert not bridge["made"] and not caplog.records
-    # LINKED NOW: IT IS MADE AT ONCE, NOT TEN MINUTES LATER.
-    monkeypatch.setattr(whatsapp, "status", lambda: {"linked": True, "connected": True})
-    assert chat.find() == "2@g.us"
+    assert chat_for(Settings()).find() is None and not bridge["made"]
 
 
-def test_the_group_is_made_once_when_there_is_none(bridge):
-    bridge["groups"] = []
-    settings = Settings()
-    chat = chat_for(settings)
-    assert chat.find() == "2@g.us"
-    assert bridge["made"] == ["Happy"]
-    assert bridge["photos"] == ["2@g.us"]
-    assert settings.get("whatsapp.own_chat_id") == "2@g.us"
-    assert bridge["sent"][0].startswith("> This is my chat.") and bridge["sent"][0].endswith(own_chat.SIGN)
-    assert chat.requests() == []
+def test_the_group_ends_once_the_app_is_set_up(bridge):
+    settings = Settings(**{"notify.phones": [{"endpoint": "https://push.example/x"}]})
+    chat_for(settings).retire()
+    assert "Your phone has my app now" in bridge["sent"][0] and own_chat.SIGN in bridge["sent"][0]
+    assert settings.get("whatsapp.own_chat") is False and settings.get("notify.phones") == []
+    assert own_chat.group(settings) is None
 
 
 def test_a_new_name_renames_the_same_group_and_a_new_colour_repaints_it(bridge):

@@ -381,6 +381,11 @@ const Talk = (() => {
     face.onclick = () => row.classList.toggle('open')
     row.append(face, inside)
 
+    // A FILE HE SENT TO THEIR PHONE, TO OPEN ON IT.
+    const file = !live && !each.failed && window.happy.file && /(^|__)send_to_phone$/.test(each.name || '') && (each.args || {}).file
+
+    if (file) row.append(window.happy.file(file))
+
     return row
   }
 

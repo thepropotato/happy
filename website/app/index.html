@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'; connect-src 'self' wss://*.workers.dev; base-uri 'none'; form-action 'self'; object-src 'none'" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex" />
+    <title>Happy</title>
+    <meta name="theme-color" content="#131413" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Happy" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="stylesheet" href="ui/base.css" />
+    <link rel="stylesheet" href="ui/panel.css" />
+    <link rel="stylesheet" href="ui/stream.css" />
+    <link rel="stylesheet" href="app.css" />
+  </head>
+
+  <body>
+    <div class="glass" id="glass">
+      <canvas class="aurora" id="aurora"></canvas>
+
+      <!-- THIS PHONE'S COMPUTERS. -->
+      <main class="home" id="home" hidden>
+        <header class="home-head">
+          <h1>Happy</h1>
+          <button class="round" id="add" type="button" aria-label="Add a computer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
+          </button>
+        </header>
+        <div class="computers" id="computers"></div>
+      </main>
+
+      <!-- ONE THING TO DO, SAID ONE AT A TIME: ADDING THE APP, CONNECTING, OR WHAT WENT WRONG. -->
+      <main class="ask" id="ask" hidden>
+        <canvas class="ask-face" id="face" role="img" aria-label="Happy's face"></canvas>
+        <h1 id="title"></h1>
+        <p id="say"></p>
+        <ol class="steps" id="steps" hidden></ol>
+        <button class="main" id="go" type="button" hidden></button>
+        <button class="quiet" id="other" type="button" hidden></button>
+      </main>
+
+      <main class="scan" id="scan" hidden>
+        <video id="video" playsinline muted></video>
+        <p>On the computer, open Happy's settings, then <b>Phone</b>, and point this at the code.</p>
+        <button class="quiet" id="unscan" type="button">Cancel</button>
+      </main>
+    </div>
+
+    <script src="ui/parts.js"></script>
+    <script src="ui/tint.js"></script>
+    <script src="../face/aurora.js"></script>
+    <script src="../face/shapes.js"></script>
+    <script src="../face/drawing.js"></script>
+    <script src="../face/mouth.js"></script>
+    <script src="../face/life.js"></script>
+    <script src="vendor/jsQR.js"></script>
+    <script src="line.js"></script>
+    <script src="home.js"></script>
+  </body>
+</html>

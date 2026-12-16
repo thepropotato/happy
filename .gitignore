@@ -9,3 +9,6 @@ build/
 brag-output/
 
 .env
+
+relay/node_modules/
+relay/.wrangler/

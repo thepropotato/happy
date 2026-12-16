@@ -1,5 +1,6 @@
 """What is on screen: the smile in the corner, and the panel it opens down the right edge, both drawn from ui/web."""
 
+import base64
 import json
 import logging
 import os
@@ -19,6 +20,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QVBoxLayout,
 
 from happy import history, paths
 from happy.config import SMILE_SIZES, Config
+from happy.integrations import own_chat, phone, push
 
 log = logging.getLogger("happy.ui")
 # HOW OFTEN THE PERMISSIONS ARE LOOKED AT, SO A SWITCH TURNED IN SYSTEM SETTINGS SHOWS IN HAPPY AT ONCE.
@@ -388,6 +390,8 @@ class Face(QObject):
         self.calls = {}
         self.level_at = 0.0
         self.mood = "loading"
+        # WHAT THE PANEL IS SHOWN, HAPPY'S APP ON THEIR PHONES IS SHOWN TOO.
+        self.phone = phone.line = phone.Line(self.from_phone, self.phones_changed)
         self.posted.connect(self.deliver, Qt.QueuedConnection)
         self.retuned.connect(self.retune, Qt.QueuedConnection)
         self.mascot = Web("mascot.html", Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus,
@@ -662,6 +666,7 @@ class Face(QObject):
 
     def emit(self, word):
         self.posted.emit(word)
+        self.phone.word(word)
 
     def deliver(self, word):
         if word.get("to") == "panel":
@@ -729,6 +734,31 @@ class Face(QObject):
             self.send_panel(self.ready_word(cfg, owner()))
         if self.settings:
             self.settings.send()
+
+    def from_phone(self, which, order):
+        """What the app on a phone asks for, already known to come from one that was paired."""
+        kind = order.get("do")
+        if kind == "hello":
+            from happy.agent.prompt import owner
+
+            cfg = Config()
+            ready = {"is": "ready", "name": (cfg.get("call_me") or "").strip() or owner(), "called": cfg.get("name") or "Happy", "key": "", "amiss": ""}
+            pending = order.get("pending")
+            self.phone.opened(which, past(), ready, pending if isinstance(pending, list) else [])
+        elif kind == "look":
+            latest = past(1)
+            self.phone.send(which, {"is": "look", **self.phone.card(),
+                                    "last": push.preview(own_chat.plain(latest[0]["reply"] or latest[0]["message"])) if latest else ""})
+        elif kind == "say" and self.happy and str(order.get("text") or "").strip():
+            self.happy.wrote({"id": order["id"], "phone": which, "text": str(order["text"]).strip()})
+        elif kind == "voice" and self.happy:
+            self.happy.wrote({"id": order["id"], "phone": which, "sound": base64.b64decode(order.get("data") or "")})
+        elif kind == "stop" and self.happy:
+            self.happy.halt()
+
+    def phones_changed(self, new=None):
+        if self.settings:
+            self.settings.phone_paired(new)
 
     def ready_word(self, cfg, name):
         return {"is": "ready", "name": (cfg.get("call_me") or "").strip() or name, "called": cfg.get("name") or "Happy", "key": KEY_NAMES.get(cfg.get("push_to_talk"), "the talk key"),
@@ -831,6 +861,8 @@ class Face(QObject):
         from happy.ui.hotkey import PushToTalk
 
         self.happy = Happy(self.cfg, self)
+        self.happy.phone = self.phone
+        self.phone.start()
         self.keys = PushToTalk(self.cfg.get("push_to_talk"), self.happy.key_down, self.happy.key_up, self.note,
                                self.happy.key_cancel)
         # THE TALK KEY LISTENS THROUGH ACCESSIBILITY AS IT WAS WHEN IT STARTED; ALLOWED LATER, IT NEEDS A RESTART.
@@ -936,7 +968,7 @@ def past(limit=40):
     rows = []
     for turn in reversed(history.recent(limit=limit)):
         rows.append({
-            "message": turn["request"], "unasked": bool(turn["unasked"]), "about": turn["about"],
+            "at": turn["at"], "message": turn["request"], "unasked": bool(turn["unasked"]), "about": turn["about"],
             "reply": turn["reply"], "seconds": turn["seconds"], "unsaid": turn.get("unsaid") or "",
             "tools": [{"name": step.get("tool"), "why": step.get("label"), "args": step.get("args"),
                        "result": step.get("result"), "failed": step.get("ok") is False} for step in turn["steps"]],
@@ -968,6 +1000,7 @@ def launch(cfg, settings_first=False):
     face.settings_first = first
     face.settings = Settings(face.send_panel, first=first, tint=lambda colour: face.emit({"is": "tint", "colour": colour}),
                              changed=face.settings_changed)
+    face.settings.phone = face.phone
     face.settings.start()
     # UPDATES INSTALL ONLY ONCE HAPPY IS RUNNING AND HAS BEEN QUIET; THE FIRST-RUN SETTINGS NEVER COUNT AS QUIET.
     from happy import updates
@@ -997,7 +1030,7 @@ def launch(cfg, settings_first=False):
     # THE BRIDGE FIRST, AND EACH STEP ON ITS OWN, SO NOTHING THAT FAILS HERE LEAVES THE BRIDGE RUNNING UNDER THE NEXT
     # VERSION.
     log.info("quitting")
-    for step in (whatsapp.stop_bridge, face.happy and face.happy.stop, face.keys and face.keys.stop):
+    for step in (whatsapp.stop_bridge, face.phone.stop, face.happy and face.happy.stop, face.keys and face.keys.stop):
         if not step:
             continue
         try:

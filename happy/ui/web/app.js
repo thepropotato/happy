@@ -340,16 +340,17 @@ function grown(box) {
 function buttons() {
   const pin = node('pin')
 
-  pin.onclick = () => {
+  // THE APP ON A PHONE HAS NO WINDOW TO PIN OR PUT AWAY.
+  if (pin) pin.onclick = () => {
     const on = !pin.classList.contains('on')
     pin.classList.toggle('on', on)
     window.happy.pin(on)
   }
 
-  node('tuck').onclick = () => window.happy.hide()
+  if (node('tuck')) node('tuck').onclick = () => window.happy.hide()
 
   // THE SETTINGS OPEN IN THE PANEL ITSELF, IN PLACE OF THE CONVERSATION.
-  node('controls').onclick = () => Settings.toggle()
+  if (node('controls')) node('controls').onclick = () => Settings.toggle()
   node('amissfix').onclick = () => fixing()
 
   // THE TWO HALVES OF ONE TOGGLE, AND EITHER ONE IS THE PERSON SAYING WHERE THE

@@ -77,7 +77,7 @@ def test_the_phone_can_be_named_from_the_computer_and_says_when_it_cannot(monkey
     assert "on their phone" in set_one(where="phone")
     monkeypatch.setattr(own_chat, "phone_ready", lambda: False)
     said = set_one(where="phone")
-    assert "at this computer" in said and "not set up" in said
+    assert "at this computer" in said and "not on their phone yet" in said
 
 
 def test_reminders_from_before_there_was_a_place_stay_at_the_computer():
@@ -94,7 +94,7 @@ def test_a_note_whatsapp_would_not_take_is_kept_and_says_it_is_late():
     assert own_chat.waiting(start + 1) == []
     sent = []
     own_chat.deliver(lambda text, to: sent.append(text) or True, start + 600)
-    assert len(sent) == 1 and sent[0].startswith("Reminder: tea.") and "couldn't reach WhatsApp" in sent[0]
+    assert len(sent) == 1 and sent[0].startswith("Reminder: tea.") and "couldn't reach your phone" in sent[0]
     own_chat.deliver(lambda text, to: sent.append(text) or True, start + 700)
     assert len(sent) == 1
 
@@ -278,7 +278,7 @@ def test_a_message_to_their_own_chat_rings_unless_an_answer_is_about_to(monkeypa
     from happy.tools import whatsapp as tool
 
     rung = []
-    monkeypatch.setattr(whatsapp, "own_chat", lambda: "1@g.us")
+    monkeypatch.setattr(own_chat, "group", lambda: "1@g.us")
     monkeypatch.setattr(tool, "post", lambda path, body: {"success": True})
     monkeypatch.setattr(own_chat, "ring", lambda cfg, text, link="": rung.append(text))
     asyncio.run(tool.whatsapp_send("me", "The list"))

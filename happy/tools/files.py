@@ -1,5 +1,6 @@
 """Reading what is inside a file, writing text into one, and deleting to the Trash in a way that can be undone."""
 
+import asyncio
 import re
 import time
 import zipfile
@@ -247,3 +248,36 @@ def restore_from_trash(what: Annotated[str, "words from the name of what was del
     history.untrashed(found["id"])
     when = time.strftime("%d %b at %I:%M %p", time.localtime(found["at"])).replace(" 0", " ")
     return f"Put {original.name} back in {original.parent} (deleted {when})." + (" The one that replaced it is in the Trash." if swapped else "")
+
+
+def on_a_phone():
+    from happy.integrations import phone
+
+    return phone.paired()
+
+
+@tool(say="Sending it to your phone.", label="Sending to your phone", needs=on_a_phone)
+async def send_to_phone(
+    message: Annotated[str, "the words to send, whole, with any link; empty for only a file"] = "",
+    file: Annotated[str, "full path of a file on this computer, like a document or photo; empty for only words"] = "",
+):
+    """Send the person you are talking with a message or a file on their own phone, in your app there. An answer to a request from their phone gets there by itself."""
+    from happy.integrations import own_chat, phone
+
+    if not message.strip() and not file.strip():
+        return "Error: there is nothing to send. Give the words, or a file's full path."
+    name = ""
+    if file.strip():
+        path = Path(file.strip()).expanduser()
+        if not path.is_file():
+            return f"Error: there is no file at {file}. Find it first, then send it with its full path."
+        name = path.name
+        if path.suffix.lower() in (".html", ".htm"):
+            path = Path(await asyncio.to_thread(whole_page, path))
+        if path.stat().st_size > phone.BIGGEST_FILE:
+            return f"Error: {name} is over {phone.BIGGEST_FILE // 1024 // 1024} MB, too big to send to the phone."
+        await asyncio.to_thread(phone.give, file, path.resolve())
+    # ASKED FROM THE PHONE, THE ANSWER THAT FOLLOWS RINGS IT; FROM THE COMPUTER, THIS DOES.
+    if phone.line and own_chat.asked_from() != own_chat.PHONE:
+        await asyncio.to_thread(phone.line.answer, message or f"Sent you {name}")
+    return f"Sent{f' {name}' if name else ''} to their phone, in your app."

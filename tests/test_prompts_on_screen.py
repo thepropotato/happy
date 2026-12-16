@@ -175,7 +175,7 @@ def test_a_phone_request_carries_on_as_a_phone_request():
     async def run():
         one.loop = asyncio.get_running_loop()
         one.requests = 1
-        origin = {"text": "close my tab" + app.PHONE, "how": "whatsapp", "shown": "close my tab", "asked": asked, "n": 1,
+        origin = {"text": "close my tab" + app.PHONE["whatsapp"], "how": "whatsapp", "shown": "close my tab", "asked": asked, "n": 1,
                   "at": time.monotonic()}
         job = asyncio.get_running_loop().create_future()
         job.set_result("Closed.")
