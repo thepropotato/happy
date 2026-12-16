@@ -1,3 +1,12 @@
+**New in 1.9.0**
+
+- Happy has an app for your phone, with no app store: a page you add to your Home Screen. Open Settings, then Phone, and scan the code. You see the same conversation as on the computer, type or send a voice note, and get a notification when Happy answers while the app is closed.
+- One phone can have all your computers. Each has its own conversation, and the app shows which ones are ready and which are asleep.
+- A message to a computer that is asleep waits ten minutes for it, and you can cancel it. After that it is dropped and the app says so, so nothing old is done hours later.
+- "Send me that PDF" puts the file in the app, to open or save on your phone.
+- What passes between your phone and your computer goes through a small relay, encrypted with a key only those two have. Nothing connects to it until you add a phone.
+- The app replaces Happy's WhatsApp group. If you have the group, it goes on working until you add your phone, and then Happy stops reading it. Happy still reads and sends your WhatsApp messages when you ask.
+
 **New in 1.8.0**
 
 - Happy has the mouse. What he can see on the screen he can work, in any app: a video player's icons, a map, a canvas, a list. He clicks, double-clicks, right-clicks, presses and holds, drags, scrolls, and rests on a spot for what only shows under the pointer. "Turn on the subtitles." "Zoom into that part of the map." This needs Claude as the brain, since it goes by what he sees.
