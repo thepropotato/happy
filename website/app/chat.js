@@ -104,6 +104,7 @@ const Chat = (() => {
 
   function words(list) {
     for (const word of list) {
+      let spoken = false
       if (word.is === 'state') {
         state = word.state
         mouthing()
@@ -112,8 +113,10 @@ const Chat = (() => {
       if (word.is === 'message' && word.who === 'you' || word.is === 'trouble') {
         const first = waiting.find((each) => each.taken)
         if (first) drop([first.id])
+        spoken = Boolean(first && first.voice && word.is === 'message')
       }
       hear(word)
+      if (spoken) Voices.expect()
       Past.add(word)
     }
   }
@@ -155,6 +158,7 @@ const Chat = (() => {
   // WHAT WAS ALREADY SAID STANDS THERE; ONLY WHAT IS NEW MOVES IN.
   function settled() {
     for (const turn of $('stream').children) turn.classList.add('still')
+    Voices.back().then(() => Talk.latest()).catch(() => {})
   }
 
   // HOW LOUD HE IS STAYS ON THE COMPUTER, SO HERE HIS MOUTH MOVES TO A BEAT OF ITS OWN.
@@ -180,7 +184,7 @@ const Chat = (() => {
     } else if (said.is === 'file') {
       Files.came(said)
     } else if (said.is === 'voice') {
-      voice(said)
+      Voices.came(said).catch((error) => console.warn(error))
     } else if (said.is === 'forgotten') {
       Kept.forget(room)
       location.replace('./')
@@ -394,31 +398,75 @@ const Chat = (() => {
   const REST = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 6h3.5v12H7zM13.5 6H17v12h-3.5z" /></svg>'
   const timed = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
 
-  function voice(said) {
-    const bytes = Uint8Array.from(atob(said.data), (c) => c.charCodeAt(0))
-    const sound = new Audio(URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' })))
-    const made = element('button', 'voice')
-    const icon = element('span', 'voice-icon')
-    const track = element('span', 'voice-track')
-    const gone = element('span', 'voice-gone')
-    const clock = element('span', 'voice-clock', timed(said.seconds))
-    const draw = () => {
-      icon.innerHTML = sound.paused ? PLAY : REST
-      gone.style.width = `${Math.min(100, (100 * sound.currentTime) / (sound.duration || said.seconds || 1))}%`
-      clock.textContent = timed(sound.currentTime && !sound.ended ? sound.currentTime : said.seconds)
+  // AN ANSWER THAT IS ALSO HEARD IS ONE BOX, THE VOICE ABOVE ITS WORDS. KEPT BY THE QUESTION IT ANSWERS, SO IT IS BACK IN ITS PLACE
+  // WHENEVER THE CONVERSATION IS DRAWN AGAIN.
+  const Voices = (() => {
+    const MOST_KEPT = 20
+    const shelf = () => caches.open('happy-voices')
+    const place = (question) => `voice?${new URLSearchParams({ room, question })}`
+    const asked = (turn) => (turn.querySelector('.line.you .words') || {}).textContent || ''
+    let expected = null // THE TURN OF THE LATEST VOICE NOTE, WHILE ITS ANSWER MAY STILL COME.
+
+    function player(blob, seconds) {
+      const sound = new Audio(URL.createObjectURL(blob))
+      const made = element('button', 'voice')
+      const icon = element('span', 'voice-icon')
+      const track = element('span', 'voice-track')
+      const gone = element('span', 'voice-gone')
+      const clock = element('span', 'voice-clock', timed(seconds))
+      const draw = () => {
+        icon.innerHTML = sound.paused ? PLAY : REST
+        gone.style.width = `${Math.min(100, (100 * sound.currentTime) / (sound.duration || seconds || 1))}%`
+        clock.textContent = timed(sound.currentTime && !sound.ended ? sound.currentTime : seconds)
+        made.setAttribute('aria-label', sound.paused ? 'Play the answer' : 'Pause')
+      }
+
+      made.type = 'button'
+      track.append(gone)
+      made.append(icon, track, clock)
+      made.onclick = () => (sound.paused ? sound.play() : sound.pause())
+      for (const each of ['play', 'pause', 'timeupdate', 'ended']) sound.addEventListener(each, draw)
+      draw()
+      return made
     }
 
-    made.type = 'button'
-    made.setAttribute('aria-label', 'Play the answer')
-    track.append(gone)
-    made.append(icon, track, clock)
-    made.onclick = () => (sound.paused ? sound.play() : sound.pause())
-    for (const each of ['play', 'pause', 'timeupdate', 'ended']) sound.addEventListener(each, draw)
-    draw()
-    const turns = document.querySelectorAll('#stream .turn')
-    if (turns.length) turns[turns.length - 1].append(made)
-    Talk.latest()
-  }
+    function put(turn, blob, seconds) {
+      const answer = [...turn.children].filter((each) => each.matches('.line.happy')).pop()
+      if (!answer || turn.querySelector('.voice')) return
+      const box = element('div', 'sent spoken')
+      answer.before(box)
+      box.append(player(blob, seconds), answer)
+    }
+
+    return {
+      expect() {
+        expected = [...$('stream').querySelectorAll('.turn')].pop()
+      },
+      async came(said) {
+        const turn = expected && expected.isConnected ? expected : [...$('stream').querySelectorAll('.turn')].pop()
+        expected = null
+        if (!turn) return
+        const low = $('stream').scrollHeight - $('stream').scrollTop - $('stream').clientHeight < 120
+        const blob = new Blob([Uint8Array.from(atob(said.data), (c) => c.charCodeAt(0))], { type: 'audio/mpeg' })
+        put(turn, blob, said.seconds)
+        if (low) Talk.latest()
+        const on = await shelf()
+        await on.put(place(asked(turn)), new Response(blob, { headers: { 'Content-Type': 'audio/mpeg', 'X-Seconds': String(said.seconds) } }))
+        const all = await on.keys()
+        for (const old of all.slice(0, Math.max(0, all.length - MOST_KEPT))) await on.delete(old)
+      },
+      async back() {
+        const on = await shelf()
+        const turns = [...$('stream').querySelectorAll('.turn')].reverse()
+        for (const { url } of await on.keys()) {
+          const about = new URL(url).searchParams
+          const turn = about.get('room') === room && turns.find((each) => asked(each) === about.get('question'))
+          const held = turn && (await on.match(url))
+          if (held) put(turn, await held.blob(), Number(held.headers.get('X-Seconds')))
+        }
+      },
+    }
+  })()
 
   // 16kHz MONO, WHICH IS ALL THE COMPUTER LISTENS TO, AS A WAV IT CAN READ WHATEVER THIS PHONE RECORDS IN.
   async function wav(blob) {

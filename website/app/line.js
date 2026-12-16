@@ -49,7 +49,7 @@ const Kept = {
     Kept.change((held) => delete held.computers[room])
     localStorage.removeItem(`happy.waiting.${room}`)
     Badge.clear(room).catch(() => {})
-    for (const name of ['happy-files', 'happy-past']) {
+    for (const name of ['happy-files', 'happy-past', 'happy-voices']) {
       caches.open(name).then(async (shelf) => {
         for (const each of await shelf.keys()) if (new URL(each.url).searchParams.get('room') === room) await shelf.delete(each)
       }).catch(() => {})
