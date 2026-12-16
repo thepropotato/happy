@@ -5,8 +5,8 @@ html, body { height: var(--tall, 100%); background: #131413; overscroll-behavior
 body { font-size: 14px; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 
-/* --tall IS WHAT THE KEYBOARD LEAVES; fit.js KEEPS IT. */
-.glass { height: var(--tall, 100dvh); border: 0; border-radius: 0; box-shadow: none; background: #131413; padding-top: env(safe-area-inset-top); }
+/* --tall IS WHAT THE KEYBOARD LEAVES, AND --off WHERE THAT STARTS; fit.js KEEPS THEM. */
+.glass { position: fixed; top: var(--off, 0px); left: 0; right: 0; height: var(--tall, 100dvh); border: 0; border-radius: 0; box-shadow: none; background: #131413; padding-top: env(safe-area-inset-top); }
 
 /* ── THE CONVERSATION ── */
 

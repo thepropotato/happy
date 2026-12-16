@@ -2,6 +2,9 @@
 //
 // AN iPHONE CAN LAY A HOME SCREEN APP UNDER THE STATUS BAR AND STILL LEAVE THE BAR OUT OF THE HEIGHT IT REPORTS, WHICH
 // WOULD END THE PAGE THAT MUCH SHORT OF THE BOTTOM; THEN THE BAR IS ADDED BACK.
+//
+// WITH THE KEYBOARD UP IT ALSO SLIDES THE PAGE, TO BRING THE BOX INTO VIEW. THE APP STAYS WITH THE PART THAT IS SEEN, WHICH
+// --off IS THE TOP OF.
 
 const Fit = (() => {
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true
@@ -14,10 +17,13 @@ const Fit = (() => {
 
     document.documentElement.style.setProperty('--tall', `${short ? screen.height : seen}px`)
     document.body.classList.toggle('typing', typing)
-    scrollTo(0, 0)
+    if (scrollY) scrollTo(0, 0)
+    // ONLY WHILE TYPING: AN iPHONE CAN GO ON REPORTING A SLIDE AFTER THE KEYBOARD HAS GONE.
+    document.documentElement.style.setProperty('--off', `${typing && window.visualViewport ? visualViewport.offsetTop : 0}px`)
   }
 
-  if (window.visualViewport) visualViewport.addEventListener('resize', now)
+  if (window.visualViewport) for (const each of ['resize', 'scroll']) visualViewport.addEventListener(each, now)
+  addEventListener('scroll', now)
   addEventListener('resize', now)
   addEventListener('focusin', now)
   addEventListener('focusout', now)
