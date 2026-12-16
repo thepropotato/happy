@@ -1,3 +1,11 @@
+**New in 1.8.0**
+
+- Happy has the mouse. What he can see on the screen he can work, in any app: a video player's icons, a map, a canvas, a list. He clicks, double-clicks, right-clicks, presses and holds, drags, scrolls, and rests on a spot for what only shows under the pointer. "Play it in Telugu." "Turn on German subtitles." This needs Claude as the brain, since it goes by what he sees.
+- He looks again the moment before he presses. If another window came up, the page changed or you took the mouse, he presses nothing and looks at how things are now. Keys and typing stop too when you have switched to another app.
+- Permission and password prompts stay yours: the mouse never clicks on one.
+- When a missing permission is what stands in the way, he says which one and where to turn it on, in that same answer.
+- On Windows, Happy can see the screen and take screenshots.
+
 **Fixed in 1.7.1**
 
 - Only what you say appears on the right. News of a job, a routine a reminder set off, and Happy carrying on after a permission are now one line with a bell, which opens to what it is about.
