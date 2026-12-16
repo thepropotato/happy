@@ -1,3 +1,8 @@
+**Fixed in 1.7.1**
+
+- Only what you say appears on the right. News of a job, a routine a reminder set off, and Happy carrying on after a permission are now one line with a bell, which opens to what it is about.
+- Those lines are no longer passed to Claude as something you said.
+
 **New in 1.7.0**
 
 - Reminders can wait for something to happen, not only for a time. "Tell me when Jane messages", "let me know if this page says it's back in stock", "remind me to buy milk when she says she's leaving work", "tell me when a PDF lands in Downloads". Once or every time, until when you say.
