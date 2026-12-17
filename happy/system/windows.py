@@ -372,6 +372,12 @@ def power(action):
         subprocess.run(["shutdown", "/r" if action == "restart" else "/s", "/t", "0"])
 
 
+def stay_awake():
+    """Keeps the computer from sleeping on its own while Happy runs; the screen still sleeps, and closing the lid still does."""
+    ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
+    ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)
+
+
 def trash(path):
     """Sends a file to the Recycle Bin; the bin keeps where it came from, so that is what is returned."""
     from ctypes import wintypes

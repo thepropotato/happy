@@ -419,7 +419,8 @@ class Happy:
             await self.backend.refresh()
 
     def login_item(self):
-        """Keeps Happy starting at login when the setting says so, which is what lets a reminder survive a restart."""
+        """Keeps Happy starting at login when the setting says so, which is what lets a reminder survive a restart,
+        and keeps the computer from sleeping on its own while he runs, so the phone can reach him."""
         from happy import paths
         from happy.system import native
 
@@ -429,6 +430,10 @@ class Happy:
             native.start_at_login(self.cfg.get("start_at_login") is not False, login_command(), paths.REPO)
         except Exception:
             log.exception("could not set Happy to start at login")
+        try:
+            native.stay_awake()
+        except Exception:
+            log.exception("could not keep the computer awake")
 
     def keep_delivering(self):
         """Sees to it that what is meant for their phone gets there."""

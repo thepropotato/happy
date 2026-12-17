@@ -555,6 +555,13 @@ def power(action):
     osascript(f'tell application "System Events" to {"restart" if action == "restart" else "shut down"}')
 
 
+def stay_awake():
+    """Keeps the Mac awake while Happy runs, the screen left free to sleep. On the charger that holds even with the
+    lid closed and no display, so a Mac that slept on battery stays up once the charger is back; on battery the lid
+    still puts it to sleep."""
+    subprocess.Popen(["caffeinate", "-i", "-s", "-w", str(os.getpid())], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def trash(path):
     """Moves a file to the Trash the way Finder does, and returns where it ended up."""
     from Foundation import NSFileManager, NSURL
