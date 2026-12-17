@@ -1,3 +1,8 @@
+**New in 1.9.2**
+
+- While Happy runs, your computer no longer falls asleep on its own, so your phone can always reach him. The screen still turns off as usual.
+- On a Mac plugged into its charger, this holds with the lid closed too. If the power goes out and the Mac sleeps on battery, it wakes and stays up when the power comes back, and your monitor shows it again without touching the mouse.
+
 **New in 1.9.1**
 
 - Happy is reached from your phone only through his app: Settings, then Phone. He no longer reads or answers messages sent to him on WhatsApp.
