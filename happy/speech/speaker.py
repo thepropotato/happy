@@ -105,6 +105,11 @@ class Speaker:
         self.pace = None
         self.began = {}
         self.rate = None
+        if sys.platform == "darwin":
+            from happy.speech import microphone
+
+            # AN ECHO-CANCELLED MICROPHONE COMING OR GOING CHANGES WHERE THE VOICE MUST PLAY.
+            microphone.watchers.append(self.microphone_changed)
 
     def warm(self):
         """Downloads and prepares the voice without starting to play anything."""
@@ -292,6 +297,19 @@ class Speaker:
     def open_stream(self):
         if self.stream is not None:
             return
+        mic = self.echo_cancelled()
+        if mic is not None:
+            from happy.speech.microphone import EngineOutput
+
+            try:
+                self.stream = EngineOutput(mic, self.rate, int(self.rate * 0.03), self.fill)
+                self.last_called = time.monotonic()
+                self.stream.start()
+                log.info("speaking through the echo-cancelled microphone's engine")
+                return
+            except Exception:
+                log.exception("could not speak through the echo-cancelled engine; using the speaker directly")
+                self.stream = None
         self.follow_output()
         index = self.named_output()
         try:
@@ -303,6 +321,38 @@ class Speaker:
         except Exception:
             log.exception("no speaker to play through")
             self.stream = None
+
+    def echo_cancelled(self):
+        """The echo-cancelled microphone to speak through: on macOS, while one runs, and the voice goes to the system's
+        output anyway. A stream of the sound library's own beside it would stop it, and with it talking over Happy."""
+        if sys.platform != "darwin":
+            return None
+        from happy.speech import microphone
+
+        mic = microphone.current
+        if mic is None or not self.device:
+            return mic
+        try:
+            from happy.system import macos
+
+            return mic if self.device.lower() in (macos.output_device() or "").lower() else None
+        except Exception:
+            return None
+
+    def microphone_changed(self, mic):
+        """Moves the voice onto the new echo-cancelled engine, or off one that closed; it reopens with the next sound."""
+        from happy.speech.microphone import EngineOutput
+
+        with self.stream_lock:
+            stream = self.stream
+            if stream is None:
+                return
+            if isinstance(stream, EngineOutput) and stream.mic is mic:
+                return
+            if mic is not None and self.echo_cancelled() is not mic:
+                return
+            log.info("the microphone changed; moving the voice %s", "onto its engine" if mic is not None else "back to the speaker")
+            self.drop_stream()
 
     def drop_stream(self):
         """Lets the speaker go; it opens again when there is something to play."""
