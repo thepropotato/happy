@@ -13,6 +13,7 @@ MOODS.loading.word = 'connecting'
 const Chat = (() => {
   const $ = (id) => document.getElementById(id)
   const LATE_MS = 4000
+  const WORKING_MOODS = ['hearing', 'thinking', 'speaking']
   const NOTE_SECONDS = 120
   const where = `happy.waiting.${room}`
 
@@ -108,6 +109,7 @@ const Chat = (() => {
       if (word.is === 'state') {
         state = word.state
         mouthing()
+        Screen.mood(state)
       }
       // ITS TURN HAS COME: IT IS IN THE CONVERSATION NOW.
       if (word.is === 'message' && word.who === 'you' || word.is === 'trouble') {
@@ -181,6 +183,8 @@ const Chat = (() => {
       opened(said)
     } else if (said.is === 'here') {
       if (said.state !== state) words([{ is: 'state', state: said.state }])
+    } else if (said.is === 'screen') {
+      Screen.came(said)
     } else if (said.is === 'file') {
       Files.came(said)
     } else if (said.is === 'voice') {
@@ -209,6 +213,7 @@ const Chat = (() => {
     hear({ is: 'hint', text: `Ask me anything. I'll do it on ${said.computer}.` })
     drop(said.took)
     Files.again()
+    Screen.again()
     for (const each of waiting) if (!each.taken && !missed(each)) pass(each)
     ring()
   }
@@ -222,6 +227,7 @@ const Chat = (() => {
       MOODS.loading.word = 'connecting'
       hear({ is: 'state', state: 'loading' })
     } else hear({ is: 'state', state })
+    Screen.asleep()
     draw()
   }
 
@@ -540,6 +546,116 @@ const Chat = (() => {
     recorder.start()
   }
 
+  // ── THE COMPUTER'S SCREEN, LIVE ──
+
+  // WHILE IT IS OPEN, THE COMPUTER SENDS A PICTURE WHENEVER THE SCREEN CHANGES, AND THE SAME ONE AGAIN EVERY TEN SECONDS.
+  const Screen = (() => {
+    const AGAIN_MS = 10_000
+    const STALE_MS = 15_000
+    let open = false
+    let beat = null
+    let ticker = null
+    let shown = null
+    let at = 0
+
+    function words(text, live) {
+      $('screenwords').textContent = text
+      $('screenstatus').classList.toggle('live', Boolean(live))
+    }
+
+    function ask() {
+      if (open && !document.hidden && line && line.up()) line.say({ do: 'watch' })
+    }
+
+    function tick() {
+      if (!open) return
+      if (line.awake === false) return words(`${computer()} is asleep`)
+      if (!at) return words(line.awake ? 'Waiting for the screen' : 'Connecting')
+      const ago = Math.round((Date.now() - at) / 1000)
+      words(Date.now() - at < STALE_MS ? `Live · ${computer()}` : `Not updating · ${ago}s ago`, Date.now() - at < STALE_MS)
+    }
+
+    function looked() {
+      if (!open) return
+      if (document.hidden) line.say({ do: 'unwatch' })
+      else ask()
+    }
+
+    function show() {
+      open = true
+      at = 0
+      $('screen').hidden = false
+      $('screenimg').hidden = true
+      $('screenview').classList.remove('zoomed')
+      mood(state)
+      ask()
+      tick()
+      beat = setInterval(ask, AGAIN_MS)
+      ticker = setInterval(tick, 1000)
+    }
+
+    function hide() {
+      open = false
+      clearInterval(beat)
+      clearInterval(ticker)
+      $('screen').hidden = true
+      if (line && line.up()) line.say({ do: 'unwatch' })
+      if (shown) URL.revokeObjectURL(shown)
+      shown = null
+      $('screenimg').removeAttribute('src')
+    }
+
+    function came(said) {
+      if (!open) return
+      if (said.error) {
+        at = 0
+        clearInterval(ticker)
+        return words(said.error)
+      }
+      const blob = new Blob([Uint8Array.from(atob(said.data), (c) => c.charCodeAt(0))], { type: 'image/jpeg' })
+      const old = shown
+      shown = URL.createObjectURL(blob)
+      $('screenimg').src = shown
+      $('screenimg').hidden = false
+      if (old) URL.revokeObjectURL(old)
+      at = Date.now()
+      tick()
+    }
+
+    // STOP IS THERE WHILE HAPPY IS AT WORK.
+    function mood(now) {
+      $('screenstop').hidden = !open || !WORKING_MOODS.includes(now)
+    }
+
+    return {
+      start() {
+        $('watch').onclick = show
+        $('unwatch').onclick = hide
+        // ZOOMED IN ON THE SPOT TAPPED, NOT ITS TOP LEFT CORNER.
+        $('screenview').onclick = (event) => {
+          const view = $('screenview')
+          const box = $('screenimg').getBoundingClientRect()
+          const x = (event.clientX - box.left) / (box.width || 1)
+          const y = (event.clientY - box.top) / (box.height || 1)
+          if (!view.classList.toggle('zoomed')) return
+          const zoomed = $('screenimg').getBoundingClientRect()
+          view.scrollLeft = x * zoomed.width - view.clientWidth / 2
+          view.scrollTop = y * zoomed.height - view.clientHeight / 2
+        }
+        $('screenstop').onclick = () => {
+          line.say({ do: 'stop' })
+          $('screenstop').hidden = true
+        }
+        document.addEventListener('visibilitychange', looked)
+      },
+      came,
+      mood,
+      // THE LINE CAME BACK: A VIEWER STILL OPEN ASKS AGAIN.
+      again: ask,
+      asleep: tick,
+    }
+  })()
+
   window.happy = {
     hears(heardBy) {
       hear = heardBy
@@ -576,6 +692,7 @@ const Chat = (() => {
     }, { passive: true })
     $('down').onclick = () => stream.scrollTo({ top: stream.scrollHeight, behavior: 'smooth' })
     $('mic').onclick = record
+    Screen.start()
     $('mic').hidden = !navigator.mediaDevices || !window.MediaRecorder
   }
 })()

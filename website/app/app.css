@@ -159,3 +159,27 @@ body::before { content: ''; position: fixed; z-index: 5; top: 0; left: 0; right:
 .scan video { width: 100%; max-width: 380px; aspect-ratio: 1; object-fit: cover; border-radius: 22px; background: #000; }
 
 @media (prefers-reduced-motion: reduce) { .recording .beat { animation: none; } }
+
+/* ── THE SCREEN, WATCHED ── */
+
+/* AS FAR IN FROM THE RIGHT EDGE AS THE BACK ARROW IS FROM THE LEFT. */
+.bar .watch { margin-right: -10px; }
+.screen { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; background: #0b0c0b; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+.screen-bar { display: flex; align-items: center; gap: 4px; padding: 4px 12px 4px 4px; }
+.screen-bar .icon { width: 40px; height: 40px; display: grid; place-items: center; border: 0; background: none; color: var(--ink); }
+.screen-bar .icon svg { width: 21px; height: 21px; }
+/* ONLY THE WORDS ARE CUT SHORT, SO THE DOT'S GLOW IS NOT CLIPPED INTO A SQUARE. */
+.screen-status { flex: 1; display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--dim); min-width: 0; }
+#screenwords { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.screen-status .dot { flex: 0 0 auto; width: 8px; height: 8px; margin-left: 2px; border-radius: 50%; background: var(--faint); }
+.screen-status.live .dot { background: #ff453a; box-shadow: 0 0 8px rgba(255, 69, 58, 0.8); animation: live 1.6s ease-in-out infinite; }
+.screen-status.live { color: var(--ink); }
+@keyframes live { 50% { opacity: 0.45; } }
+/* A BUTTON DOES NOT TAKE THE PAGE'S FONT BY ITSELF. */
+.screen-stop { flex: 0 0 auto; height: 32px; display: inline-flex; align-items: center; border: 0; border-radius: 16px; padding: 0 16px; font: inherit; font-size: 14px; font-weight: 600; line-height: 1; background: #ff453a; color: #fff; }
+.screen-view { flex: 1; min-height: 0; overflow: auto; display: grid; place-items: center; -webkit-overflow-scrolling: touch; }
+.screen-view img { max-width: 100%; max-height: 100%; display: block; }
+/* ZOOMED, THE PICTURE IS AS WIDE AS IT CAME, AND SCROLLS. */
+.screen-view.zoomed { display: block; }
+.screen-view.zoomed img { max-width: none; max-height: none; width: 250%; }
+.screen-hint { text-align: center; font-size: 12px; color: var(--faint); padding: 6px 0 8px; }

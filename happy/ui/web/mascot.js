@@ -16,6 +16,8 @@ window.happy.hears((word) => {
   }
   if (word.is === 'tint') Tint.apply(word.colour)
   if (word.is === 'hover') document.body.classList.toggle('hover', word.on)
+  // A PHONE IS WATCHING THE SCREEN: A RED DOT, AS A CAMERA HAS, FOR AS LONG AS IT IS.
+  if (word.is === 'watched') document.body.classList.toggle('watched', word.on)
   if (word.is === 'level') Smile.level(word.level)
   if (word.is === 'hush') Smile.hush()
   if (word.is === 'step' && word.failed) troubled = true

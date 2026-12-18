@@ -35,6 +35,9 @@
           <span class="name" id="name">Happy</span>
           <span class="status" id="status"><span class="beat"></span><span class="on" id="on"></span><span id="mood">connecting</span></span>
         </span>
+        <button class="icon watch" id="watch" type="button" aria-label="Watch the screen">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="11" rx="2" /><path d="M9 19.5h6M12 15.5v4" /></svg>
+        </button>
       </header>
 
       <div class="amiss" id="amiss" hidden>
@@ -77,6 +80,21 @@
           </button>
         </div>
       </main>
+    </div>
+
+    <!-- THE COMPUTER'S SCREEN, LIVE, WHILE THIS IS OPEN. -->
+    <div class="screen" id="screen" hidden>
+      <header class="screen-bar">
+        <button class="icon" id="unwatch" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+        </button>
+        <span class="screen-status" id="screenstatus"><span class="dot"></span><span id="screenwords">Connecting</span></span>
+        <button class="screen-stop" id="screenstop" type="button" hidden>Stop</button>
+      </header>
+      <div class="screen-view" id="screenview">
+        <img id="screenimg" alt="Your computer's screen" hidden />
+      </div>
+      <div class="screen-hint">Tap to zoom in or out. Turn your phone sideways to see more.</div>
     </div>
 
     <script src="fit.js"></script>

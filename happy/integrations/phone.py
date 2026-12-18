@@ -56,6 +56,17 @@ REPLACED = 4000
 SHOWN = {"state", "message", "piece", "unsaid", "began", "step", "done", "trouble", "working", "tint", "stats"}
 # ORDERS THAT DO SOMETHING, SO EACH IS TAKEN ONCE; THE REST ONLY ASK TO BE SHOWN THINGS.
 DOES = {"say", "voice", "stop"}
+# THE SCREEN, WATCHED FROM A PHONE: A PICTURE A SECOND AT MOST, AND ONLY WHEN IT CHANGED, SO A STILL SCREEN COSTS NOTHING.
+FRAME_EVERY = 1.0
+# AN UNCHANGED SCREEN IS SENT AGAIN THIS OFTEN, SO THE PHONE KNOWS THE PICTURE IS STILL TRUE.
+FRAME_AGAIN = 10.0
+# WIDE ENOUGH TO READ ON A PHONE WHEN ZOOMED, SMALL ENOUGH FOR A PHONE'S DATA.
+FRAME_WIDE = 1100
+FRAME_QUALITY = 50
+# THE VIEWER SAYS IT IS STILL OPEN EVERY TEN SECONDS; ONE NOT HEARD FROM FOR THIS LONG IS NO LONGER SHOWN ANYTHING.
+VIEWING_SECONDS = 30
+# A SLOW PHONE CONNECTION IS NOT BURIED IN PICTURES: WHILE THIS MUCH IS STILL WAITING TO GO, THE NEXT ONE IS SKIPPED.
+BACKED_UP = 1_500_000
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS taken (id TEXT PRIMARY KEY, at REAL NOT NULL);
@@ -187,9 +198,15 @@ class Pairing:
 class Line:
     """The line to the phones. Nothing is connected until there is a phone, or one is being paired."""
 
-    def __init__(self, on_order, changed=lambda phone=None: None):
+    def __init__(self, on_order, changed=lambda phone=None: None, viewed=lambda on: None):
         self.on_order = on_order
         self.changed = changed
+        # TOLD True WHILE A PHONE IS WATCHING THE SCREEN, SO THE COMPUTER CAN SHOW IT.
+        self.viewed = viewed
+        self.viewers = {}
+        self.viewing = threading.Lock()
+        self.sharing = None
+        self.shown_viewed = False
         self.loop = None
         self.socket = None
         self.thread = None
@@ -262,6 +279,7 @@ class Line:
                 log.debug("the line to the phone: %s", error)
             self.socket = None
             self.watching.clear()
+            self.unview()
             tries += 1
             if not self.stopping:
                 await asyncio.sleep(wait)
@@ -283,6 +301,7 @@ class Line:
         phone, ident = word.get("from"), word.get("id")
         if word.get("left"):
             self.watching.pop(word["left"], None)
+            self.view(word["left"], False)
             return
         if not phone or not ident:
             return
@@ -307,6 +326,10 @@ class Line:
         kind = order.get("do")
         if kind == "away":
             self.watching.pop(phone, None)
+            self.view(phone, False)
+            return
+        if kind in ("watch", "unwatch"):
+            self.view(phone, kind == "watch")
             return
         if kind == "here":
             self.watching[phone] = time.monotonic()
@@ -412,8 +435,95 @@ class Line:
             self.listed = [p for p in self.listed if p["id"] != phone]
             keep(phones=self.listed)
         self.watching.pop(phone, None)
+        self.view(phone, False)
         self.rest()
         self.changed()
+
+    # ── the screen, watched from a phone ──
+
+    def view(self, phone, on):
+        """Starts or stops showing a phone the screen. Pictures go only while some phone is watching."""
+        with self.viewing:
+            if on:
+                self.viewers[phone] = time.monotonic()
+            else:
+                self.viewers.pop(phone, None)
+            starting = on and self.sharing is None
+            if starting:
+                self.sharing = threading.Thread(target=self.share, name="screen to phone", daemon=True)
+        self.show_viewed()
+        if starting:
+            self.sharing.start()
+
+    def unview(self):
+        with self.viewing:
+            self.viewers.clear()
+        self.show_viewed()
+
+    def viewing_now(self):
+        """The phones watching the screen now; one that stopped saying so is let go."""
+        now = time.monotonic()
+        with self.viewing:
+            for phone in [p for p, at in self.viewers.items() if now - at >= VIEWING_SECONDS]:
+                self.viewers.pop(phone)
+            return list(self.viewers)
+
+    def show_viewed(self):
+        on = bool(self.viewing_now())
+        if on != self.shown_viewed:
+            self.shown_viewed = on
+            try:
+                self.viewed(on)
+            except Exception:
+                log.exception("could not show that the screen is watched")
+
+    def backed_up(self):
+        transport = getattr(self.socket, "transport", None)
+        sizer = getattr(transport, "get_write_buffer_size", None)
+        try:
+            return bool(sizer) and sizer() > BACKED_UP
+        except Exception:
+            return False
+
+    def share(self):
+        """Sends the screen to the phones watching it, while any is."""
+        last, sent_at = None, 0.0
+        try:
+            while True:
+                began = time.monotonic()
+                with self.viewing:
+                    if not self.socket or not self.viewers:
+                        self.sharing = None
+                        break
+                self.show_viewed()
+                viewers = self.viewing_now()
+                if not viewers:
+                    continue
+                if self.backed_up():
+                    time.sleep(FRAME_EVERY)
+                    continue
+                try:
+                    shot = screen_shot()
+                except Exception as error:
+                    log.warning("could not picture the screen for the phone: %s", error)
+                    for phone in viewers:
+                        self.send(phone, {"is": "screen", "error": str(error) or "The screen could not be pictured."})
+                        self.view(phone, False)
+                    continue
+                fresh = hashlib.sha256(shot).digest()
+                if fresh != last or began - sent_at >= FRAME_AGAIN:
+                    picture, wide, tall = frame(shot)
+                    for phone in viewers:
+                        self.send(phone, {"is": "screen", "data": base64.b64encode(picture).decode(), "w": wide, "h": tall,
+                                          "at": int(time.time() * 1000)})
+                    last, sent_at = fresh, began
+                time.sleep(max(0.2, FRAME_EVERY - (time.monotonic() - began)))
+        except Exception:
+            log.exception("showing the screen to the phone stopped")
+            with self.viewing:
+                self.sharing = None
+                self.viewers.clear()
+        self.show_viewed()
 
     # ── what the phone is shown ──
 
@@ -535,6 +645,33 @@ class Line:
         sf.write(out, np.clip(samples, -1, 1).astype(np.float32), rate, format="MP3")
         self.send(asked["phone"], {"is": "voice", "data": base64.b64encode(out.getvalue()).decode(), "seconds": round(len(samples) / rate)})
         return True
+
+
+def screen_shot():
+    """The screen as Happy pictures it for itself, with the pointer in it."""
+    from happy.system import native
+
+    if native is None:
+        raise RuntimeError("This computer's screen can't be pictured.")
+    return native.screenshot()
+
+
+def frame(shot):
+    """A picture of the screen made small enough to send a phone every second: a JPEG, and its size."""
+    from PySide6.QtCore import QBuffer, QLoggingCategory, Qt
+    from PySide6.QtGui import QImage
+
+    # macOS'S SCREENSHOTS CARRY A COLOUR PROFILE libpng GRUMBLES ABOUT, ONCE A PICTURE, EVERY SECOND.
+    QLoggingCategory.setFilterRules("qt.gui.imageio*=false")
+    image = QImage.fromData(shot)
+    if image.isNull():
+        raise ValueError("the screen's picture could not be read")
+    if image.width() > FRAME_WIDE:
+        image = image.scaledToWidth(FRAME_WIDE, Qt.TransformationMode.SmoothTransformation)
+    buffer = QBuffer()
+    buffer.open(QBuffer.OpenModeFlag.WriteOnly)
+    image.save(buffer, "JPEG", FRAME_QUALITY)
+    return bytes(buffer.data()), image.width(), image.height()
 
 
 def join(words, word):

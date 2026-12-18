@@ -405,7 +405,9 @@ class Face(QObject):
         self.level_at = 0.0
         self.mood = "loading"
         # WHAT THE PANEL IS SHOWN, HAPPY'S APP ON THEIR PHONES IS SHOWN TOO.
-        self.phone = phone.line = phone.Line(self.from_phone, self.phones_changed)
+        # WHILE A PHONE WATCHES THE SCREEN, THE SMILE SAYS SO.
+        self.phone = phone.line = phone.Line(self.from_phone, self.phones_changed,
+                                             lambda on: self.posted.emit({"is": "watched", "on": on}))
         self.posted.connect(self.deliver, Qt.QueuedConnection)
         self.retuned.connect(self.retune, Qt.QueuedConnection)
         self.mascot = Web("mascot.html", Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus,
@@ -692,7 +694,7 @@ class Face(QObject):
             self.panel.send({k: v for k, v in word.items() if k != "to"})
             return
         self.panel.send(word)
-        if word.get("is") in ("state", "level", "hush", "step", "trouble", "tint"):
+        if word.get("is") in ("state", "level", "hush", "step", "trouble", "tint", "watched"):
             self.mascot.send(word)
 
     def send_panel(self, word):

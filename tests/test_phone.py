@@ -2,6 +2,7 @@
 while it is fresh, and the app is shown exactly what the panel is."""
 
 import asyncio
+import base64
 import io
 import json
 import os
@@ -259,3 +260,145 @@ def test_a_turn_from_the_phone_reads_back_like_any_other():
     history.finish(history.begin("what's playing", "phone"), "Nothing.", [], 1.0)
     row = overlay.past()[0]
     assert row["message"] == "what's playing" and row["reply"] == "Nothing." and row["at"]
+
+
+# ── THE SCREEN, WATCHED FROM THE PHONE ──
+
+
+class Unstarted:
+    """A thread that waits to be run by hand, so a test can step through the pictures."""
+
+    def __init__(self, target, **_):
+        self.target = target
+
+    def start(self):
+        pass
+
+
+@pytest.fixture
+def screen(line, monkeypatch):
+    shots = {"now": b"screen one", "taken": 0}
+
+    def shot():
+        shots["taken"] += 1
+        if isinstance(shots["now"], Exception):
+            raise shots["now"]
+        return shots["now"]
+
+    monkeypatch.setattr(phone, "screen_shot", shot)
+    monkeypatch.setattr(phone, "frame", lambda data: (b"jpeg:" + data, 1100, 700))
+    monkeypatch.setattr(phone.threading, "Thread", Unstarted)
+    line.seen = []
+    line.viewed = line.seen.append
+    return shots
+
+
+def run_for(line, monkeypatch, pictures, then=lambda: None):
+    """Runs the sharing loop for so many pictures, then does then() and lets it stop."""
+    count = {"n": 0}
+
+    def sleep(_):
+        count["n"] += 1
+        if count["n"] == pictures:
+            then()
+            line.viewers.clear()
+
+    monkeypatch.setattr(phone.time, "sleep", sleep)
+    line.share()
+
+
+def frames(one):
+    return [w for w in one.hears() if w.get("is") == "screen"]
+
+
+def test_the_screen_goes_to_the_phone_only_while_it_watches(line, screen, monkeypatch):
+    one = paired(line)
+    one.hears()
+    one.says(do="watch")
+    assert line.seen == [True] and line.sharing is not None
+    run_for(line, monkeypatch, 1)
+    sent = frames(one)
+    assert len(sent) == 1 and base64.b64decode(sent[0]["data"]) == b"jpeg:screen one" and sent[0]["w"] == 1100
+    assert line.seen == [True, False] and line.sharing is None
+    assert waiting(line) == []
+
+
+def test_a_still_screen_is_not_sent_again_until_it_is_due(line, screen, monkeypatch):
+    one = paired(line)
+    one.hears()
+    one.says(do="watch")
+    run_for(line, monkeypatch, 3)
+    assert len(frames(one)) == 1 and screen["taken"] == 3
+
+
+def test_a_changed_screen_is_sent(line, screen, monkeypatch):
+    one = paired(line)
+    one.hears()
+    one.says(do="watch")
+    run_for(line, monkeypatch, 2, then=lambda: None)
+    screen["now"] = b"screen two"
+    one.says(do="watch")
+    run_for(line, monkeypatch, 1)
+    assert [base64.b64decode(f["data"]) for f in frames(one)] == [b"jpeg:screen one", b"jpeg:screen two"]
+
+
+def test_the_relay_cannot_see_the_screen(line, screen, monkeypatch):
+    one = paired(line)
+    one.hears()
+    one.says(do="watch")
+    screen["now"] = b"bank balance 4,200"
+    line.out.clear()
+    run_for(line, monkeypatch, 1)
+    sent = "".join(line.out)
+    assert sent and "bank" not in sent and base64.b64encode(b"jpeg:bank balance 4,200").decode() not in sent
+
+
+def test_closing_the_viewer_or_the_app_stops_the_pictures(line, screen):
+    one = paired(line)
+    one.says(do="watch")
+    one.says(do="unwatch")
+    assert line.viewers == {} and line.seen == [True, False]
+    one.says(do="watch")
+    one.says(do="away")
+    assert line.viewers == {}
+    one.says(do="watch")
+    line.came({"left": one.id})
+    assert line.viewers == {}
+
+
+def test_a_viewer_that_stops_saying_so_is_let_go(line, screen):
+    one = paired(line)
+    one.says(do="watch")
+    line.viewers[one.id] -= phone.VIEWING_SECONDS + 1
+    assert line.viewing_now() == []
+
+
+def test_a_screen_that_cannot_be_pictured_is_explained_and_not_tried_again(line, screen, monkeypatch):
+    one = paired(line)
+    one.hears()
+    one.says(do="watch")
+    screen["now"] = RuntimeError("Happy needs Screen Recording")
+    run_for(line, monkeypatch, 5)
+    sent = frames(one)
+    assert sent == [{"is": "screen", "error": "Happy needs Screen Recording"}] and screen["taken"] == 1
+    assert line.viewers == {} and line.seen[-1] is False
+
+
+def test_watching_is_not_a_request(line, screen):
+    one = paired(line)
+    one.says(do="watch")
+    assert waiting(line) == [] and line.done == []
+
+
+def test_a_picture_of_the_screen_is_small_enough_for_a_phone():
+    pytest.importorskip("PySide6")
+    from PySide6.QtCore import QBuffer
+    from PySide6.QtGui import QColor, QImage
+
+    big = QImage(2880, 1800, QImage.Format.Format_RGB32)
+    big.fill(QColor("#658761"))
+    buffer = QBuffer()
+    buffer.open(QBuffer.OpenModeFlag.WriteOnly)
+    big.save(buffer, "PNG")
+    picture, wide, tall = phone.frame(bytes(buffer.data()))
+    assert picture[:2] == b"\xff\xd8" and wide == phone.FRAME_WIDE and abs(tall - 1800 * phone.FRAME_WIDE / 2880) <= 1
