@@ -2,10 +2,10 @@
 (() => {
   // ONE FOR EACH WINDOW, IN THE SAME ORDER; look IS WHAT IT DOES TO THE WHOLE DESKTOP.
   const JOBS = [
-    { ask: 'tell Mom I’ll be late.', answer: 'Your message to Mom has been sent.' },
-    { ask: 'open my resume.', answer: 'Your resume is open.' },
-    { ask: 'pause the music and dim the screen.', answer: 'Paused, and brightness is at 40%.', look: 'is-dim' },
-    { ask: 'turn on dark mode.', answer: 'Dark mode is on.', look: 'is-night' },
+    { ask: 'set up a call with Priya and Arjun at four and send them the invite.', answer: 'Done. They both have the invite for 4 pm, with a Meet link.' },
+    { ask: 'order a chicken biryani for lunch from the usual place.', answer: 'Ordered. It’ll be there in about thirty-five minutes.' },
+    { ask: 'play the Kesariya video song on YouTube, full volume.', answer: 'Playing, full volume.', look: 'is-dim' },
+    { ask: 'the checkout page crashes on coupon codes. Get a coding agent to fix it.', answer: 'Fixed. The coupon field sent an empty value. All 48 tests pass.' },
   ]
   const TYPE = 40 // MILLISECONDS PER CHARACTER, ABOUT AS FAST AS IT WOULD BE SAID.
   const READ = 2800 // HOW LONG A RESULT STAYS BEFORE THE NEXT REQUEST.
@@ -333,10 +333,10 @@
 
   // THE SAME ANSWER IN FOUR MANNERS, THE WAY THE APP KEEPS ONE IT IS GIVEN.
   const MANNERS = [
-    'Yes, from about four. Take an umbrella.',
-    'Aye. At the fourth hour the heavens shall weep. Bear thine umbrella, brave one.',
-    'I’m afraid so, from about four. Might I suggest the umbrella?',
-    'Rain at four, and you’re going out in that? Take the umbrella. And a scarf.',
+    'Done. All 48 tests pass. Want me to push it?',
+    'Aye, the foe is vanquished. All eight and forty tests stand victorious. Shall I send it forth?',
+    'It is, and all 48 tests pass. Shall I push it, or would you care to look first?',
+    'Done, all 48 pass. Now push it and go to bed, it’s two in the morning.',
   ]
   let turn = 0
   const voices = $$('[data-voice]')

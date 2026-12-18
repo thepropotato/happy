@@ -83,6 +83,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .files li { padding: 12px 4px 8px; border-radius: 10px; transition: background 0.3s; }
 .files em { display: block; width: 40px; height: 50px; margin: 0 auto 8px; border-radius: 5px; border: 1.5px solid var(--mute); opacity: 0.75; }
 .files .folder { width: 54px; height: 40px; margin-top: 10px; border: 0; background: #8FB58A; opacity: 1; }
+.files .dish { width: 48px; height: 48px; margin: 0 auto 8px; border: 0; border-radius: 0; background: none; opacity: 1; }
+.files .dish svg { display: block; width: 100%; height: 100%; }
 .files.done .hit { background: var(--edge); }
 .paper { position: absolute; right: 34px; top: 62px; width: 178px; height: 226px; padding: 22px 20px; border-radius: 6px; background: #fff; box-shadow: 0 14px 40px rgba(16, 38, 24, 0.35); }
 .paper b, .paper s { display: block; height: 6px; margin-bottom: 9px; border-radius: 3px; background: #D5DDD3; }
@@ -98,17 +100,20 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .beats u { width: 5px; height: 100%; border-radius: 3px; background: #4E8550; transform: scaleY(0.3); animation: beat 0.8s ease-in-out infinite alternate; }
 .beats u:nth-child(3n) { animation-duration: 0.55s; } .beats u:nth-child(3n + 1) { animation-duration: 0.95s; } .beats u:nth-child(even) { animation-delay: -0.4s; }
 @keyframes beat { to { transform: scaleY(1); } }
-.music.done .beats u { animation: none; transform: scaleY(0.14); }
+/* IT PLAYS ONCE HAPPY HAS PUT IT ON. */
+.music:not(.done) .beats u { animation: none; transform: scaleY(0.14); }
 .win:not(.on) .beats u { animation-play-state: paused; }
 .slider { grid-column: 1 / -1; font-size: 14px; font-weight: 500; }
 .slider div { height: 8px; margin-top: 8px; border-radius: 4px; background: var(--edge); }
 .slider u { display: block; height: 100%; border-radius: 4px; background: #4E8550; transform-origin: 0 0; transition: transform 0.9s var(--ease); }
-.music.done .slider u { transform: scaleX(0.4); }
+.slider u { transform: scaleX(0.35); }
+.music.done .slider u { transform: scaleX(0.8); }
 
 .looks .win-body { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; align-content: start; padding: 36px 28px; text-align: center; font-size: 15px; font-weight: 500; }
 .look div { height: 132px; margin-bottom: 10px; border-radius: 12px; box-shadow: 0 0 0 1px var(--edge); transition: box-shadow 0.4s; }
-.light div { background: radial-gradient(ellipse 90% 60% at 60% 110%, #7FAE78 99%, transparent), linear-gradient(#BFDDE8, #F4F6DF); }
-.dark div { background: radial-gradient(ellipse 90% 60% at 60% 110%, #24402A 99%, transparent), linear-gradient(#0B1622, #35564F); }
+/* TESTS: THREE RED BARS AMONG GREEN, THEN ALL GREEN. */
+.light div { background: linear-gradient(transparent 22px, #D9463E 22px 36px, transparent 36px 66px, #D9463E 66px 80px, transparent 80px 88px, #D9463E 88px 102px, transparent 102px) 18px 18px / calc(100% - 36px) calc(100% - 30px) no-repeat, repeating-linear-gradient(#5E9A5F 0 14px, transparent 14px 22px) 18px 18px / calc(100% - 36px) calc(100% - 30px) no-repeat, #F4F6F1; }
+.dark div { background: repeating-linear-gradient(#5E9A5F 0 14px, transparent 14px 22px) 18px 18px / calc(100% - 36px) calc(100% - 30px) no-repeat, #F4F6F1; }
 .looks:not(.done) .light div, .looks.done .dark div { box-shadow: 0 0 0 3px var(--pane), 0 0 0 6px #4E8550; }
 
 /* HAPPY'S OWN PANEL, OVER THE CORNER OF WHATEVER HE IS WORKING IN. */

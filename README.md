@@ -1,28 +1,22 @@
-# Happy: a voice assistant for Mac and Windows
+# Happy: use your computer without touching it
 
 **[happy.byvenu.com](https://happy.byvenu.com)**
 
-Happy is a free, open-source voice assistant that lives on your computer, not inside a project folder. Bring your own MCP servers: anything you can add to Claude Code or Codex, Happy can use by voice, with Claude or with a model running on your own machine. Say **"Hey Happy, …"** or hold the **right Option** key (right Ctrl on Windows), and it does the thing, out loud and on screen.
+Happy is a free, open-source assistant for Mac and Windows that does real work on your computer while your hands are busy or you're across the room. Say **"Hey Happy, …"**, hold the **right Option** key (right Ctrl on Windows), or text it from your phone or WhatsApp. It books the meeting, orders the food, puts on the film, and gets a coding agent to fix the bug or build the project, out loud and on screen. Plug in any brain: a local model, any API key, Claude Code or Codex. Happy is as capable as the brain you give it. Bring your own MCP servers too: anything you can add to Claude Code or Codex, Happy can use by voice.
 
 https://github.com/user-attachments/assets/1dd26595-ba60-4191-a712-92f5a7c52670
 
 ## What you can say
 
-- "Set the brightness to 20." "Turn the keyboard light off." "Mute."
-- "Pause the video." "Next song." "Close this tab." "Switch to the Gmail tab."
-- "Open the happy project in VS Code." "Show my resume in Finder."
-- "Click Send in Mail." "Type hello into the search box in Spotify." "In Finder, choose View, as List." Happy works the buttons, fields and menus inside an app by their names, even when the app is behind other windows, and says when it could not see the result.
-- What has no name to go by, like a video player's icons, a map or a canvas, Happy works with the mouse, at the spot it sees on the screen (with Claude). It looks again the moment before it presses: if a window, the page or your own hand has moved since, it presses nothing. Permission prompts stay yours.
-- "Do I have unread WhatsApp messages?" "Find the address I sent my dad." "Tell mom I'll be late."
-- "Read my latest emails." (through whichever email MCP server you add) "Summarise this article." "What's on my screen?"
-- "Build me a snake game." Happy opens a coding agent in a Terminal window with the task typed in, so you watch it work.
-- "Remind me to call the dentist at four." "Remind me to drink water every hour." "Remind me again in ten minutes."
-- "Let me know if Jane messages me in the next hour." "Tell me when this page says it's back in stock."
-- "What's the weather?" "Will it rain this afternoon?" "How much battery is left?" "Turn the Wi-Fi off."
-- "Which petrol pump is closest?" "How far is the airport?" "Find that pancake recipe and send me the text."
-- "What does my resume say about my last job?" "Delete old notes." "Bring it back."
-- "Download a picture of Tyrion Lannister." "Download this" (a link you give, or the page in front).
-- "Save that as a routine called morning brief." Then "morning brief", or "run my morning brief every weekday at 7".
+- **Meetings:** "Set up a call with Priya, Arjun and Meera tomorrow at four and send everyone the invite." "Start a Meet, send Sam the link and join me in, muted." "Move my ten o'clock to Thursday and tell everyone."
+- **Food and errands:** "Order my usual chicken biryani for lunch." Happy works the delivery site in your own Chrome, signed in as you. "Find the closest pharmacy that's open now and how far it is."
+- **Coding:** "The checkout page crashes on coupon codes. Get a coding agent to fix it and tell me when the tests pass." "Build me a landing page for the new app." Happy opens the agent (Claude Code, Codex and others) in a Terminal window with the task typed in, answers its questions with you, and tells you when it's done. "Type 'release a new version' into Claude Code and hit enter."
+- **Films and music, from the bed or the couch:** "Put on the next episode of the show I'm watching, full screen, subtitles on." "Play the official lyric video, full volume."
+- **WhatsApp and email:** "Do I have unread WhatsApp messages?" "Send the link of the video I'm watching to Sam and tell them the song is beautiful." "Pull up the email Alex sent me last week." (Email comes through whichever email MCP server you add.)
+- **Anything in an app:** "Click Send in Mail." "In Finder, choose View, as List." Happy works the buttons, fields and menus inside an app by their names, even when the app is behind other windows, and says when it could not see the result. What has no name to go by, like a video player's icons, a map or a canvas, Happy works with the mouse, at the spot it sees on the screen (with Claude Code as the brain, for now). It looks again the moment before it presses: if a window, the page or your own hand has moved since, it presses nothing. Permission prompts stay yours.
+- **Watching for things:** "Let me know if Jane messages me in the next hour." "Tell me when this page says it's back in stock." "Remind me to send the invoice at four, on WhatsApp."
+- **Routines:** "Save that as a routine called morning brief." Then "morning brief", or "run my morning brief every weekday at 7".
+- **And the small stuff, instantly:** volume, brightness, play and pause, tabs, opening and quitting apps.
 
 ## The smile and the panel
 

@@ -2,15 +2,15 @@
 
 const IDEAS = [
   {
-    words: 'Play some lo-fi on YouTube',
-    icon: '<path d="M8 5.5v13l10.5-6.5z" />',
+    words: 'Get a coding agent to build me a to-do app',
+    icon: '<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14" />',
   },
   {
-    words: "What's the weather tomorrow?",
-    icon: '<path d="M7 18a4.5 4.5 0 1 1 .9-8.9A6 6 0 0 1 19 11a3.5 3.5 0 0 1-.5 7z" />',
+    words: 'Find flights to Goa for this Friday',
+    icon: '<circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.5-4.5" />',
   },
   {
-    words: 'Remind me in 10 minutes to stretch',
+    words: 'Remind me at 6 to send the invoice',
     icon: '<circle cx="12" cy="13" r="7" /><path d="M12 9.5V13l2.5 1.5M5 4 3 6M19 4l2 2" />',
   },
   {
