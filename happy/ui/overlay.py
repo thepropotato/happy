@@ -131,6 +131,20 @@ def float_above_everything(widget):
         log.exception("could not float the window")
 
 
+def order_front(widget):
+    """On macOS: to the front of its level even while another app is active, and the one that takes the keyboard."""
+    if not native():
+        return
+    try:
+        import objc
+
+        window = objc.objc_object(c_void_p=int(widget.winId())).window()
+        window.orderFrontRegardless()
+        window.makeKeyWindow()
+    except Exception:
+        log.exception("could not bring the window forward")
+
+
 class Channel(QObject):
     """What a page and Python say to each other: an event down, an order up, one JSON line each."""
 
@@ -654,6 +668,11 @@ class Face(QObject):
         self.panel.raise_()
         self.panel.activateWindow()
         come_forward()
+        # macOS MAY TURN DOWN THE REQUEST TO COME FORWARD, AS IT DOES OVER A FULL-SCREEN APP, AND THEN THE PANEL STAYED
+        # BEHIND IT. AS THE SMILE DOES: FLOATED AGAIN ONCE SHOWN, BROUGHT TO THIS SPACE IF IT IS ON ANOTHER, AND ORDERED
+        # FRONT WHETHER OR NOT HAPPY IS THE ACTIVE APP.
+        float_above_everything(self.panel)
+        order_front(self.panel)
         self.send_panel({"is": "shown"})
 
     def toggle_panel(self):
