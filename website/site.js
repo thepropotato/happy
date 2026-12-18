@@ -2,10 +2,10 @@
 (() => {
   // ONE FOR EACH WINDOW, IN THE SAME ORDER; look IS WHAT IT DOES TO THE WHOLE DESKTOP.
   const JOBS = [
-    { ask: 'set up a call with Priya and Arjun at four and send them the invite.', answer: 'Done. They both have the invite for 4 pm, with a Meet link.' },
-    { ask: 'order a chicken biryani for lunch from the usual place.', answer: 'Ordered. It’ll be there in about thirty-five minutes.' },
-    { ask: 'play the Kesariya video song on YouTube, full volume.', answer: 'Playing, full volume.', look: 'is-dim' },
-    { ask: 'the checkout page crashes on coupon codes. Get a coding agent to fix it.', answer: 'Fixed. The coupon field sent an empty value. All 48 tests pass.' },
+    { ask: 'invite the team to a call at four.', answer: 'Done. Invites sent for 4 pm.' },
+    { ask: 'order my usual biryani for lunch.', answer: 'Ordered. Here in 35 minutes.' },
+    { ask: 'play the Kesariya video song.', answer: 'Playing it now.', look: 'is-dim' },
+    { ask: 'get an agent to fix the checkout bug.', answer: 'Fixed. All 48 tests pass.' },
   ]
   const TYPE = 40 // MILLISECONDS PER CHARACTER, ABOUT AS FAST AS IT WOULD BE SAID.
   const READ = 2800 // HOW LONG A RESULT STAYS BEFORE THE NEXT REQUEST.
