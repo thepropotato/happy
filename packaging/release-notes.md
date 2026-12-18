@@ -1,3 +1,11 @@
+**New in 1.10.0**
+
+- Watch your computer's screen live from your phone. Tap the screen button at the top of the chat to see what Happy is doing, and stop him from there while he's at work. A red dot on the smile shows when your phone is watching. Pictures are sent only while the view is open, encrypted like everything else.
+- On a Mac, you can talk over Happy through the laptop's own speakers, no headphones needed. His voice now plays through the same echo-cancelling microphone that listens for you, so he hears you instead of himself.
+- No more bursts of crackling while Happy talks on a Mac.
+- The panel comes to the front over a full-screen app.
+- The app icon is Happy's own face, the same one the website and the phone app show.
+
 **New in 1.9.2**
 
 - While Happy runs, your computer no longer falls asleep on its own, so your phone can always reach him. The screen still turns off as usual.
