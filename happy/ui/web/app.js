@@ -291,9 +291,11 @@ function composer() {
     form.requestSubmit()
   })
 
-  // PRESSING THE BUTTON LEAVES THE BOX FOCUSED, SO A PHONE'S KEYBOARD STAYS UP AND THE BUTTON STAYS UNDER THE FINGER
-  // THAT IS PRESSING IT.
-  action.addEventListener('mousedown', (event) => event.preventDefault())
+  // PRESSING SEND LEAVES THE BOX FOCUSED UNTIL THE PRESS IS OVER, SO A PHONE'S KEYBOARD STAYS UP AND THE BUTTON STAYS
+  // UNDER THE FINGER THAT IS PRESSING IT. THE BUTTON IN ANY OTHER MODE TAKES THE FOCUS AS USUAL, AND THE KEYBOARD GOES.
+  action.addEventListener('mousedown', (event) => {
+    if (actionMode === 'send') event.preventDefault()
+  })
 
   action.onclick = (event) => {
     if (actionMode !== 'pause') return
@@ -315,6 +317,11 @@ function composer() {
 
     box.value = ''
     grown(box)
+
+    // SENT WITH THE BUTTON, THE MESSAGE IS DONE WITH AND THE KEYBOARD GOES, LEAVING THE SCREEN TO THE ANSWER. SENT WITH
+    // ENTER, THE HANDS ARE STILL ON THE KEYS AND THE BOX STAYS READY FOR MORE.
+    if (event.submitter === action) box.blur()
+
     say(words)
   }
 
