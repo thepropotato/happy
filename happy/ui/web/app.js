@@ -291,6 +291,10 @@ function composer() {
     form.requestSubmit()
   })
 
+  // PRESSING THE BUTTON LEAVES THE BOX FOCUSED, SO A PHONE'S KEYBOARD STAYS UP AND THE BUTTON STAYS UNDER THE FINGER
+  // THAT IS PRESSING IT.
+  action.addEventListener('mousedown', (event) => event.preventDefault())
+
   action.onclick = (event) => {
     if (actionMode !== 'pause') return
 
