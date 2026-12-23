@@ -318,3 +318,28 @@ def title(win):
 
 def alive(control):
     return attr(control.element, "AXRole") is not None
+
+
+def page_words(win, budget=20000):
+    """The words of the web page showing in the window, in reading order, as the person sees it signed in; "" without one."""
+    for wait in (0, 0.8):
+        # CHROME BUILDS THE PAGE'S TREE A MOMENT AFTER BEING ASKED FOR IT.
+        time.sleep(wait)
+        area, queue = None, [win.element]
+        while queue and area is None and len(queue) < 2000:
+            element = queue.pop(0)
+            a = attrs(element, ["AXRole", "AXChildren"])
+            area = element if a["AXRole"] == "AXWebArea" else None
+            queue.extend(a["AXChildren"] or [])
+        if area is None:
+            continue
+        words, stack, walked = [], [area], 0
+        while stack and walked < budget:
+            a = attrs(stack.pop(), ["AXRole", "AXValue", "AXChildren"])
+            walked += 1
+            if a["AXRole"] == "AXStaticText" and isinstance(a["AXValue"], str) and a["AXValue"].strip():
+                words.append(a["AXValue"].strip())
+            stack.extend(reversed(a["AXChildren"] or []))
+        if words:
+            return "\n".join(words)
+    return ""

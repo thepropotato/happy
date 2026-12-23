@@ -193,7 +193,8 @@ def text_of(page):
 
 
 def page_text(app, tab):
-    """The page's words, read through the browser if it allows, otherwise fetched."""
+    """The page's words as the person sees it: read through the browser's scripting, or else off the screen's
+    Accessibility tree when the tab is the one showing; otherwise fetched from its address, without their sign-in."""
     script = (f'tell application "Safari" to do JavaScript "document.body.innerText" in tab {tab["tab"]} of window {tab["window"]}'
               if app == "Safari" else
               f'tell application "{app}" to execute tab {tab["tab"]} of window {tab["window"]} javascript "document.body.innerText"')
@@ -203,6 +204,15 @@ def page_text(app, tab):
             return text
     except Failed:
         pass
+    if tab["active"] and tab["window"] == 1:
+        try:
+            from happy.system import controls
+
+            text = controls.page_words(controls.window(app))
+            if text:
+                return text
+        except Exception:
+            pass
     if tab["url"].startswith("file://"):
         body = Path(unquote(urlparse(tab["url"]).path)).read_bytes()
     else:
@@ -212,7 +222,11 @@ def page_text(app, tab):
         from happy.tools.files import pdf_text
 
         return pdf_text(io.BytesIO(body))
-    return text_of(body.decode("utf-8", "replace"))
+    return (SIGNED_OUT if tab["url"].startswith("http") else "") + text_of(body.decode("utf-8", "replace"))
+
+
+SIGNED_OUT = ("(Fetched from the address without their sign-in, so this is the page a stranger gets; what it says about "
+              "their account, plan or orders is not here. Switch to the tab and read it again to see it as they do.)\n\n")
 
 
 @tool(label="Reading {match}")
