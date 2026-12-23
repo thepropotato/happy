@@ -1,3 +1,7 @@
+**New in 1.11.2**
+
+- When Happy reads the page open in your browser, he reads it as you see it, signed in, so what it says about your account, plan or orders reaches him. Before, if the browser kept him out, he read the page as a stranger gets it and could answer wrongly.
+
 **New in 1.11.1**
 
 - After you talk on or over Happy while he's still working, his next answer is to what you just asked, not to the request before it. Before, he could get stuck one answer behind and say "Claude didn't answer".
