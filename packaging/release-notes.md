@@ -1,3 +1,9 @@
+**New in 1.11.0**
+
+- Ask Happy to order food, book something or sign in to a site, and he does it in your browser, where you're usually signed in already. He goes as far as the last step that can't be undone, like paying or placing the order, and asks you before that one.
+- Happy answers sooner after you stop talking. He starts as soon as you pause, and if you go on talking before he has said or done anything, he stops and takes the whole of what you said as one request.
+- In the phone app, one tap on Send sends, and the keyboard goes away so you can read the answer.
+
 **New in 1.10.0**
 
 - Watch your computer's screen live from your phone. Tap the screen button at the top of the chat to see what Happy is doing, and stop him from there while he's at work. A red dot on the smile shows when your phone is watching. Pictures are sent only while the view is open, encrypted like everything else.
