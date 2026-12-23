@@ -71,6 +71,26 @@ def add(kind, agent, task, **more):
     return job
 
 
+def projects():
+    """Every folder a coding agent was given work in, the latest last: each a project that can be carried on, any day."""
+    try:
+        return [str(each) for each in json.loads((paths.HOME / "handoffs" / "projects.json").read_text())]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def worked_in(folder):
+    kept = [each for each in projects() if each != str(folder)] + [str(folder)]
+    (paths.HOME / "handoffs").mkdir(parents=True, exist_ok=True)
+    (paths.HOME / "handoffs" / "projects.json").write_text(json.dumps(kept[-100:]))
+
+
+def said_by_jobs():
+    """What the jobs kept here last answered, where the folders they worked in are named."""
+    with lock:
+        return " ".join(job.result for job in jobs.values())
+
+
 def running():
     with lock:
         return [j for j in jobs.values() if j.state not in OVER]

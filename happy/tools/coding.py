@@ -240,20 +240,17 @@ def claude_desktop(task):
 
 
 def spoke_of(folder):
-    """Whether the person means this folder: they named it, a tool showed it this turn, or their last job was in it.
-    That the agent already trusts a folder does not make it the one they mean."""
+    """Whether the person means this folder: they named it, a tool or a job's answer showed it, or work was handed off in it
+    before, which makes it a project to carry on. That the agent already trusts a folder does not make it the one they mean."""
     words = tools.their_words()
     if words is None:
         return True
-    last = jobs.window_job()
-    if last and Path(last.folder) == Path(folder):
-        return True
     name = " ".join(re.findall(r"\w+", Path(folder).name.lower()))
-    known = " ".join(re.findall(r"\w+", (words + " " + " ".join(tools.seen.get() or [])).lower()))
+    known = " ".join(re.findall(r"\w+", " ".join([words, *(tools.seen.get() or []), jobs.said_by_jobs()]).lower()))
     if name == (Config().get("name") or "Happy").lower():
         # HIS OWN NAME IS IN HALF OF WHAT IS SAID TO HIM; THE PROJECT OF THE SAME NAME HAS TO BE SAID AS ONE.
         return bool(re.search(rf"\b{re.escape(name)}(?: s)? (?:project|folder|repo|repository|code|codebase|app)\b", known))
-    return f" {name} " in f" {known} "
+    return str(Path(folder)) in jobs.projects() or f" {name} " in f" {known} "
 
 
 def empty(folder):
@@ -305,11 +302,11 @@ def job_status(stop: Annotated[bool, "true only when they asked to stop or cance
 
 @tool(say="Handing that to a coding agent.", label="Handing off: {task}", looks=True)
 def hand_off_coding(
-    task: Annotated[str, "the full task for the coding agent, in the person's words plus any detail they gave, with the full path of any file it needs"],
-    folder: Annotated[str, "the project folder they named; empty for a new project or a job that belongs to no project"] = "",
+    task: Annotated[str, "the full task for the coding agent, in the person's words plus any detail they gave, with the full path of any file it needs; where to save is left out, as what it makes stays in the project's folder"],
+    folder: Annotated[str, "the project folder they named, or the one earlier work was handed off in when this carries that work on; empty only for something new"] = "",
     name: Annotated[str, "for a new project, a short fitting name of one to three words, like 'telugu tts'"] = "",
 ):
-    """Give any software task to a coding agent opened on screen: writing, fixing or running code and tests, building, debugging, new or in an existing project, installing or setting up software and servers, terminal commands. Any job no other tool can do means this too: hand it off rather than telling the person to do it. A question that only needs an answer goes to ask_claude. Pass the project's name as said; this finds the folder itself. More on a job already handed off goes to tell_coding_agent."""
+    """Give any software task to a coding agent opened on screen: writing, fixing or running code and tests, building, debugging, new or in an existing project, installing or setting up software and servers, terminal commands. Any job no other tool can do means this too: hand it off rather than telling the person to do it. A question that only needs an answer goes to ask_claude. Pass the project's name as said; this finds the folder itself. One project keeps one folder: more work on something handed off before goes back to its folder, never a new one. More on a job whose window is still open goes to tell_coding_agent."""
     from happy.system import popups
     from happy.tools.apps import locate
     from happy.tools.files import PLACES
@@ -322,8 +319,8 @@ def hand_off_coding(
         where = Path(hits[0])
         if where in PLACES.values() or where == Path.home() or not spoke_of(where):
             # AN AGENT IN DOWNLOADS OR THE HOME FOLDER WOULD BE TRUSTED WITH EVERYTHING EVER PUT THERE.
-            return (f"Error: nothing was opened: {where.name} is not a project they named. Leave folder empty, which makes a fresh one, and put "
-                    "the full paths of the files it needs in the task; or ask them which project they mean.")
+            return (f"Error: nothing was opened: {where.name} is not a project they named, nor one work was handed off in. To carry on "
+                    "earlier work, pass the folder that work was in; leave folder empty only for something new; or ask them which project they mean.")
     else:
         where = projects_folder() / slug(name or task)
     made = not where.exists()
@@ -343,8 +340,10 @@ def hand_off_coding(
     briefs = paths.HOME / "handoffs"
     briefs.mkdir(parents=True, exist_ok=True)
     brief = briefs / f"{time.strftime('%Y%m%d-%H%M%S')}.md"
-    brief.write_text(task)
+    # THE NEXT ASK ABOUT THIS PROJECT COMES BACK TO THIS FOLDER, SO WHAT IS MADE FOR IT HAS TO BE IN IT.
+    brief.write_text(f"{task}\n\nThis project's folder is {where}: keep everything you make for it in this folder.")
     job = jobs.add("window", agent_name, task, folder=str(where))
+    jobs.worked_in(where)
     if cli == "claude" and sys.platform == "darwin":
         job.reports = True
         # IN A FOLDER THAT HELD NOTHING, WRITING FILES IS THE JOB ITSELF; ASKING ABOUT EACH ONE WOULD ONLY HOLD IT UP.

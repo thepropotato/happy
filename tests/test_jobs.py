@@ -144,6 +144,30 @@ def test_a_folder_nobody_named_is_not_used(monkeypatch, tmp_path, said, folder, 
     assert bool(ran) == opened and answer.startswith("Error") != opened
 
 
+def test_more_work_on_a_project_goes_back_to_its_folder_any_day(monkeypatch, tmp_path):
+    window, ran = hand_off(monkeypatch, tmp_path, "draw me a neuron logo")
+    coding.hand_off_coding("draw a neuron logo sheet", name="neuron logo")
+    made = ran[0][0]
+    briefs = [brief.read_text() for brief in (jobs.paths.HOME / "handoffs").glob("*.md")]
+    assert any(f"folder is {made}: keep everything you make for it in this folder" in brief for brief in briefs)
+    # A LATER DAY: HAPPY RESTARTED, THE WINDOW CLOSED, AND THE PERSON NEVER SAYS THE FOLDER'S NAME.
+    monkeypatch.setattr(jobs, "jobs", {})
+    monkeypatch.setattr(tools.asked, "value", "now keep only the single one and hide an N in it")
+    monkeypatch.setattr(apps, "locate", lambda name, folders=False: [str(made)])
+    said = coding.hand_off_coding("keep only the single head", folder="neuron-logo")
+    assert not said.startswith("Error") and ran[1][0] == made
+
+
+def test_a_folder_a_jobs_answer_named_can_be_carried_on(monkeypatch, tmp_path):
+    _, ran = hand_off(monkeypatch, tmp_path, "now keep only the single one")
+    elsewhere = tmp_path / "neuron-logo-sheet"
+    elsewhere.mkdir()
+    jobs.add("window", "Claude Code", "draw it", state="done", result=f"Saved in a new folder at `{elsewhere}/`.")
+    monkeypatch.setattr(apps, "locate", lambda name, folders=False: [str(elsewhere)])
+    assert not coding.hand_off_coding("keep only the single head", folder="neuron-logo-sheet").startswith("Error")
+    assert ran[0][0] == elsewhere
+
+
 def test_a_question_is_answered_by_picking_never_by_typing(monkeypatch, tmp_path):
     window = Window(monkeypatch, TRUST)
     monkeypatch.setattr(sys, "platform", "darwin")
