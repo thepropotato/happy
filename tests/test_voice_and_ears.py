@@ -154,3 +154,28 @@ def test_a_speaker_picked_in_settings_that_is_not_the_system_output_keeps_its_ow
     assert speaker.echo_cancelled() is None
     speaker.device = "macbook pro speakers"
     assert speaker.echo_cancelled() is microphone.current
+
+
+def test_an_engine_the_system_stopped_starts_again_with_its_voice_ready_to_play():
+    import threading
+
+    class Node:
+        playing = 0
+
+        def play(self):
+            Node.playing += 1
+
+    class Stopped:
+        running = False
+
+        def isRunning(self):
+            return self.running
+
+        def startAndReturnError_(self, error):
+            self.running = True
+            return True, None
+
+    mic = microphone.EchoCancelled.__new__(microphone.EchoCancelled)
+    mic.lock, mic.engine, mic.players = threading.Lock(), Stopped(), {24000: (Node(), "format")}
+    mic.revive()
+    assert mic.engine.running and Node.playing == 1

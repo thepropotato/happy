@@ -120,8 +120,8 @@ class EchoCancelled:
                 log.debug("the echo-cancelled engine would not start again yet: %s", error)
             if ok:
                 log.info("the echo-cancelled engine was stopped; started it again")
-                for player in self.players.values():
-                    player.play()
+                for made, _ in self.players.values():
+                    made.play()
 
     def player(self, rate):
         """Something to play sound at this rate through, joined to the engine the first time it is asked for."""
