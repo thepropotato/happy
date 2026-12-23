@@ -1,3 +1,8 @@
+**New in 1.11.1**
+
+- After you talk on or over Happy while he's still working, his next answer is to what you just asked, not to the request before it. Before, he could get stuck one answer behind and say "Claude didn't answer".
+- When your Mac wakes or your headphones connect, Happy hears you again straight away, instead of going deaf for up to a minute.
+
 **New in 1.11.0**
 
 - Ask Happy to order food, book something or sign in to a site, and he does it in your browser, where you're usually signed in already. He goes as far as the last step that can't be undone, like paying or placing the order, and asks you before that one.
