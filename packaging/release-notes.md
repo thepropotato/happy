@@ -1,3 +1,8 @@
+**New in 1.11.3**
+
+- When you ask for more on something Happy already handed to a coding agent, the work goes back to that project's folder, even days later. Before, each ask could start a fresh folder.
+- A click on the smile opens or closes the panel every time, also over a full-screen app. Before, a click could be caught by the open panel and the next one seem to do nothing.
+
 **New in 1.11.2**
 
 - When Happy reads the page open in your browser, he reads it as you see it, signed in, so what it says about your account, plan or orders reaches him. Before, if the browser kept him out, he read the page as a stranger gets it and could answer wrongly.
