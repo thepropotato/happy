@@ -91,6 +91,8 @@ class Speaker:
         self.last_sound = 0.0
         self.speaking = False
         self.last_speech = 0.0
+        # WHEN EACH STRETCH OF SPEECH STARTED PLAYING, SO A TURN CAN TELL WHEN ITS FIRST WORD WAS HEARD.
+        self.speech_starts = collections.deque(maxlen=20)
         self.last_called = 0.0
         self.stream_lock = threading.RLock()
         self.recent = collections.deque(maxlen=4)
@@ -459,8 +461,14 @@ class Speaker:
         if written:
             self.last_sound = time.monotonic()
         if spoke:
+            if self.last_sound - self.last_speech > 0.3:
+                self.speech_starts.append(self.last_sound)
             self.last_speech = self.last_sound
         self.on_level(float(np.sqrt(np.mean(out[:, 0] ** 2))) if written else 0.0)
+
+    def started_since(self, moment):
+        """When speech first played after this moment, or None."""
+        return next((start for start in list(self.speech_starts) if start >= moment), None)
 
     def ready(self, line, speed):
         """Whether a sentence can start at this speed and play to its end without waiting on the voice being made."""

@@ -21,11 +21,14 @@ class Voice:
     def wait(self):
         pass
 
+    def started_since(self, moment):
+        return None
+
 
 def test_quiet_after_the_answer_does_not_bring_back_on_it(monkeypatch):
     one = app.Happy(types.SimpleNamespace(get=lambda key, default=None: default), Face())
     one.speaker = Voice()
-    one.listener = types.SimpleNamespace(mute_wake=lambda talking: None, listen_now=lambda **kw: None)
+    one.listener = types.SimpleNamespace(mute_wake=lambda talking: None, listen_now=lambda **kw: None, stop_carrying=lambda: None)
     one.answered = True
     # A SONG IS PLAYING, SO NO FOLLOW-UP COMES TO TAKE "ON IT" OFF AGAIN.
     monkeypatch.setattr(one, "others_playing", lambda: ["Google Chrome"])

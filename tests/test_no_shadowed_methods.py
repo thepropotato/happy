@@ -29,6 +29,7 @@ def test_the_microphone_reaches_the_request():
 
     one = Happy.__new__(Happy)
     one.loop = Loop()
-    one.begin = lambda text, how: begun.append((text, how))
+    one.listener = None
+    one.begin = lambda text, how, heard=None: begun.append((text, how))
     one.heard("what time is it", "wake")
     assert begun == [("what time is it", "wake")]

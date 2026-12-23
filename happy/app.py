@@ -50,6 +50,8 @@ STILL_EVERY = 8.0
 CARRY_ON_WITHIN = 15 * 60
 # "WAIT" OVER HAPPY HOLDS HIM THIS LONG BEFORE HE GIVES UP ON THE REST.
 HOLD_SECONDS = 15.0
+# SPOKEN REQUESTS THAT GO ON BEING LISTENED TO FOR A MOMENT, SO A PAUSE MID-SENTENCE DOES NOT END THEM.
+CARRIES_ON = ("wake", "follow", "barge")
 # WHAT A PERSON TALKED OVER CAN BE PICKED UP AGAIN FOR THIS LONG.
 LEFTOVER_SECONDS = 120.0
 LEFTOVER_LIMIT = 800
@@ -72,6 +74,25 @@ def brain(cfg):
     from happy.config import secrets
 
     return cfg.get("brain.kind"), cfg.get("brain.model"), cfg.get("brain.base_url"), secrets().get("api_key")
+
+
+class Stages:
+    """When each part of a turn happened, in seconds from the moment they stopped talking, or from when a written request
+    arrived: how long the silence was waited out and the words transcribed, then the turn starting, the model being
+    asked, its first word and first step, the reply being ready and the first of it heard."""
+
+    def __init__(self, heard=None):
+        self.origin = heard["ended"] if heard else time.monotonic()
+        self.marks = {"silence": round(heard["waited"], 2), "transcribing": round(heard["transcribed"], 2)} if heard else {}
+        self.mark("arrived")
+        # STOPPED BEFORE IT SAID OR DID ANYTHING, BECAUSE THEY WENT ON TALKING; WHAT THEY ADD MAKES IT A NEW TURN.
+        self.joined = False
+
+    def mark(self, name, at=None):
+        self.marks.setdefault(name, round((at or time.monotonic()) - self.origin, 2))
+
+    def __str__(self):
+        return ", ".join(f"{name} {value:.2f}s" for name, value in self.marks.items())
 
 
 class Happy:
@@ -115,6 +136,9 @@ class Happy:
         self.brain = None
         self.extra_servers = {}
         self.record = None
+        self.stages = Stages()
+        # THE SPOKEN REQUEST BEING WORKED ON THAT MORE WORDS COULD STILL JOIN, AND THE ONE THEY ARE JOINING.
+        self.joinable = self.joining = None
         self.said_for = None
         self.streamed = ""
         self.leftover = ([], 0.0)
@@ -241,7 +265,7 @@ class Happy:
                              on_heard=self.heard, on_state=self.heard_state, on_level=self.face.ear,
                              echo_cancel=self.cfg.get("input.echo_cancel", True) is not False,
                              on_barge=self.barged, on_cut_in=self.heard_over, echo=self.is_echo,
-                             refresh_devices=self.reload_sound)
+                             refresh_devices=self.reload_sound, on_resumed=self.resumed)
             parts["the microphone"] = self.listener.start
         pending = set(parts)
         lock = threading.Lock()
@@ -292,8 +316,9 @@ class Happy:
 
     def heard(self, text, how):
         """Called from the listening thread with what was said."""
+        timing = self.listener.timing if self.listener else None
         if self.loop:
-            self.loop.call_soon_threadsafe(self.begin, text, how)
+            self.loop.call_soon_threadsafe(lambda: self.begin(text, how, heard=timing))
 
     def typed(self, text):
         if self.loop:
@@ -739,10 +764,11 @@ class Happy:
 
     def heard_over(self, text, leaky):
         """Called from the listening thread with what was said over Happy."""
+        timing = self.listener.timing if self.listener else None
         if self.loop:
-            self.loop.call_soon_threadsafe(self.cut_in, text, leaky)
+            self.loop.call_soon_threadsafe(self.cut_in, text, leaky, timing)
 
-    def cut_in(self, text, leaky=False):
+    def cut_in(self, text, leaky=False, heard=None):
         from happy.speech.listener import meaning
 
         wants, command = meaning(text, self.name, leaky)
@@ -766,7 +792,7 @@ class Happy:
                 self.face.state("idle")
         else:
             self.cut_off()
-            self.begin(command, "barge")
+            self.begin(command, "barge", heard=heard)
 
     def carry_on(self):
         self.release()
@@ -912,6 +938,8 @@ class Happy:
     def speaking(self, talking):
         if self.listener:
             self.listener.mute_wake(talking)
+            if talking:
+                self.listener.stop_carrying()
         if self.working() and not self.answered:
             # A WORD ON WHAT IT IS DOING IS PART OF THE WORK, SO THE FACE STAYS "ON IT" THROUGH IT.
             return
@@ -942,15 +970,53 @@ class Happy:
             if self.backend:
                 asyncio.ensure_future(self.backend.interrupt())
 
-    def begin(self, text, how, shown=None, unasked=False, words=None, about=None):
+    def begin(self, text, how, shown=None, unasked=False, words=None, about=None, heard=None, added=None):
         """Starts a turn. An unasked one is Happy's own doing, like news of a job: shown as a notice, never as something they said,
-        which opens to what it is about."""
+        which opens to what it is about. Added is the part of a request that carried on one already shown."""
+        if how == "carried":
+            self.carried_on(text, heard)
+            return
         if self.speaker and self.speaker.speaking and self.speed_command(text):
             return
         shown, text, how = shown or text, *((text, how) if unasked else self.corrected(text, how))
         self.interrupt()
         previous = self.task
-        self.task = asyncio.create_task(self.turn(text, how, previous, shown, words, unasked, about))
+        stages = Stages(heard)
+        self.task = asyncio.create_task(self.turn(text, how, previous, shown, words, unasked, about, stages, added))
+        self.joinable = {"text": text, "how": how, "shown": shown, "stages": stages} if how in CARRIES_ON and not unasked else None
+        if self.joinable and self.listener:
+            self.listener.carry_on()
+
+    def resumed(self):
+        """Called from the listening thread when they talk again just after a request."""
+        if self.loop:
+            self.loop.call_soon_threadsafe(self.hold_for_more)
+
+    def hold_for_more(self):
+        """They went on talking before he said or did anything, so the turn stops there and what they add joins on to it.
+        Once he has, what they say is a request of its own."""
+        joinable, self.joinable = self.joinable, None
+        marks = joinable["stages"].marks if joinable else {}
+        if not joinable or "first_word" in marks or "first_step" in marks or self.speaker and self.speaker.speaking:
+            return
+        log.info("they went on talking after %r", joinable["shown"])
+        joinable["stages"].joined = True
+        self.joining = joinable
+        self.interrupt()
+        self.face.state("listening")
+
+    def carried_on(self, text, heard):
+        """What they said after a pause: the rest of the request it stopped, or else a request of its own. Nothing said
+        after all leaves the stopped request to run as it was."""
+        joining, self.joining = self.joining, None
+        if joining is None:
+            if text:
+                self.begin(text, "follow", heard=heard)
+            return
+        # THE WHOLE OF IT IS ONE REQUEST, NOT A FIX OF ITS OWN FIRST HALF.
+        self.last_spoken = ("", 0.0)
+        whole, shown = f"{joining['text']} {text}".strip(), f"{joining['shown']} {text}".strip()
+        self.begin(whole, joining["how"], shown=shown, heard=heard, added=text)
 
     def corrected(self, text, how):
         """A spoken fix of what was just said becomes one request carrying both, so the model acts on the fix."""
@@ -989,7 +1055,7 @@ class Happy:
             self.spoken_at = time.monotonic()
             self.said_for = self.record
 
-    async def turn(self, text, how, previous, shown=None, words=None, unasked=False, about=None):
+    async def turn(self, text, how, previous, shown=None, words=None, unasked=False, about=None, stages=None, added=None):
         shown = shown or text
         self.words = words
         if previous and not previous.done():
@@ -997,6 +1063,8 @@ class Happy:
                 await asyncio.wait_for(asyncio.shield(previous), 2)
             except (asyncio.TimeoutError, asyncio.CancelledError, Exception):
                 pass
+        self.stages = stages or Stages()
+        self.stages.mark("started")
         log.info("request (%s): %s", how, shown)
         self.requests += 1
         self.origin = {"text": text, "how": how, "shown": shown, "words": shown if words is None else words, "asked": self.asked if how == PHONE else None,
@@ -1007,8 +1075,11 @@ class Happy:
         about = {name: str(value)[:ABOUT_KEPT] for name, value in (about or {}).items() if value}
         if unasked:
             self.face.notice(shown, about)
-        else:
+        elif added is None:
             self.face.user(shown)
+        elif added:
+            # THE FIRST PART IS ON SCREEN ALREADY.
+            self.face.user(added)
         # WHAT THEY ACTUALLY WROTE, WITHOUT THE NOTE A PHONE REQUEST CARRIES FOR THE MODEL.
         bare = shown if how == PHONE else text
         rest = [] if how in (PHONE, "routine", "resumed") else self.picked_up(bare)
@@ -1069,6 +1140,7 @@ class Happy:
                 name, args = found
                 label = tools.REGISTRY[name].show(args)
                 self.face.began("quick", name, label, args)
+                self.under_way("first_step")
                 result = await quick.run(name, args)
                 self.steps.append({"tool": name, "label": label, "args": args, "result": result[:500], "ok": not result.startswith("Error")})
                 self.face.ended("quick", name, label, args, result[:2000], not result.startswith("Error"))
@@ -1123,6 +1195,7 @@ class Happy:
             self.face.reply(self.reply)
             self.say(f"Something went wrong. {self.plain(str(error))}")
         finally:
+            self.stages.mark("replied")
             await asyncio.to_thread(history.finish, record, self.reply, self.steps, time.monotonic() - started, failed)
             self.turns += 1
             usage.turn(self.cfg, how=how, path="quick" if found else "none" if self.backend is None else "learned" if plan else "model",
@@ -1162,6 +1235,7 @@ class Happy:
                 return False
             label, call = registered.show(args), f"learned{n}"
             self.face.began(call, name, label, args)
+            self.under_way("first_step")
             self.face.state("working")
             result = str(await tools.call(name, args))
             ok = not learned.failed(result)
@@ -1181,6 +1255,12 @@ class Happy:
         log.info("replayed learned steps for %r (%.0f ms)", request, (time.monotonic() - started) * 1000)
         return True
 
+    def under_way(self, stage):
+        """The answer has begun, in words or a step: from here, what they say is a request of its own."""
+        self.stages.mark(stage)
+        if self.listener:
+            self.listener.stop_carrying()
+
     async def think(self, text, started, words=None):
         sentences = Sentences()
         self.last_part = 0
@@ -1193,6 +1273,7 @@ class Happy:
         self.spoken_at = 0.0
         self.face.reply("")
         facts, held = [], []
+        self.stages.mark("asked")
 
         def tell(sentence):
             nonlocal bided
@@ -1206,6 +1287,8 @@ class Happy:
             self.say(sentence)
 
         def emit(event):
+            if isinstance(event, Text) and event.delta.strip() or isinstance(event, Act):
+                self.under_way("first_word" if isinstance(event, Text) else "first_step")
             if isinstance(event, Text):
                 # ONCE A LEVEL OR MEDIA TOOL HAS RUN, WHAT HAPPY SAYS ABOUT IT IS THE TOOL'S OWN RESULT.
                 if facts:
@@ -1421,8 +1504,23 @@ class Happy:
         self.say(line)
 
     async def settle(self, listen=True):
+        stages, record = self.stages, self.record
+        if stages.joined:
+            # WHAT THEY WENT ON TO SAY MAKES IT ANOTHER TURN, WHICH HOLDS ALL OF IT.
+            if record:
+                await asyncio.to_thread(history.drop, record)
+            return
+        if self.listener:
+            self.listener.stop_carrying()
+        stages.mark("replied")
         if self.speaker:
             await asyncio.to_thread(self.speaker.wait)
+            heard = self.speaker.started_since(stages.origin + stages.marks["arrived"])
+            if heard:
+                stages.mark("first_sound", heard)
+        log.info("stages: %s", stages)
+        if record:
+            await asyncio.to_thread(history.timed, record, stages.marks)
         if self.task is asyncio.current_task():
             self.settled = self.task
         if self.task is asyncio.current_task() or not self.busy():

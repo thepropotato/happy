@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS turns (
     failed  INTEGER NOT NULL DEFAULT 0,
     unsaid  TEXT NOT NULL DEFAULT '',
     unasked INTEGER NOT NULL DEFAULT 0,
-    about   TEXT NOT NULL DEFAULT '{}'
+    about   TEXT NOT NULL DEFAULT '{}',
+    stages  TEXT NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS turns_at ON turns(at);
 CREATE TABLE IF NOT EXISTS trashed (
@@ -46,6 +47,7 @@ def connect():
         db.execute("UPDATE turns SET unasked = 1 WHERE how = 'resumed' OR (how = 'routine' AND request LIKE 'Running your % routine')")
         db.commit()
     column(db, "turns", "about", "TEXT NOT NULL DEFAULT '{}'")
+    column(db, "turns", "stages", "TEXT NOT NULL DEFAULT '{}'")
     return db
 
 
@@ -69,6 +71,18 @@ def finish(turn, reply, steps, seconds, failed=False):
     with lock, connect() as db:
         db.execute("UPDATE turns SET reply = ?, steps = ?, seconds = ?, failed = ? WHERE id = ?",
                    (reply, json.dumps(steps, ensure_ascii=False, default=str), seconds, int(failed), turn))
+
+
+def drop(turn):
+    """Removes a turn that another took the place of."""
+    with lock, connect() as db:
+        db.execute("DELETE FROM turns WHERE id = ?", (turn,))
+
+
+def timed(turn, stages):
+    """Notes when each part of a turn happened, in seconds from when they stopped talking."""
+    with lock, connect() as db:
+        db.execute("UPDATE turns SET stages = ? WHERE id = ?", (json.dumps(stages), turn))
 
 
 def unsaid(turn, sentence):

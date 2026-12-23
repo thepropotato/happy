@@ -20,10 +20,12 @@ RATE = 16000
 BLOCK = 1600
 PREROLL = 2.5
 PEEKS = (1.4, 1.8, 2.2, 2.6, 3.0, 3.5)
-TRAILING_SILENCE = 1.0
+TRAILING_SILENCE = 0.5
 # A PAUSE AFTER "UM", "AND" OR "THE", OR BEFORE THE SENTENCE IS PUNCTUATED AS ENDED, IS A PAUSE FOR THOUGHT: IT WAITS LONGER.
-THINKING_SILENCE = 2.2
-UNSURE_SILENCE = 1.5
+THINKING_SILENCE = 1.2
+UNSURE_SILENCE = 0.8
+# TALKING AGAIN THIS SOON AFTER A REQUEST, BEFORE HE HAS SAID OR DONE ANYTHING, CARRIES THAT REQUEST ON.
+CARRY_ON_FOR = 2.5
 LONGEST = 60.0
 TAP = 0.35
 STALLED = 2.0
@@ -219,6 +221,10 @@ class Endpoint:
         self.last_speech = None
         self.heard = 0.0
 
+    def quiet(self):
+        """Seconds of silence heard since the last speech."""
+        return 0.0 if self.last_speech is None else self.heard - self.last_speech
+
     def feed(self, samples):
         """Returns 'more', 'done' or 'nothing'."""
         self.vad.accept_waveform(samples)
@@ -249,8 +255,10 @@ class Listener:
     """Listens all the time, but only speech that starts by addressing Happy by name goes anywhere."""
 
     def __init__(self, name, wake=True, device="", on_heard=None, on_state=None, on_level=None, echo_cancel=True,
-                 on_barge=None, on_cut_in=None, echo=None, refresh_devices=None):
+                 on_barge=None, on_cut_in=None, echo=None, refresh_devices=None, on_resumed=None):
         self.name = name
+        self.on_resumed = on_resumed or (lambda: None)
+        self.resumed = False
         self.refresh_devices = refresh_devices or self.reopen
         self.opened_on = ""
         self.mic_name = "the microphone"
@@ -273,6 +281,8 @@ class Listener:
         self.wake_enabled = wake
         self.device = device
         self.on_heard = on_heard or (lambda text, how: None)
+        # WHAT THE LATEST REQUEST WAITED ON BEFORE ITS WORDS WERE READY; None FOR ONE NOT JUST HEARD.
+        self.waited, self.timing = 0.0, None
         self.on_state = on_state or (lambda state: None)
         self.on_level = on_level or (lambda level: None)
         self.blocks = queue.Queue()
@@ -424,6 +434,22 @@ class Listener:
             self.mode = "idle"
             self.capture = []
 
+    def carry_on(self):
+        """Listens on after a request, without a sound or a change of face, in case they are not done: speech that
+        starts soon is told at once through on_resumed, and its words come as a request heard as "carried"."""
+        with self.lock:
+            if self.mode not in ("idle", "ignoring"):
+                return
+            self.capture, self.resumed = [], False
+            self.endpoint = Endpoint(wait=CARRY_ON_FOR, patience=self.patience)
+            self.mode = "carrying"
+
+    def stop_carrying(self):
+        """He has answered or acted, so what is said next is a request of its own; speech already begun is heard out."""
+        with self.lock:
+            if self.mode == "carrying" and not self.resumed:
+                self.mode, self.capture = "idle", []
+
     def run(self):
         last = time.monotonic()
         while not self.stopping.is_set():
@@ -446,21 +472,37 @@ class Listener:
             if mode in ("idle", "ignoring"):
                 self.overhear(block, mode)
                 continue
-            audio, how = None, mode
+            audio, how, resumed = None, mode, False
             with self.lock:
                 self.capture.append(block)
-                if self.mode == "finishing":
+                if self.mode == "carrying":
+                    verdict = self.endpoint.feed(block)
+                    started, spoke = self.endpoint.started, self.endpoint.last_speech
+                    resumed = not self.resumed and started is not None and spoke - started >= ONSET
+                    self.resumed = self.resumed or resumed
+                    if verdict != "more":
+                        audio = np.concatenate(self.capture) if verdict == "done" else None
+                        self.mode, self.capture, self.waited = "idle", [], self.endpoint.quiet()
+                        how = "carried"
+                elif self.mode == "finishing":
                     audio, how = np.concatenate(self.capture), "key"
-                    self.mode, self.capture = "idle", []
+                    self.mode, self.capture, self.waited = "idle", [], 0.0
                 elif self.mode == "follow":
                     verdict = self.endpoint.feed(block)
                     if verdict == "more":
                         continue
                     audio = np.concatenate(self.capture) if verdict == "done" else None
-                    self.mode, self.capture = "idle", []
+                    self.mode, self.capture, self.waited = "idle", [], self.endpoint.quiet()
                 else:
                     continue
+            if resumed:
+                self.on_resumed()
+            if how == "carrying":
+                continue
             self.fresh_segment()
+            if how == "carried" and audio is None:
+                # NOTHING MORE WAS SAID: THE REQUEST STANDS AS IT WAS.
+                continue
             if audio is None:
                 if not self.greet():
                     self.on_state("idle")
@@ -476,6 +518,7 @@ class Listener:
         """A "hey Happy" that nothing followed is answered as a greeting after all."""
         greeting, self.greeting = self.greeting, ""
         if greeting:
+            self.timing = None
             self.on_heard(greeting, "wake")
         return bool(greeting)
 
@@ -543,7 +586,7 @@ class Listener:
         if verdict == "done":
             audio = np.concatenate(self.capture)
             how = "barge" if self.barged else "aside" if self.barging else "woken" if self.woken else "overheard"
-            self.capture = []
+            self.capture, self.waited = [], self.segment.quiet()
             self.fresh_segment()
             self.barging = over
             self.finish(audio, how)
@@ -588,8 +631,15 @@ class Listener:
     def finish(self, audio, how):
         if how not in ("overheard", "aside"):
             self.on_state("transcribing")
+        began = time.monotonic()
         text = self.stt(audio)
+        # WHEN THEY STOPPED TALKING, AND WHAT CAME BETWEEN THAT AND THE WORDS: THE SILENCE WAITED OUT, THEN THE TRANSCRIBING.
+        self.timing = {"ended": began - self.waited, "waited": self.waited, "transcribed": time.monotonic() - began}
         if how == "aside" and not text:
+            return
+        if how == "carried":
+            log.info("heard (carried on): %r", text)
+            self.on_heard(text, how)
             return
         if how in ("barge", "aside"):
             # ON HEADPHONES NOTHING OF HIS COMES BACK, SO WORDS OF HIS THEY REPEAT ARE THEIRS.

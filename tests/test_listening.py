@@ -371,3 +371,48 @@ def test_a_nod_and_a_remark_is_not_a_request():
     assert listener.meaning("Okay, what about Tumbbad?", "Happy")[0] == "request"
     assert listener.meaning("Yeah, but I have already watched all of these films.", "Happy")[0] == "request"
     assert listener.meaning("Happy, they're talking.", "Happy")[0] == "request"
+
+
+def carrying_on(audio):
+    heard, states, resumed = [], [], []
+    ears = listener.Listener("Happy", on_heard=lambda text, how: heard.append((text, how)), on_state=states.append,
+                             on_resumed=lambda: resumed.append(time.monotonic()))
+    ears.stt = Transcriber()
+    ears.fresh_segment()
+    ears.carry_on()
+    worker = threading.Thread(target=ears.run, daemon=True)
+    worker.start()
+    for start in range(0, len(audio), listener.BLOCK):
+        ears.blocks.put(audio[start:start + listener.BLOCK])
+    deadline = time.time() + 20
+    while ears.blocks.qsize() and time.time() < deadline:
+        time.sleep(0.05)
+    time.sleep(1.0)
+    ears.stopping.set()
+    return heard, states, resumed, ears
+
+
+@pytest.mark.skipif(not CLIPS.exists(), reason="no recorded clips")
+def test_talking_again_soon_after_a_request_carries_it_on():
+    silence = np.zeros(int(0.5 * listener.RATE), np.float32)
+    heard, states, resumed, _ = carrying_on(np.concatenate([silence, load("wake.wav"), np.zeros(2 * listener.RATE, np.float32)]))
+    assert len(resumed) == 1 and len(heard) == 1 and heard[0][1] == "carried" and "brightness" in heard[0][0].lower(), heard
+    # NOTHING ON THE FACE CHANGES WHILE HE WAITS TO SEE IF THEY GO ON.
+    assert "idle" not in states and "listening" not in states
+
+
+def test_silence_after_a_request_leaves_it_as_it_was():
+    hush = np.random.default_rng(0).normal(0, 0.001, int((listener.CARRY_ON_FOR + 0.5) * listener.RATE)).astype(np.float32)
+    heard, states, resumed, ears = carrying_on(hush)
+    assert heard == [] and resumed == [] and states == [] and ears.mode == "idle"
+
+
+def test_once_he_answers_what_follows_is_not_carried_on():
+    ears = listener.Listener("Happy")
+    ears.carry_on()
+    ears.stop_carrying()
+    assert ears.mode == "idle"
+    ears.carry_on()
+    ears.resumed = True
+    ears.stop_carrying()
+    assert ears.mode == "carrying"

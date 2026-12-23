@@ -45,7 +45,7 @@ def happy(**voice):
     one.speaker = Voice(**voice)
     one.listener = types.SimpleNamespace(holding=False)
     one.begun = []
-    one.begin = lambda text, how, shown=None: one.begun.append((text, how))
+    one.begin = lambda text, how, shown=None, heard=None: one.begun.append((text, how))
     one.said_for = None
     return one
 

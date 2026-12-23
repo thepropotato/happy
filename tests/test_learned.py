@@ -69,7 +69,8 @@ def happy_with(monkeypatch, results):
 
     monkeypatch.setattr(tools, "call", call)
     tools.load()
-    me = types.SimpleNamespace(face=Face(), steps=[], reply="", backend=None, plain=Happy.plain, say=lambda text: None)
+    me = types.SimpleNamespace(face=Face(), steps=[], reply="", backend=None, plain=Happy.plain, say=lambda text: None,
+                            under_way=lambda stage: None)
     return me, calls
 
 
