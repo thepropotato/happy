@@ -457,7 +457,7 @@ def use_app(
     app: str = "",
     then_enter: bool = False,
 ):
-    """Click, type into, pick a menu item or scroll inside an app by the words on the control, even with the app behind; look lists its controls first."""
+    """Click, type into, pick a menu item or scroll inside an app, or in the web page open in their browser, by the words on the control, even with the app behind; look lists its controls first. Anything a person does on a website, like signing in, filling in an address or going through a checkout, is done this way."""
     from happy.system import controls, web_controls
 
     if controls is None:

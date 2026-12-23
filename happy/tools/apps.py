@@ -303,19 +303,28 @@ def list_folder(folder: Annotated[str, "a folder by name, like downloads, deskto
     return "\n".join(lines)
 
 
-# WORDS THAT ASK TO SEE SOMETHING; WITHOUT ONE, A PAGE OPENING ON SCREEN WOULD BREAK INTO WHAT THEY ARE DOING.
-SHOW = re.compile(r"\b(?:open|show|visit|go to|take me|pull up|bring up|launch|display|let me see|watch|play|put on|navigate|load|lyrics)\b")
+# A PAGE OPENED FOR A QUESTION WOULD BREAK INTO WHAT THEY ARE DOING; ONE OPENED FOR A REQUEST IS WHAT THEY ASKED FOR.
+# A SENTENCE OPENING WITH ONE OF THESE ASKS TO BE TOLD. "CAN YOU", "COULD YOU" AND "WILL YOU" ASK FOR SOMETHING TO BE
+# DONE, UNLESS WHAT IS ASKED IS TO TELL OR EXPLAIN.
+QUESTION = re.compile(r"(?:(?:can|could|would|will) you )?(?:please )?(?:tell me|explain)\b|(?:what|what's|whats|who|who's|whom|whose|when|where|where's|why|how|how's|which|is|isn't|are|aren't|am|"
+                      r"was|wasn't|were|do|does|did|has|have|had|should)\b(?! you\b)")
+# WORDS SAID BEFORE THE SENTENCE ITSELF STARTS, AS WELL AS HIS NAME.
+LEAD_IN = r"^(?:(?:hey|hi|hello|yo|ok|okay|so|um|uh|and|now|then|also|please|{name})\b[\s,]*)+"
 
 
-def to_show(said):
-    """Whether they asked to see something: in these words, or by a yes to an offer to show it."""
+def to_act(said):
+    """Whether they asked for something to be shown or done rather than only told: some sentence of theirs is not a
+    question, or they said yes to an offer."""
     from happy import history
+    from happy.config import Config
     from happy.tools.coding import YES
 
-    if SHOW.search(said.lower()):
-        return True
     offer = next((turn["reply"] for turn in history.recent(limit=2) if turn["reply"]), "")
-    return bool(YES.match(said)) and "?" in offer and bool(SHOW.search(offer.lower()))
+    if YES.match(said):
+        return "?" in offer
+    lead_in = re.compile(LEAD_IN.format(name=re.escape((Config().get("name") or "Happy").lower())))
+    sentences = [lead_in.sub("", part.strip().lower()) for part in re.split(r"[.?!\n]+", said)]
+    return any(sentence and not QUESTION.match(sentence) for sentence in sentences)
 
 
 REFERENCE = re.compile(r"(?:the |that |this )?(?:link|page|site|website|url|result|article|one|it)")
@@ -371,10 +380,10 @@ def open_link(
     part: Annotated[str, "the first few words of the part they want, exactly as read_result showed them; the page opens there, marked"] = "",
     on_screen: Annotated[bool, "false to open nothing and only get the link that opens at that part, for an answer read on their phone"] = True,
 ):
-    """Open a website or a search page in the browser, only when they ask to open, visit or show it. A search result opens by its number. The lyrics of a song are shown this way: find them with web_search, see where they start with read_result, and open that page at the first line. Asked from their phone, do the same with on_screen false, and answer with one short line and that link. To find something out, use web_search. Never to check mail or messages."""
+    """Open a website or a search page in their browser, to show it or to get something done on it: signing in, ordering, booking, buying, filling in a form. Their browser keeps their logins, so a site is usually signed in already; work the page with use_app once it is open. A search result opens by its number. The lyrics of a song are shown this way: find them with web_search, see where they start with read_result, and open that page at the first line. Asked from their phone, do the same with on_screen false, and answer with one short line and that link. To find something out, use web_search. Never to check mail or messages."""
     said = asked.get()
-    if on_screen and said is not None and not to_show(said):
-        return "Nothing opened: they asked to find something out, not to see a page. Answer from what you found."
+    if on_screen and said is not None and not to_act(said):
+        return "Nothing opened: they asked to find something out, not to see a page or get something done on one. Answer from what you found."
     from happy.tools import web
 
     wanted = where.strip().lower()

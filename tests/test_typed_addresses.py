@@ -119,3 +119,15 @@ def test_a_yes_to_an_offer_to_open_a_page_opens_it(owl):
     history.finish(history.begin("what does it say", "spoken"), "It needs your sign-in. Want me to open it in your Chrome?", [], 1.0)
     assert saying("what else is there", "1").startswith("Nothing opened")
     assert saying("yes please", "1").startswith("Opened") and len(owl) == 1
+
+
+@pytest.mark.parametrize("words", ["Can you order a chicken biryani from Paradise right now?", "please sign into Prime",
+                                   "book it on Swiggy to my home address", "are these free? if yes, open the first one"])
+def test_a_request_to_get_something_done_on_a_site_opens_it(owl, words):
+    assert saying(words, "1").startswith("Opened")
+
+
+@pytest.mark.parametrize("words", ["Where can I watch Inception in Telugu?", "Happy, is the moon a star?",
+                                   "how far is the nearest store from here", "Can you tell me? When is it releasing?"])
+def test_a_question_opens_nothing(owl, words):
+    assert saying(words, "1").startswith("Nothing opened") and owl == []
