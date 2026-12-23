@@ -25,6 +25,8 @@ FORGET_AFTER = 15 * 60
 # FRESH ONE THAT IS HANDED THE LAST FEW EXCHANGES IN WORDS. THE PROMPT AND TOOLS ALONE ARE ABOUT 18,000.
 FULL = 40_000
 CARRIED = 6
+# HOW LONG THE END OF A REPLY CUT OFF MIDWAY IS WAITED FOR, BEFORE THE CONVERSATION IS OPENED AFRESH WITHOUT IT.
+LEFTOVER_WAIT = 5.0
 # THE SMALL MODEL THAT ANSWERS A YES OR NO ON THE SIDE.
 QUICK = "haiku"
 SESSION = paths.HOME / "claude-session.json"
@@ -95,6 +97,8 @@ class Claude(Backend):
         if saved and time.time() - saved["at"] < FORGET_AFTER:
             self.resuming, self.last, self.held = saved["id"], saved["at"], saved.get("held", 0)
         self.running = {}
+        # A REPLY WAS CUT OFF BEFORE ITS END ARRIVED, AND THAT END IS STILL TO BE READ.
+        self.unread = False
 
     def wrap(self, registered):
         async def handler(args):
@@ -169,6 +173,7 @@ class Claude(Backend):
             await self.client.connect()
 
     async def reset(self):
+        self.unread = False
         if self.client is not None:
             try:
                 await self.client.disconnect()
@@ -200,6 +205,21 @@ class Claude(Backend):
             return ""
         return "".join(said)
 
+    async def leftover(self):
+        """Reads the end of a reply that was cut off, so the next request is answered with its own reply and not that
+        end. If it does not come, the conversation is opened afresh where it was."""
+        try:
+            async with asyncio.timeout(LEFTOVER_WAIT):
+                async for message in self.client.receive_response():
+                    if isinstance(message, ResultMessage):
+                        self.keep(message.session_id)
+            self.unread = False
+        except Exception as error:
+            log.info("the end of a reply that was cut off never came (%s); opening the conversation again", type(error).__name__)
+            saved = self.saved()
+            await self.reset()
+            self.resuming = saved["id"] if saved else None
+
     async def interrupt(self):
         if self.client is not None:
             try:
@@ -218,8 +238,12 @@ class Claude(Backend):
             text = f"{await asyncio.to_thread(carried)}{text}"
         self.last = time.time()
         await self.start()
+        if self.unread:
+            await self.leftover()
+            await self.start()
         self.emit = emit
         said, streamed = [], False
+        self.unread = True
         await self.client.query(stamped(text))
         async for message in self.client.receive_response():
             if isinstance(message, StreamEvent):
@@ -257,5 +281,6 @@ class Claude(Backend):
                 self.keep(message.session_id)
                 if message.is_error and not said:
                     emit(Problem(str(message.result or message.subtype)))
+        self.unread = False
         self.emit = lambda event: None
         return "".join(said)
