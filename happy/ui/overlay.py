@@ -113,15 +113,15 @@ def come_forward():
         app.activateIgnoringOtherApps_(True)
 
 
-def float_above_everything(widget):
-    """On macOS: show on every Space, over full-screen apps."""
+def float_above_everything(widget, over=0):
+    """On macOS: show on every Space, over full-screen apps; `over` lifts it that many levels above the others that float."""
     if not native():
         return
     try:
         import objc
 
         window = objc.objc_object(c_void_p=int(widget.winId())).window()
-        window.setLevel_(25)
+        window.setLevel_(25 + over)
         window.setCollectionBehavior_(1 | 16 | 64 | 256)
         window.setHidesOnDeactivate_(False)
         if widget.isVisible() and not window.isOnActiveSpace():
@@ -129,6 +129,20 @@ def float_above_everything(widget):
             window.orderFrontRegardless()
     except Exception:
         log.exception("could not float the window")
+
+
+def in_sight(widget):
+    """Whether the window is shown where the person is looking: on macOS, on this Space and not covered over."""
+    if not widget.isVisible() or not native():
+        return widget.isVisible()
+    try:
+        import objc
+
+        window = objc.objc_object(c_void_p=int(widget.winId())).window()
+        return bool(window.isOnActiveSpace() and window.occlusionState() & 2)
+    except Exception:
+        log.exception("could not tell whether the window is in sight")
+        return True
 
 
 def order_front(widget):
@@ -658,9 +672,10 @@ class Face(QObject):
             return
         self.mascot.winId()
         see_through(self.mascot)
-        float_above_everything(self.mascot)
+        # THE PANEL RUNS DOWN TO THE CORNER THE SMILE SITS IN: THE SMILE STAYS OVER IT, SO A CLICK ON IT REACHES THE SMILE.
+        float_above_everything(self.mascot, over=1)
         self.mascot.show()
-        float_above_everything(self.mascot)
+        float_above_everything(self.mascot, over=1)
 
     def show_panel(self):
         self.panel.place()
@@ -678,7 +693,8 @@ class Face(QObject):
         self.send_panel({"is": "shown"})
 
     def toggle_panel(self):
-        if self.panel.isVisible():
+        """A click on the smile closes the panel only where it can be seen; one Happy has open out of sight is brought here."""
+        if in_sight(self.panel):
             self.panel.hide()
         else:
             self.show_panel()
