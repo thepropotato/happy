@@ -252,7 +252,8 @@ class Endpoint:
 
 
 class Listener:
-    """Listens all the time, but only speech that starts by addressing Happy by name goes anywhere."""
+    """Listens all the time, but only speech that starts by addressing Happy by name goes anywhere. With the name switched
+    off, the key alone opens the microphone: nothing said in the room pauses him, follows up a reply or adds to a request."""
 
     def __init__(self, name, wake=True, device="", on_heard=None, on_state=None, on_level=None, echo_cancel=True,
                  on_barge=None, on_cut_in=None, echo=None, refresh_devices=None, on_resumed=None):
@@ -419,6 +420,8 @@ class Listener:
     def listen_now(self, wait=6.0, announce=True, greeting=""):
         """Opens the mic for an answer without needing the name again; quietly when Happy opened it himself.
         A greeting said with the name is answered only if no request follows it."""
+        if not self.wake_enabled:
+            return
         with self.lock:
             if self.mode not in ("idle", "ignoring"):
                 return
@@ -437,6 +440,8 @@ class Listener:
     def carry_on(self):
         """Listens on after a request, without a sound or a change of face, in case they are not done: speech that
         starts soon is told at once through on_resumed, and its words come as a request heard as "carried"."""
+        if not self.wake_enabled:
+            return
         with self.lock:
             if self.mode not in ("idle", "ignoring"):
                 return
@@ -546,9 +551,9 @@ class Listener:
         if speaking != self.was_speaking:
             self.was_speaking = speaking
             self.headphones = speaking and on_headphones()
-            if speaking and not self.headphones and self.mic is None:
+            if speaking and self.wake_enabled and not self.headphones and self.mic is None:
                 log.info("talking over Happy will not pause him: no headphones found and no echo cancellation")
-        over = self.holding or speaking and (self.headphones or self.mic is not None)
+        over = self.holding or self.wake_enabled and speaking and (self.headphones or self.mic is not None)
         if over != self.barging and not self.woken and not self.barged:
             self.barging = over
             if self.segment.started is not None:

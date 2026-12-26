@@ -13,7 +13,7 @@
       { id: 'open', label: `Open ${word.name}` },
       { id: 'settings', label: 'Settings…' },
       null,
-      { id: 'wake', label: `Listen for “${word.name}”`, on: word.wake },
+      { id: 'wake', label: 'Hands-Free', on: word.wake },
       ...(word.can_hide ? [{ id: 'hide', label: 'Hide the Smile' }] : []),
       null,
       { id: 'updates', label: 'Check for Updates…' },

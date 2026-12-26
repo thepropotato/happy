@@ -95,7 +95,7 @@ Everyday commands (brightness, volume, the keyboard light, play and pause, tabs,
 ## Talking to it
 
 - **Wake word**: the chime comes the moment you've said the name, about 0.6 s after you start talking, while you're still going. Say its name at the start: "Happy, …" or "Hey Happy, …". Saying the name in passing ("I'm so happy") does nothing. The name is matched by sound, so a name like "Daemon" still wakes it when it's heard as "Damon" or "demon". Speech is transcribed on your computer and only acted on when it addresses Happy.
-- **Push-to-talk**: hold the key while you talk. A quick tap listens until you stop speaking. Pressing it while Happy talks cuts it off.
+- **Push-to-talk**: hold the key while you talk. A quick tap listens until you stop speaking. Pressing it while Happy talks cuts it off. With **Hands-free** off, the key is the only way in: voices in the room can't interrupt a reply, answer it or add to a request.
 - **Follow-ups**: when Happy asks a question, it listens for the answer without needing its name again.
 - **History**: every request, what Happy did and what it answered is kept in `~/.happy/history.db`. It's what the panel shows. `happy history` prints it in the terminal (add words to search).
 - **Never silent**: it says "one sec" if a reply is slow to start, a short line when a slow task begins, and what it's still doing during long tasks.

@@ -114,10 +114,10 @@ def test_the_name_is_acknowledged_while_the_sentence_is_still_going():
     assert woke_at is not None and woke_at < speech_ends - 1.0, (woke_at, speech_ends)
 
 
-def talking_over(audio, echo=lambda text: False, headphones=False, stt=None):
+def talking_over(audio, echo=lambda text: False, headphones=False, stt=None, wake=True):
     """Feeds audio to a listener that believes Happy is speaking: on headphones, or with echo cancellation on."""
     paused, said = [], []
-    ears = listener.Listener("Happy", on_barge=lambda: paused.append(True),
+    ears = listener.Listener("Happy", wake=wake, on_barge=lambda: paused.append(True),
                              on_cut_in=lambda text, leaky: said.append(listener.meaning(text, "Happy", leaky)), echo=echo)
     ears.stt = stt or Transcriber()
     ears.mic = None if headphones else object()
@@ -184,6 +184,26 @@ def test_a_sound_with_no_words_in_it_does_not_pause_him():
 def test_stray_words_through_echo_cancellation_do_not_pause_him():
     paused, said = talking_over(load("wake2.wav"), stt=lambda audio: "Ah, click on.")
     assert not paused and said == [("carry on", "")], (paused, said)
+
+
+@pytest.mark.skipif(not CLIPS.exists(), reason="no recorded clips")
+def test_with_the_name_off_nothing_said_in_the_room_reaches_him_while_he_talks():
+    for headphones in (False, True):
+        assert talking_over(load("wake2.wav"), headphones=headphones, wake=False) == ([], [])
+
+
+def test_with_the_name_off_only_the_key_opens_the_microphone():
+    ears = listener.Listener("Happy", wake=False)
+    ears.listen_now(announce=False)
+    assert ears.mode == "idle"
+    ears.carry_on()
+    assert ears.mode == "idle"
+    ears.key_down()
+    assert ears.mode == "key"
+    ears.wake_enabled = True
+    ears.cancel()
+    ears.carry_on()
+    assert ears.mode == "carrying"
 
 
 def test_noise_does_not_pause_happy():

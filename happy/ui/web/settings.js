@@ -404,7 +404,7 @@ const Settings = (() => {
 
   function you(word) {
     const keyName = (word.keys.find(([id]) => id === word.key) || [, word.key])[1]
-    const block = section('talking', 'Talking', `${word.name} · ${keyName}${word.wake ? '' : ' · no wake word'}`)
+    const block = section('talking', 'Talking', `${word.name} · ${keyName}${word.wake ? '' : ' · key only'}`)
     const naming = row(block, 'Name', 'Saying it wakes Happy up.')
     const name = field('name', 'Happy')
 
@@ -433,7 +433,7 @@ const Settings = (() => {
     style.onchange = () => ask({ do: 'persona', text: style.value })
     speaking.append(style)
 
-    row(block, `Wake up to “${escape(word.name)}”`, 'Off means only the key wakes it.').append(
+    row(block, 'Hands-free', `Say “${escape(word.name)}” to start, talk over a reply, or answer it. Off, only the key listens: best in a noisy room.`).append(
       toggle(word.wake, (on) => ask({ do: 'set', key: 'wake_word', value: on })),
     )
 

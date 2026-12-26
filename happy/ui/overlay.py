@@ -515,7 +515,7 @@ class Face(QObject):
         menu.addAction(f"Open {name}", self.show_panel)
         menu.addAction("Settings…", self.open_settings)
         menu.addSeparator()
-        listen = menu.addAction(f"Listen for “{name}”", lambda: self.set_wake(not wake))
+        listen = menu.addAction("Hands-Free", lambda: self.set_wake(not wake))
         listen.setCheckable(True)
         listen.setChecked(wake)
         # WITH THE SMILE PUT AWAY, THIS IS WHERE IT COMES BACK FROM.
@@ -573,7 +573,7 @@ class Face(QObject):
         self.send_panel({"is": "open_settings"})
 
     def set_wake(self, on):
-        """Listening for the name, switched from the menu as from the settings."""
+        """Hands-free, switched from the menu as from the settings."""
         cfg = Config()
         cfg.set("wake_word", on)
         cfg.save()
