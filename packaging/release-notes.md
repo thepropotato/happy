@@ -1,3 +1,9 @@
+**New in 1.12.0**
+
+- WhatsApp works again. It had stopped accepting the version Happy connected with, so new messages no longer came in.
+- When WhatsApp stops accepting that version again, Happy updates it by himself, without a new Happy. He tries the newer one first without your account, goes back if your phone doesn't connect with it, and tells you when WhatsApp is back or if nothing works yet.
+- Happy no longer sometimes starts without WhatsApp until he is restarted.
+
 **New in 1.11.5**
 
 - On a Mac, the panel opens on the screen you are looking at, also over a full-screen app. Before, it could open over another full-screen app instead, and a click on the smile seemed to do nothing.
