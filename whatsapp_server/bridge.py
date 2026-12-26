@@ -735,6 +735,7 @@ def register_events(session):
         logger.info(f"[conn] user={session.username} connected")
         session.connected = True
         session.authenticated = True
+        session.problem = ""
         session.qr_data = None
         session.reconnect_count = 0
         session.connected_at = time.time()
@@ -826,6 +827,7 @@ def register_events(session):
     @client.event(ClientOutdatedEv)
     def on_outdated(c, evt):
         logger.error(f"[conn] user={session.username} WhatsApp says this client is outdated; neonize needs updating")
+        session.problem = OUTDATED
 
     @client.event(TemporaryBanEv)
     def on_ban(c, evt):
@@ -1775,6 +1777,9 @@ def remembered(session):
     )
 
 
+OUTDATED = "outdated"
+
+
 def trouble(error):
     """A connect failure as one of a few fixed kinds, for Happy to report without the error's own words."""
     said = str(error).lower()
@@ -1879,7 +1884,9 @@ def begin_session(session):
         except Exception as e:
             logger.warning(f"[start_session] user={user} client.connect() failed: {type(e).__name__}: {e}")
             session.connected = False
-            session.problem = trouble(e)
+            # OUTDATED STAYS SAID UNTIL IT CONNECTS: HAPPY FETCHES A NEWER neonize ON IT.
+            if session.problem != OUTDATED:
+                session.problem = trouble(e)
             # THE STORE'S FILES WENT FROM UNDER THE GO SIDE: ONLY A FRESH PROCESS OPENS IT AGAIN. A FIRST CLIENT FAILING
             # THIS WAY IS ANOTHER FAULT, AND STARTING AGAIN WOULD ONLY LOOP.
             if again and "disk i/o error" in str(e).lower():

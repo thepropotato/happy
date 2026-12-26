@@ -19,6 +19,9 @@ def whatsapp_state():
     if not state.get("linked"):
         return "not linked", "scan the QR code in Settings > WhatsApp"
     who = state.get("name") or state.get("phone") or "your phone"
+    if state.get("problem") == whatsapp.OUTDATED:
+        return "linked but not connected", (f"linked as {who}; WhatsApp no longer accepts the version Happy uses, so new messages are "
+                                            "not coming in; Happy looks for a newer one by himself and says when it is back")
     if not state.get("connected"):
         return "linked but not connected", f"linked as {who}; reconnecting, so new messages are not coming in yet"
     synced = whatsapp.sync()

@@ -617,8 +617,12 @@ class Settings:
             return
         self.qr_polling = True
         try:
-            for _ in range(150):
+            shown = False
+            for turn in range(150):
                 code = whatsapp.qr_code()
+                shown = shown or bool(code)
+                if turn == NO_CODE_AFTER and not shown:
+                    whatsapp.update_to_link()
                 if code == "linked":
                     self.whatsapp = linked(whatsapp.status() or {})
                     self.emit({"is": "qr", "linked": True})
@@ -777,12 +781,17 @@ class Settings:
             subprocess.Popen(["open", PANES[what]])
 
 
+# HOW MANY LOOKS, TWO SECONDS APART, WITHOUT A PAIRING CODE BEFORE THE BRIDGE'S OWN VERSION IS CHECKED.
+NO_CODE_AFTER = 12
+
+
 def linked(state, synced=None):
     """What the WhatsApp row says, from the bridge's status and, while the phone is still sending its history, how far it has got."""
     if not state.get("linked"):
         return {"state": "unlinked", "text": "Optional. Link it like WhatsApp Web."}
     who = state.get("name") or state.get("phone") or "your phone"
-    shown = {"state": "linked", "text": f"Linked as {who}" if state.get("connected") else f"Linked as {who}, connecting…"}
+    waiting = "waiting for a newer version" if state.get("problem") == "outdated" else "connecting…"
+    shown = {"state": "linked", "text": f"Linked as {who}" if state.get("connected") else f"Linked as {who}, {waiting}"}
     if synced and not synced["complete"]:
         shown.update(progress=synced["percent"] / 100,
                      syncing=f"{synced['text']} Until it finishes, Happy can miss messages, even recent ones.")

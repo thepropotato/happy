@@ -190,6 +190,8 @@ class Happy:
         threading.Thread(target=self.keep_delivering, name="outbox", daemon=True).start()
         if self.cfg.get("whatsapp.own_chat_id"):
             threading.Thread(target=whatsapp.end_own_group, args=(self.cfg,), name="own group", daemon=True).start()
+        threading.Thread(target=whatsapp.keep_accepted, name="whatsapp version", daemon=True,
+                         args=(lambda text: self.loop.call_soon_threadsafe(self.tell, text, outbox.COMPUTER),)).start()
         key = (self.cfg.get("push_to_talk") or "").replace("_", " ")
         # SHARING IS SAID ONCE, WHEN HAPPY IS FIRST READY, AND NOTHING IS SENT BEFORE IT HAS BEEN.
         told = f" {usage.NOTICE}" if usage.to_tell(self.cfg) else ""
