@@ -453,7 +453,9 @@ class Face(QObject):
 
     def watch_pointer(self):
         """Hover, found by looking: macOS sends no enter or leave to an app that is not in front."""
-        inside = self.mascot.isVisible() and self.mascot.frameGeometry().contains(QCursor.pos())
+        here = QCursor.pos()
+        inside = (self.mascot.isVisible() and self.mascot.frameGeometry().contains(here)
+                  and not (self.panel.frameGeometry().contains(here) and in_sight(self.panel)))
         if inside == self.hovering:
             if inside and native():
                 from AppKit import NSCursor
@@ -672,15 +674,17 @@ class Face(QObject):
             return
         self.mascot.winId()
         see_through(self.mascot)
-        # THE PANEL RUNS DOWN TO THE CORNER THE SMILE SITS IN: THE SMILE STAYS OVER IT, SO A CLICK ON IT REACHES THE SMILE.
-        float_above_everything(self.mascot, over=1)
+        float_above_everything(self.mascot)
         self.mascot.show()
-        float_above_everything(self.mascot, over=1)
+        float_above_everything(self.mascot)
+        if self.panel.isVisible():
+            self.panel.raise_()
 
     def show_panel(self):
         self.panel.place()
         self.panel.winId()
-        float_above_everything(self.panel)
+        # THE PANEL RUNS DOWN TO THE CORNER THE SMILE SITS IN, AND COVERS IT THERE: THE SEND BUTTON IS IN THAT CORNER.
+        float_above_everything(self.panel, over=1)
         self.panel.show()
         self.panel.raise_()
         self.panel.activateWindow()
@@ -688,7 +692,7 @@ class Face(QObject):
         # macOS MAY TURN DOWN THE REQUEST TO COME FORWARD, AS IT DOES OVER A FULL-SCREEN APP, AND THEN THE PANEL STAYED
         # BEHIND IT. AS THE SMILE DOES: FLOATED AGAIN ONCE SHOWN, BROUGHT TO THIS SPACE IF IT IS ON ANOTHER, AND ORDERED
         # FRONT WHETHER OR NOT HAPPY IS THE ACTIVE APP.
-        float_above_everything(self.panel)
+        float_above_everything(self.panel, over=1)
         order_front(self.panel)
         self.send_panel({"is": "shown"})
 
