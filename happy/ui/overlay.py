@@ -131,6 +131,25 @@ def float_above_everything(widget, over=0):
         log.exception("could not float the window")
 
 
+def bring_here(widget, over=0):
+    """On macOS: the window, about to be shown, comes to the Space in front, and joins every other Space a moment later.
+    macOS works out a window's Spaces afresh only when its behaviour changes between turns of the event loop, so the
+    two steps are taken in separate turns."""
+    if not native():
+        return
+    try:
+        import objc
+
+        window = objc.objc_object(c_void_p=int(widget.winId())).window()
+        window.orderOut_(None)
+        window.setLevel_(25 + over)
+        window.setCollectionBehavior_(2 | 64 | 256)
+        window.setHidesOnDeactivate_(False)
+        QTimer.singleShot(50, lambda: float_above_everything(widget, over))
+    except Exception:
+        log.exception("could not bring the window to this Space")
+
+
 def in_sight(widget):
     """Whether the window is shown where the person is looking: on macOS, on this Space and not covered over."""
     if not widget.isVisible() or not native():
@@ -684,15 +703,13 @@ class Face(QObject):
         self.panel.place()
         self.panel.winId()
         # THE PANEL RUNS DOWN TO THE CORNER THE SMILE SITS IN, AND COVERS IT THERE: THE SEND BUTTON IS IN THAT CORNER.
-        float_above_everything(self.panel, over=1)
+        bring_here(self.panel, over=1)
         self.panel.show()
         self.panel.raise_()
         self.panel.activateWindow()
         come_forward()
-        # macOS MAY TURN DOWN THE REQUEST TO COME FORWARD, AS IT DOES OVER A FULL-SCREEN APP, AND THEN THE PANEL STAYED
-        # BEHIND IT. AS THE SMILE DOES: FLOATED AGAIN ONCE SHOWN, BROUGHT TO THIS SPACE IF IT IS ON ANOTHER, AND ORDERED
+        # macOS MAY TURN DOWN THE REQUEST TO COME FORWARD, AS IT DOES OVER A FULL-SCREEN APP, SO THE PANEL IS ORDERED
         # FRONT WHETHER OR NOT HAPPY IS THE ACTIVE APP.
-        float_above_everything(self.panel, over=1)
         order_front(self.panel)
         self.send_panel({"is": "shown"})
 
