@@ -1,3 +1,9 @@
+**New in 1.11.4**
+
+- With hands-free off, only the key makes Happy listen. Voices around you no longer interrupt a reply, answer it or get added to your request, so he works in a noisy room. Press the key to stop him or to answer.
+- That switch is now called **Hands-free**, in the settings and both menus. It was "Listen for Happy" and "Wake up to Happy". Your choice is kept.
+- The smile no longer sits on top of the open panel, over the send button.
+
 **New in 1.11.3**
 
 - When you ask for more on something Happy already handed to a coding agent, the work goes back to that project's folder, even days later. Before, each ask could start a fresh folder.
