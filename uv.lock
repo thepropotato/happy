@@ -495,7 +495,7 @@ wheels = [
 
 [[package]]
 name = "happy"
-version = "1.11.4"
+version = "1.11.5"
 source = { editable = "." }
 dependencies = [
     { name = "claude-agent-sdk" },

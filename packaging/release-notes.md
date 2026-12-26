@@ -1,3 +1,7 @@
+**New in 1.11.5**
+
+- On a Mac, the panel opens on the screen you are looking at, also over a full-screen app. Before, it could open over another full-screen app instead, and a click on the smile seemed to do nothing.
+
 **New in 1.11.4**
 
 - With hands-free off, only the key makes Happy listen. Voices around you no longer interrupt a reply, answer it or get added to your request, so he works in a noisy room. Press the key to stop him or to answer.
