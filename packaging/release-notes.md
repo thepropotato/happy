@@ -1,3 +1,10 @@
+**New in 1.12.1**
+
+- When two of your WhatsApp contacts share a name, "reply to Jane" goes to the Jane whose message Happy just told you about. If it isn't clear which one you mean, he asks, and shows how each number ends.
+- You can answer that question your own way: "the one who sent the unread message", or the last four digits of the number.
+- A phone number you give is understood however it is spaced, with or without the country code.
+- Looking up a name that several contacts share shows all of them, not only the first.
+
 **New in 1.12.0**
 
 - WhatsApp works again. It had stopped accepting the version Happy connected with, so new messages no longer came in.
