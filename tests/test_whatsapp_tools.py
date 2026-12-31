@@ -260,3 +260,206 @@ def test_a_spelled_answer_settles_names_that_sound_alike(monkeypatch):
     sends = Sends(monkeypatch, "john", earlier=[("tell jon hi", "Which jon?")], people=[first, second], waiting=waited)
     send(to="John", message="hi")
     assert sends.sent[0][1]["recipients"] == [second["jid"]]
+
+
+# TWO PEOPLE SAVED UNDER ONE NAME, WHICH ONLY THE NUMBER TELLS APART.
+ONE = person("Jane", "1@s.whatsapp.net", "15550101111")
+TWO = {**person("jane", "2@s.whatsapp.net", "15550102222"), "wrote": 1_790_000_000, "unread": True}
+
+
+def twins(monkeypatch, said, **more):
+    sends = Sends(monkeypatch, said, **more)
+    by_number = {p["number"]: [p] for p in (ONE, TWO)}
+    monkeypatch.setattr(whatsapp, "recipients", lambda name: by_number.get(name, [ONE, TWO]))
+    return sends
+
+
+def went_to(sends):
+    return [args["recipients"][0] for _, args in sends.sent]
+
+
+def unread(monkeypatch, *chats):
+    async def ask(name, **args):
+        return {"unread_messages": len(chats), "unread_chats": list(chats)}
+
+    with monkeypatch.context() as patch:
+        patch.setattr(whatsapp, "ask", ask)
+        return asyncio.run(whatsapp.whatsapp_unread())
+
+
+JANE_UNREAD = {"name": "Jane", "id": TWO["jid"], "number": TWO["number"], "unread": 1, "lastMessage": "Are you up?"}
+
+
+def test_names_that_differ_only_in_capitals_are_told_apart_by_number(monkeypatch):
+    sends = twins(monkeypatch, "tell jane hi")
+    said = send(to="Jane", message="hi")
+    assert "Jane ending 1 1 1 1 or jane ending 2 2 2 2?" in said and sends.sent == []
+    assert "is passed as 15550102222 and last wrote at" in said and "still unread" in said
+    assert "Jane ending 1 1 1 1 is passed as 15550101111 and has written nothing." in said
+
+
+def test_a_reply_goes_to_the_one_whose_message_they_were_told_of(monkeypatch):
+    sends = twins(monkeypatch, "reply to jane", earlier=[("any unread?", "Jane asks if you are up.")])
+    assert "Jane (number 15550102222): 1 unread" in unread(monkeypatch, JANE_UNREAD)
+    said = send(to="Jane", message="Yes")
+    assert went_to(sends) == [TWO["jid"]] and "number ending 2 2 2 2" in said
+
+
+@pytest.mark.parametrize("to", ["15550101111", "Jane (number 15550101111)"])
+def test_a_number_the_model_picks_is_not_sent_to_over_the_one_who_wrote(monkeypatch, to):
+    sends = twins(monkeypatch, "reply to jane")
+    unread(monkeypatch, JANE_UNREAD)
+    assert "Which Jane do you mean" in send(to=to, message="Yes") and sends.sent == []
+
+
+def test_a_number_the_model_picks_settles_nothing_on_its_own(monkeypatch):
+    sends = twins(monkeypatch, "tell jane hi")
+    assert send(to=TWO["number"], message="hi").startswith("Not sent") and sends.sent == []
+
+
+def test_both_having_written_or_an_old_message_still_asks(monkeypatch):
+    sends = twins(monkeypatch, "reply to jane")
+    unread(monkeypatch, JANE_UNREAD, {**JANE_UNREAD, "id": ONE["jid"], "number": ONE["number"]})
+    assert "Which" in send(to="Jane", message="Yes")
+    sends = twins(monkeypatch, "reply to jane")
+    monkeypatch.setattr(whatsapp, "lately", {TWO["jid"]: (0, None)})
+    assert "Which" in send(to="Jane", message="Yes") and sends.sent == []
+
+
+ASKED = {"words": "tell jane hi", "jids": {ONE["jid"], TWO["jid"]}, "again": None}
+QUESTION = [("tell jane hi", "Which Jane do you mean, Jane ending 1 1 1 1 or jane ending 2 2 2 2?")]
+
+
+def test_an_answer_in_their_own_words_is_matched_by_the_number_passed(monkeypatch):
+    sends = twins(monkeypatch, "the one who sent the unread message", earlier=QUESTION, waiting=ASKED)
+    said = send(to="Jane", message="hi")
+    assert said.startswith("Not sent") and "send again now" in said and "15550102222" in said
+    send(to=TWO["number"], message="hi")
+    assert went_to(sends) == [TWO["jid"]]
+
+
+def test_a_second_answer_still_settles_the_same_question(monkeypatch):
+    twins(monkeypatch, "the tall one", earlier=QUESTION, waiting=ASKED)
+    send(to="Jane", message="hi")
+    kept = whatsapp.waiting
+    sends = twins(monkeypatch, "2222", earlier=[("the tall one", "Which one?")] + QUESTION, waiting=kept)
+    send(to="Jane", message="hi")
+    assert went_to(sends) == [TWO["jid"]]
+
+
+@pytest.mark.parametrize("answer", ["the one ending 2222", "ending 2 2 2 2", "+1 555 010 2222"])
+def test_an_ending_they_say_decides(monkeypatch, answer):
+    sends = twins(monkeypatch, answer, earlier=QUESTION, waiting=ASKED)
+    assert "their answer means jane ending 2 2 2 2" in send(to=ONE["number"], message="hi") and sends.sent == []
+    send(to="Jane", message="hi")
+    assert went_to(sends) == [TWO["jid"]]
+
+
+def test_a_chat_opened_by_guess_does_not_settle_a_send_until_they_have_heard_whose_it_is(monkeypatch):
+    sends = twins(monkeypatch, "reply to jane")
+    said = read(monkeypatch, "Jane")
+    assert said.startswith("Chat with jane (number 15550102222)") and "also fits Jane ending 1 1 1 1" in said
+    monkeypatch.setattr(whatsapp, "ask", None)
+    assert "Which" in send(to="Jane", message="Yes")
+    sends = twins(monkeypatch, "tell her yes", earlier=[("what did jane say", "Jane, ending 2222, asks if you are up.")])
+    send(to="Jane", message="Yes")
+    assert went_to(sends) == [TWO["jid"]]
+
+
+def test_reading_a_shared_name_opens_the_chat_they_were_told_of(monkeypatch):
+    twins(monkeypatch, "read it")
+    unread(monkeypatch, {**JANE_UNREAD, "id": ONE["jid"], "number": ONE["number"]})
+    assert read(monkeypatch, "Jane").startswith("Chat with Jane (number 15550101111)")
+
+
+def test_reading_a_group_does_not_turn_a_name_in_it_into_the_group(monkeypatch):
+    group = {**person("Jane Party", "g@g.us", ""), "group": True}
+    sends = Sends(monkeypatch, "tell jane hi", people=[SCHOOL, group])
+    whatsapp.saw("g@g.us")
+    assert "Which" in send(to="Jane", message="hi") and sends.sent == []
+
+
+def test_looking_up_a_shared_name_shows_everyone_it_fits(monkeypatch):
+    twins(monkeypatch, "what is jane's number")
+    said = asyncio.run(whatsapp.whatsapp_contact(name="Jane"))
+    assert "15550101111" in said and "15550102222" in said and "fits 2 contacts" in said
+
+
+def test_a_relationship_with_a_shared_name_is_kept_with_the_number_and_settles_it(monkeypatch):
+    sends = twins(monkeypatch, "tell my sister jane hi", earlier=[("any unread?", "Jane wrote.")])
+    whatsapp.saw(TWO["jid"])
+    send(to="Jane", message="hi", relation="sister")
+    kept = "Jane (number 15550102222)"
+    assert {"said": "sister", "means": kept} in sends.noted
+    sends = twins(monkeypatch, "tell my sister bye")
+    monkeypatch.setattr(whatsapp, "lately", {})
+    monkeypatch.setattr("whatsapp_server.contacts.loaded_facts", lambda: {"sister": {"whatsapp": kept}})
+    send(to=kept, message="bye")
+    assert went_to(sends) == [TWO["jid"]]
+
+
+@pytest.mark.parametrize("said, given", [
+    ("send it to 15550102222", True), ("send it to +1 555-010-2222", True), ("send it to 5 5 5 0 1 0 2 2 2 2", True),
+    ("send it to 0555 010 2222", True), ("send 3 to (555) 010 2222", True), ("send it to 555 010 2223", False),
+    ("send it to that number", False), ("the one from 2222", False),
+])
+def test_a_number_is_known_however_its_digits_are_spaced(said, given):
+    assert whatsapp.gave("15550102222", said) is given
+
+
+@pytest.mark.parametrize("who, number", [("+1 (555) 010-2222", "15550102222"), ("Jane (number 15550102222)", "15550102222"),
+                                         ("Jane", ""), ("Batch 20252026", ""), ("Class of 1999", "")])
+def test_only_a_phone_number_is_taken_for_one(who, number):
+    assert whatsapp.number_in(who) == number
+
+
+def test_a_number_they_say_is_sent_to(monkeypatch):
+    sends = twins(monkeypatch, "send hi to 555 010 1111")
+    send(to=ONE["number"], message="hi")
+    assert went_to(sends) == [ONE["jid"]]
+
+
+def account(**more):
+    from types import SimpleNamespace
+
+    held = dict(contacts=[
+        {"id": "77001@lid", "name": "jane", "number": "77001", "profile": "jane", "saved": False},
+        {"id": "15550101111@s.whatsapp.net", "name": "Jane", "number": "15550101111", "saved": True},
+        {"id": "15550102222@s.whatsapp.net", "name": "Jane", "number": "15550102222", "profile": "jane", "saved": True},
+        {"id": "15550103333@s.whatsapp.net", "name": "John", "number": "15550103333", "saved": True},
+    ], groups=[], chats=[{"id": "15550102222@s.whatsapp.net", "unreadCount": 1}], media={},
+        messages={"15550102222@s.whatsapp.net": [{"timestamp": 50, "fromMe": True}, {"timestamp": 90, "fromMe": False, "body": "Are you up?"}]},
+        lid_to_pn={"77001@lid": "15550102222@s.whatsapp.net"})
+    return SimpleNamespace(**{**held, **more})
+
+
+def everyone(asked, held=None):
+    from whatsapp_server import recipients
+
+    held = held or account()
+    chat_of = lambda session, jid: jid if session.messages.get(jid) else session.lid_to_pn.get(jid) or jid
+    return recipients.matching(held, asked, chat_of, lambda session, number: f"{number}@s.whatsapp.net")
+
+
+def test_someone_held_twice_is_one_person_with_their_saved_name_and_real_number():
+    one, two = sorted(everyone("jane"), key=lambda p: p["number"])
+    assert (one["name"], one["number"], one["wrote"], one["unread"]) == ("Jane", "15550101111", 0, False)
+    assert (two["name"], two["number"], two["wrote"], two["unread"], two["saved"]) == ("Jane", "15550102222", 90, True, True)
+
+
+def test_a_conversation_kept_under_whatsapps_own_id_is_still_theirs():
+    held = account(messages={"77001@lid": [{"timestamp": 90, "fromMe": False}]})
+    two = next(p for p in everyone("jane", held) if p["number"] == "15550102222")
+    assert two["jid"] == "77001@lid" and two["wrote"] == 90
+    assert [p["name"] for p in everyone("15550102222", held)] == ["Jane"]
+
+
+def test_an_id_with_no_number_behind_it_is_not_given_as_one():
+    held = account(lid_to_pn={}, contacts=[{"id": "77001@lid", "name": "Joan", "number": "77001", "saved": False}])
+    assert everyone("joan", held)[0]["number"] == ""
+
+
+def test_only_a_name_two_known_people_go_by_is_shared():
+    from whatsapp_server import recipients
+
+    assert recipients.shared_names(account()) == {"jane"}

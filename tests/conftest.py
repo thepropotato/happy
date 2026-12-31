@@ -22,7 +22,10 @@ def nothing_shared(tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def no_running_bridge(monkeypatch):
-    """No test asks the person's own WhatsApp bridge how far its sync has got."""
+    """No test asks the person's own WhatsApp bridge how far its sync has got or who a name is, or keeps whose messages another test showed."""
     from happy.integrations import whatsapp
+    from happy.tools import whatsapp as tool
 
     monkeypatch.setattr(whatsapp, "sync", lambda: None)
+    monkeypatch.setattr(tool, "recipients", lambda name: [])
+    monkeypatch.setattr(tool, "lately", {})

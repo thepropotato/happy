@@ -2411,6 +2411,7 @@ def search_contacts(username):
 def chats(username):
     s = get_session(username)
     jid_to_name = s.build_jid_to_name()
+    shared = recipients.shared_names(s)
     result = []
     for chat in s.chats:
         cid = chat.get("id", "")
@@ -2418,6 +2419,9 @@ def chats(username):
             resolved = jid_to_name.get(cid)
             if resolved:
                 chat = {**chat, "name": resolved}
+        # A NAME TWO PEOPLE GO BY COMES WITH THE NUMBER, WHICH SAYS WHICH OF THEM THIS IS.
+        if not chat.get("isGroup") and (chat.get("name") or "").lower() in shared:
+            chat = {**chat, "number": recipients.number_of(s, cid)}
 
         # THE PHONE SENDS A COUNT, THE BODIES ARRIVE SEPARATELY, AND HISTORY SYNC
         # CAN LEAVE A COUNT WITH NOTHING BEHIND IT. SAYING HOW MANY RECEIVED LINES
@@ -2605,6 +2609,9 @@ def latest(username):
     people_only = request.args.get("people") == "1"
     with s.lock:
         found = [m for m in everything_said(s) if not m.get("fromMe") and not (people_only and m["isGroup"])][:limit]
+        shared = recipients.shared_names(s)
+        found = [{**m, "chatNumber": recipients.number_of(s, m["chatJid"])} if not m["isGroup"] and m["chatName"].lower() in shared else m
+                 for m in found]
     return jsonify(clean(found))
 
 

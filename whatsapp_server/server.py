@@ -371,6 +371,9 @@ async def get_unread_messages(include_archived: bool = True) -> str:
     unread = [
         {
             "name": c.get("name") or c.get("id"),
+            "id": c.get("id"),
+            # ONLY WHEN SOMEBODY ELSE GOES BY THE SAME NAME.
+            "number": c.get("number") or "",
             # THE PHONE'S COUNT FOR THIS CHAT, WHICH IS THE ONE THAT MATCHES WHAT HE
             # SEES ON HIS PHONE. THE BRIDGE RESTARTS SEPARATELY FROM THIS SERVER, SO A
             # BRIDGE STILL RUNNING OLDER CODE SENDS NO unreadHere AND THE BADGE ITSELF

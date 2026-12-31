@@ -6,7 +6,7 @@ import time
 from typing import Annotated
 
 from happy.integrations.mcp import hub
-from happy.tools import Watch, asked, report, said_lately, tool
+from happy.tools import Watch, asked, report, said_lately, their_words, tool
 
 
 def connected():
@@ -103,9 +103,126 @@ async def whatsapp_unread():
     chats = data.get("unread_chats") or []
     if not chats:
         return "No unread WhatsApp messages."
-    rows = [f"{c['name']}: {c['unread']} unread, last from {c.get('lastMessageFrom') or c['name']}: {c.get('lastMessage', '')}"
-            for c in chats if not c.get("pollVotesOnly")]
+    chats = [c for c in chats if not c.get("pollVotesOnly")]
+    for c in chats:
+        saw(c.get("id"))
+    rows = [f"{numbered(c['name'], c.get('number'))}: {c['unread']} unread, last from {c.get('lastMessageFrom') or c['name']}: {c.get('lastMessage', '')}"
+            for c in chats]
     return f"{data.get('unread_messages', '?')} unread messages in {len(rows)} chats:\n" + "\n".join(rows)
+
+
+def numbered(name, number):
+    """A name as a tool shows it, with the number when somebody else goes by it too; a lookup takes it back as it is."""
+    return f"{name} (number {number})" if number else name
+
+
+# WHOSE MESSAGES WERE PUT IN FRONT OF THEM, BY CHAT: WHEN, AND THE REQUEST IT WAS A GUESS IN, OR None WHEN IT WAS NOT ONE.
+lately = {}
+# HOW LONG A NAME ON ITS OWN STILL MEANS THE PERSON WHOSE MESSAGES THEY WERE TOLD OF.
+LATELY = 600
+
+
+def saw(jid, guessed=False):
+    if jid:
+        lately[jid] = time.time(), asked.get() if guessed else None
+
+
+def in_front(person):
+    """Whether they were told of this person's messages lately. A guess counts from their next request, once they have heard who it was."""
+    at, guess = lately.get(person["jid"], (0, None))
+    # A NAME INSIDE A GROUP'S IS NOT THE GROUP, SO READING ONE NEVER TURNS A PERSON'S NAME INTO IT.
+    if person.get("group"):
+        return False
+    return time.time() - at < LATELY and (guess is None or guess != asked.get())
+
+
+def lookup(name):
+    """What to look a person up by: whoever a nickname is kept for, and the number when one comes with the name."""
+    from whatsapp_server import contacts
+
+    kept = contacts.recall(name.strip(), "whatsapp") or name.strip()
+    return number_in(kept) or kept
+
+
+def number_in(who):
+    """The digits of a phone number given for a person, alone or after the name as numbered() writes it, else ""."""
+    inside = re.search(r"\(number (\d+)\)\s*$", who)
+    text = inside[1] if inside else who.strip()
+    figures = re.sub(r"\D", "", text)
+    return figures if len(figures) >= 7 and re.fullmatch(r"\+?[\d\s().-]+", text) else ""
+
+
+def gave(number, said, least=7):
+    """Whether what was said holds this number, however its digits are spaced and with or without the country code."""
+    for run in re.findall(r"\d+(?:[\s().-]{1,3}\d+)*", said):
+        groups = re.findall(r"\d+", run)
+        for start in range(len(groups)):
+            digits = ""
+            for group in groups[start:]:
+                digits += group
+                if len(digits) > 17:
+                    break
+                # A LEADING ZERO ONLY STANDS IN FOR THE COUNTRY CODE.
+                spoken = digits.lstrip("0")
+                if len(spoken) >= least and (number.endswith(spoken) or len(number) >= 7 and spoken.endswith(number)):
+                    return True
+    return False
+
+
+def meant(people, said, told=False):
+    """Of several people a name fits, the one the conversation points to: by the number they gave, or whose messages they were just
+    told of. Asked which one, only their answer counts."""
+    ways = [lambda p: p["number"] and gave(p["number"], said or "")]
+    ways = [lambda p: p["number"] and gave(p["number"], asked.get() or "", least=4)] + ways if told else ways + [in_front]
+    for fits in ways:
+        narrowed = [person for person in people if fits(person)]
+        if len(narrowed) == 1:
+            return narrowed
+    return people
+
+
+def labels(people):
+    """What to call each of them so they can be told apart: the name, with the number's ending when another goes by it."""
+    names = [person["name"].lower() for person in people]
+    return [person["name"] if names.count(person["name"].lower()) == 1 else
+            f"{person['name']} ending {' '.join(person['number'][-4:])}" if person["number"] else f"{person['name']} with no number shown"
+            for person in people]
+
+
+def about(people):
+    """How each of them is passed to a tool and when they last wrote, for matching what the person says about the one they mean."""
+    names = [person["name"].lower() for person in people]
+    facts = []
+    for label, person in zip(labels(people), people):
+        parts = [f"is passed as {person['number'] or person['jid']}"] if names.count(person["name"].lower()) > 1 else []
+        if person.get("wrote"):
+            parts.append(f"last wrote at {when({'timestamp': person['wrote']})}{', still unread' if person.get('unread') else ''}")
+        elif not person.get("group"):
+            parts.append("has written nothing")
+        if parts:
+            facts.append(f"{label} {' and '.join(parts)}.")
+    return " ".join(facts)
+
+
+async def whose(chat):
+    """Whose chat a name opens: the name to show, what to look the messages up by, and a note when others go by that name."""
+    import asyncio
+
+    bare = re.sub(r"\s*\([^()]*\)$", "", chat.strip()) or chat
+    looked = lookup(chat)
+    people = await asyncio.to_thread(recipients, looked)
+    if isinstance(people, str) or not people:
+        return bare, chat, ""
+    exact = spelled(looked, people)
+    chosen = meant(exact, said_lately())
+    # WITH NOTHING TO POINT AT ONE OF THEM, READING OPENS THE ONE WHO WROTE LAST AND SAYS SO.
+    person = max(chosen, key=lambda p: p.get("wrote") or 0)
+    saw(person["jid"], guessed=len(chosen) > 1)
+    if len(exact) == 1:
+        return (person["name"] if number_in(chat) else bare), person["jid"], ""
+    others = [label for label, other in zip(labels(exact), exact) if other is not person]
+    return (numbered(person["name"], person["number"]), person["jid"],
+            f"'{bare}' also fits {', '.join(others[:6])}, whose chat this is not. Say which one this is.")
 
 
 def bridge(path, **params):
@@ -150,15 +267,14 @@ def without_reactions(messages):
     return said, len(messages) - len(said)
 
 
-async def whole_day(chat, day):
+async def whole_day(chat, day, where, others=""):
     bounds = day_bounds(day)
     if bounds is None:
         return "Error: day is 'today', 'yesterday' or a date like 2026-10-26."
-    data = await messages_in(chat, DAY_READ)
+    data = await messages_in(where, DAY_READ)
     if not isinstance(data, list) or not data:
         return listing(data, with_chat=False)
     data = sorted(data, key=lambda m: m.get("timestamp") or 0)
-    chat = re.sub(r"\s*\([^()]*\)$", "", chat.strip()) or chat
     said, reactions = without_reactions([m for m in data if bounds[0] <= (m.get("timestamp") or 0) < bounds[1]])
     if not said:
         return f"Nothing was said in {chat} {day}" + (f", only {reactions} reactions." if reactions else ".")
@@ -171,7 +287,7 @@ async def whole_day(chat, day):
         kept.insert(0, text)
     notes = [f"Chat with {chat}, {day}, oldest first: {len(said)} messages"
              + (f", and {reactions} reactions left out." if reactions else ".")
-             + f" Lines from {me()} are {me()}'s own messages."]
+             + f" Lines from {me()} are {me()}'s own messages."] + ([others] if others else [])
     if len(data) == DAY_READ and (data[0].get("timestamp") or 0) > bounds[0]:
         notes.append(f"Only the last {len(said)} messages of that day were synced.")
     if len(kept) < len(lines):
@@ -190,20 +306,18 @@ async def chat_pinned(args):
     """The one chat a reminder is to watch, by its id; with none named, anyone who writes to them directly."""
     import asyncio
 
-    from whatsapp_server import contacts
-
     who = (args.get("chat") or "").strip()
     if not who:
         return "anyone's messages to them on WhatsApp", {}
-    looked = contacts.recall(who, "whatsapp") or who
+    looked = lookup(who)
     people = await asyncio.to_thread(recipients, looked)
     if isinstance(people, str):
         raise LookupError(people.replace("not sent: ", ""))
-    people = spelled(looked, people)
+    people = meant(spelled(looked, people), said_lately())
     if not people:
         raise LookupError(f"Nobody called {who} is on their WhatsApp. Ask who they mean.")
     if len(people) > 1:
-        raise LookupError(f"'{who}' fits {', '.join(p['name'] for p in people[:6])}. Ask which one.")
+        raise LookupError(f"'{who}' fits {', '.join(labels(people[:6]))}. Ask which one. {about(people[:6])}".strip())
     return f"messages from {people[0]['name']} on WhatsApp", {"chat": people[0]["name"], "jid": people[0]["jid"]}
 
 
@@ -230,6 +344,8 @@ async def message_news(event):
     new = sorted(filter(wanted, received), key=lambda m: m["timestamp"])
     if not new:
         return "", state
+    for message in new:
+        saw(message.get("chatJid"))
     return quoted(new), {"since": max(state["since"], new[-1]["timestamp"] - OVERLAP), "told": (state["told"] + [m["id"] for m in new])[-REMEMBERED:]}
 
 
@@ -257,7 +373,7 @@ def quoted(messages):
       watch=Watch(3, pin=chat_pinned, news=message_news, weighed=False))
 @noted
 async def whatsapp_read(
-    chat: Annotated[str, "person or group name, a short partial name is fine; empty for the newest messages from anyone"] = "",
+    chat: Annotated[str, "person or group name, a short partial name is fine, or the number a tool showed beside the name; empty for the newest messages from anyone"] = "",
     count: Annotated[int, "how many recent messages"] = 10,
     people_only: Annotated[bool, "with no chat: true to leave groups out"] = False,
     day: Annotated[str, "'today', 'yesterday' or YYYY-MM-DD for all of that day's messages in the chat; empty for the latest few"] = "",
@@ -271,24 +387,26 @@ async def whatsapp_read(
         found = await asyncio.to_thread(bridge, "/latest", limit=wanted, people="1" if people_only else "0")
         if isinstance(found, str) or not found:
             return found or "No messages received yet."
+        for m in found:
+            saw(m.get("chatJid"))
         return "Newest received, newest first:\n" + "\n".join(
-            line(m) + (" (group)" if m.get("isGroup") else "") for m in found)
+            line({**m, "chatName": numbered(m.get("chatName"), m.get("chatNumber"))}) + (" (group)" if m.get("isGroup") else "") for m in found)
+    chat, where, others = await whose(chat)
     if day.strip():
-        return await whole_day(chat, day)
+        return await whole_day(chat, day, where, others)
     count = max(1, min(count, 50))
     # REACTIONS ARE FETCHED PAST AND LEFT OUT, SO THE COUNT IS OF MESSAGES THAT SAY SOMETHING.
-    data = await messages_in(chat, min(count * 3, 150))
+    data = await messages_in(where, min(count * 3, 150))
     if not isinstance(data, list) or not data:
         return listing(data, with_chat=False)
     data = sorted(data, key=lambda m: m.get("timestamp") or 0)
     data = without_reactions(data)[0][-count:] or data[-1:]
-    chat = re.sub(r"\s*\([^()]*\)$", "", chat.strip()) or chat
     theirs = [m for m in data if not m.get("fromMe")]
     if not theirs:
-        older = await messages_in(chat, 1, received_only=True)
+        older = await messages_in(where, 1, received_only=True)
         theirs = older if isinstance(older, list) else []
     # WHO SAID THE LAST THING IS STATED, NOT LEFT TO BE WORKED OUT.
-    notes = [f"Chat with {chat}, newest last. Lines from {me()} are {me()}'s own messages."]
+    notes = [f"Chat with {chat}, newest last. Lines from {me()} are {me()}'s own messages."] + ([others] if others else [])
     if data[-1].get("fromMe"):
         notes.append(f"The newest message is {me()}'s own, not {chat}'s.")
     notes.append(f"The last message from {chat}: {line(theirs[-1], False, chat)}" if theirs
@@ -460,7 +578,14 @@ async def whatsapp_find(
 @noted
 async def whatsapp_contact(name: Annotated[str, "a name, or a relationship like dad or brother"]):
     """Look up a WhatsApp contact by name or nickname: their saved name, number, and the name on their WhatsApp profile ("profile")."""
-    data = await ask("search_contacts", query=name)
+    import asyncio
+
+    looked = lookup(name)
+    people = await asyncio.to_thread(recipients, looked)
+    people = people if isinstance(people, str) else spelled(looked, people)
+    if not isinstance(people, str) and len(people) > 1:
+        return f"'{name}' fits {len(people)} contacts: {', '.join(labels(people[:6]))}. {about(people[:6])}".strip()
+    data = await ask("search_contacts", query=looked)
     return data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)[:2000]
 
 
@@ -494,17 +619,28 @@ def named(person, said):
     """Whether they named the person, by a word of the name as speech spells it, or by a nickname kept for them."""
     import difflib
 
-    from whatsapp_server import contacts, nearing
+    from whatsapp_server import nearing
 
+    if (number := number_in(person)) and gave(number, said):
+        return True
     heard = [nearing.squeeze(w) for w in nearing.words(said)]
     for part in (nearing.squeeze(w) for w in nearing.words(person)):
         # A SHORT WORD IS MATCHED EXACTLY, SINCE SHORT WORDS ALL SOUND ALIKE.
         if any(part == word or min(len(part), len(word)) >= 4 and difflib.SequenceMatcher(None, part, word).ratio() >= 0.8
                for word in heard):
             return True
-    kept = contacts.loaded_facts()
-    return any(re.search(rf"\b{re.escape(nickname)}\b", said) for nickname, where in kept.items()
-               if str(where.get("whatsapp", "")).lower() == person.strip().lower())
+    return nicknamed(person, said)
+
+
+def nicknamed(person, said):
+    """Whether they used a nickname kept for this very person."""
+    from whatsapp_server import contacts
+
+    def same(kept):
+        return kept.lower() == person.strip().lower() or bool(number_in(kept)) and number_in(kept) == number_in(person)
+
+    return any(re.search(rf"\b{re.escape(nickname)}\b", said) for nickname, where in contacts.loaded_facts().items()
+               if same(str(where.get("whatsapp", ""))))
 
 
 def wordless(args):
@@ -516,7 +652,8 @@ def wordless(args):
 
 
 # WHO A SEND IS WAITING ON THEIR ANSWER ABOUT, AND THE REQUEST THAT RAISED THE QUESTION, SINCE THE ANSWER COMES ON THE NEXT TURN.
-waiting = {"words": None, "jids": set()}
+# again IS A LATER REQUEST WHOSE ANSWER STILL LEFT IT OPEN, SO THE NEXT ONE CAN SETTLE IT.
+waiting = {"words": None, "jids": set(), "again": None}
 
 
 def recipients(name):
@@ -540,7 +677,7 @@ def answering():
         return False
     # A REMINDER OR A MESSAGE TOLD OF IN BETWEEN IS KEPT AS A TURN WITH NO REQUEST; IT IS NOT WHAT THEY SAID LAST.
     before = [turn["request"] for turn in history.recent(limit=6) if turn["request"] not in (words, "")]
-    return bool(before) and before[0] == waiting["words"]
+    return bool(before) and before[0] in (waiting["words"], waiting.get("again"))
 
 
 def spelled(said, people):
@@ -554,29 +691,27 @@ def spelled(said, people):
 
 
 def hold(people):
-    waiting.update(words=asked.get(), jids={person["jid"] for person in people})
+    waiting.update(words=asked.get(), jids={person["jid"] for person in people}, again=None)
 
 
 def which_one(said, people):
     """The question to put when a name fits several people, spelled out, because told only the rule a small model does not ask it."""
-    names = [person["name"] for person in people]
-    shown = [f"{name} ending {' '.join(person['number'][-4:])}" if names.count(name) > 1 else name for name, person in zip(names, people)]
-    choice = ", ".join(shown[:6][:-1]) + f" or {shown[:6][-1]}"
-    twins = "".join(f" The one ending {person['number'][-4:]} is sent with to {person['number']}." for name, person in zip(names, people) if names.count(name) > 1)
-    return (f"Not sent: '{said}' fits {len(people)} contacts. Ask them exactly: \"Which {said} do you mean, {choice}?\" "
-            f"When they choose, send again with to set to the name they chose.{twins}")
+    people = people[:6]
+    shown = labels(people)
+    return (f"Not sent: '{said}' fits {len(people)} contacts. Ask them exactly: \"Which {said} do you mean, {', '.join(shown[:-1])} or {shown[-1]}?\" "
+            f"When they say which, by name, by number or by what that person wrote, send again with to set to the one they mean. {about(people)}").strip()
 
 
 def first_contact(person):
-    ending = " ".join(person["number"][-4:])
+    ending = f", number ending {' '.join(person['number'][-4:])}," if person["number"] else ""
     return (f"Not sent: {person['name']} is not a saved contact and has never been messaged from this account. Ask them exactly: "
-            f"\"{person['name']}, number ending {ending}, isn't saved and you've never messaged them. Should I send it?\" "
+            f"\"{person['name']}{ending} isn't saved and you've never messaged them. Should I send it?\" "
             f"Send it only if they say yes.")
 
 
 @tool(say="Sending it.", label="Sending to {to} on WhatsApp", needs=connected, check=wordless, wait=240)
 async def whatsapp_send(
-    to: Annotated[str, "the person or group, by name"],
+    to: Annotated[str, "the person or group, by name, or the number a tool showed for them when several people go by that name"],
     message: Annotated[str, "the whole message written out: their words, any link, and what they asked you to ask or tell; with a file, a caption or empty"] = "",
     file: Annotated[str, "full path of a file on this computer to send, like a document or photo; empty for only words"] = "",
     relation: Annotated[str, "the relationship word they used for the person, like 'brother', 'mom' or 'boss', never the name; empty if they only gave a name"] = "",
@@ -598,26 +733,51 @@ async def whatsapp_send(
 
         return ("Error: what goes to their own phone goes there with send_to_phone." if phone.paired() else
                 "Error: your app is not on their phone yet, so there is nowhere to send it. Settings > Phone adds it.")
-    from whatsapp_server import contacts
-
-    looked = contacts.recall(to.strip(), "whatsapp") or to.strip()
+    number = number_in(to)
+    looked = lookup(to)
     people = await asyncio.to_thread(recipients, looked)
     if isinstance(people, str):
         return people
-    told = answering()
+    told, others = answering(), False
+    who = people[0]["name"] if number and len(people) == 1 else to.strip()
     if len(people) > 1 and told:
         people = spelled(looked, people)
     person = people[0] if len(people) == 1 else None
     answered = told and person is not None and person["jid"] in waiting["jids"]
+    if answered and number:
+        # AN ENDING THEY SAID DECIDES, WHATEVER WAS MADE OF IT.
+        namesakes = await asyncio.to_thread(recipients, who)
+        chosen = [] if isinstance(namesakes, str) else meant(namesakes, "", told)
+        if len(chosen) == 1 and chosen[0]["jid"] != person["jid"]:
+            return f"Not sent: their answer means {labels(namesakes)[namesakes.index(chosen[0])]}. {about(namesakes[:6])} Send again with to set to that one."
+    if number and person and not answered and said is not None and not gave(number, their_words()) \
+            and not number_in(who) and not nicknamed(to, said):
+        # A NUMBER THEY DID NOT GIVE STANDS FOR THE NAME, AND SETTLES NOTHING THE NAME WOULD NOT.
+        namesakes = await asyncio.to_thread(recipients, who)
+        if isinstance(namesakes, str):
+            return namesakes
+        people = namesakes if any(p["jid"] == person["jid"] for p in namesakes) else [person]
+        others = len(people) > 1
+        if [p["jid"] for p in meant(people, said, told)] == [person["jid"]]:
+            people = [person]
     # A SEND CANNOT BE TAKEN BACK, SO IT GOES ONLY TO SOMEONE THEY NAMED.
+    others = others or len(people) > 1 or bool(number)
     word = relation.strip().lower().removeprefix("my ").strip()
     # "TELL MY BROTHER" NAMES HIM AS SURELY AS HIS NAME DOES, ONCE THE CONTACT IT MEANS WAS LOOKED UP.
-    if not answered and said is not None and not named(to, said) and not (word and re.search(rf"\b{re.escape(word)}\b", said)):
-        return (f"Not sent: they never named {to}. Ask them who it should go to, or whether they meant you, "
+    if not answered and said is not None and not named(to, said) and not named(who, said) and not (word and re.search(rf"\b{re.escape(word)}\b", said)):
+        return (f"Not sent: they never named {who}. Ask them who it should go to, or whether they meant you, "
                 f"and send it only once they say.")
+    if len(people) > 1 and not (number and person):
+        people = meant(people, said, told)
+        person = people[0] if len(people) == 1 else None
     if len(people) > 1:
+        # THEIR ANSWER MAY SAY WHICH IN WORDS ONLY THE MODEL CAN MATCH, SO THE QUESTION STAYS OPEN FOR THE NUMBER IT PICKS BY THEM.
+        if told and {p["jid"] for p in people} <= waiting["jids"]:
+            waiting["again"] = asked.get()
+            return (f"Not sent: '{who}' still fits {len(people)} contacts. {about(people[:6])} If what they just said tells which, "
+                    f"send again now with to set to what that one is passed as. If not, ask them again: {' or '.join(labels(people[:6]))}?")
         hold(people)
-        return which_one(to.strip(), people)
+        return which_one(who, people)
     # NO PICKING FOR THEM: THE ANSWER HAS TO COME FROM THEIR NEXT WORDS, NOT THE SAME TURN THAT RAISED THE QUESTION.
     if person and asked.get() == waiting["words"] and person["jid"] in waiting["jids"]:
         return f"Not sent: they have not answered yet. Ask them first, and do not send to {person['name']} until they do."
@@ -630,14 +790,20 @@ async def whatsapp_send(
     else:
         data = await ask("send_message", recipients=[target], message=message)
     failed = (isinstance(data, str) and data.lower().startswith("error")) or (isinstance(data, dict) and (data.get("error") or data.get("success") is False))
+    if person and not failed:
+        saw(person["jid"])
     # ONLY A WORD THEY ACTUALLY SAID IS KEPT, NEVER ONE THE MODEL SUPPLIED.
     if word and word != to.strip().lower() and not failed and said is not None and re.search(rf"\b{re.escape(word)}\b", said):
         from happy.tools.notes import note
 
         # KEPT, SO "MY BROTHER" NEEDS NO EXPLAINING THE NEXT TIME.
-        note(f"'{word}' means {to.strip()} (their name in WhatsApp)")
-        await hub.call("whatsapp", "remember_contact", {"said": word, "means": to.strip()})
-    return data if isinstance(data, str) else json.dumps(data)[:800]
+        means = numbered(who, person["number"]) if person and others else to.strip()
+        note(f"'{word}' means {means} (their name in WhatsApp)")
+        await hub.call("whatsapp", "remember_contact", {"said": word, "means": means})
+    result = data if isinstance(data, str) else json.dumps(data)[:800]
+    if person and others and person["number"] and not failed:
+        result += f"\nIt went to {person['name']}, number ending {' '.join(person['number'][-4:])}. Tell them that ending along with the name."
+    return result
 
 
 @tool(label="Remembering {said}", needs=connected)
